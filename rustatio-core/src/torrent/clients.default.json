@@ -132,8 +132,9 @@
   {
     "id": "rtorrent",
     "name": "rTorrent",
-    "default_version": "0.16.28",
+    "default_version": "0.16.29",
     "versions": [
+      "0.16.29",
       "0.16.28",
       "0.16.27",
       "0.16.26",
