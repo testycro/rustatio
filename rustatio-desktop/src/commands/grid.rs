@@ -221,6 +221,10 @@ async fn import_torrent_files(
                     if i > 0 {
                         tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
                     }
+                    // Deleted while waiting for its turn
+                    if !state_fakers.read().await.contains_key(&id) {
+                        continue;
+                    }
                     match faker.start().await {
                         Ok(()) => log_and_emit!(&app_handle, id, info, "Auto-started"),
                         Err(e) => log_and_emit!(&app_handle, id, error, "Auto-start failed: {}", e),

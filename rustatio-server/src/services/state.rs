@@ -533,6 +533,16 @@ impl AppState {
     async fn auto_start_instances(&self, ids: Vec<String>) {
         let count = ids.len();
         let starts = ids.into_iter().map(|id| async move {
+            // Stopped or paused by the user while waiting: leave it alone
+            let wanted = self.instances.read().await.get(&id).is_some_and(|instance| {
+                matches!(
+                    instance.faker.stats_snapshot().state,
+                    FakerState::Starting | FakerState::Running
+                )
+            });
+            if !wanted {
+                return;
+            }
             if let Err(e) = self.start_instance(&id).await {
                 tracing::warn!("Failed to auto-start instance {}: {}", id, e);
             }

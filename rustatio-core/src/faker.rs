@@ -478,6 +478,10 @@ pub struct RatioFaker {
     // Scrape
     last_scrape: Instant,
     scrape_supported: bool,
+
+    /// Bumped by every start/stop/pause/resume. A tracker answer that comes back after the
+    /// session changed is stale and must be ignored.
+    epoch: u64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -837,6 +841,7 @@ impl RatioFaker {
             announce_interval: Duration::from_mins(30), // Default 30 minutes
             last_scrape: Instant::now(),
             scrape_supported: true,
+            epoch: 0,
         })
     }
 
@@ -855,6 +860,7 @@ impl RatioFaker {
         }
 
         log_info!("Starting ratio faker for torrent: {}", self.torrent.name);
+        self.epoch += 1;
 
         self.reset_session_state_for_start(true);
         self.begin_session(Instant::now());
@@ -1003,11 +1009,16 @@ impl RatioFaker {
     fn begin_stop(&mut self) -> Option<AnnouncePlan> {
         if matches!(self.stats.state, FakerState::Stopped) {
             log_debug!("Already stopped, skipping stop");
+            // Stopped by a tracker error: a manual stop also cancels the automatic recovery
+            self.epoch += 1;
+            self.clear_tracker_error();
             return None;
         }
 
         log_info!("Stopping ratio faker");
 
+        self.epoch += 1;
+        self.clear_tracker_retry();
         self.stats.state = FakerState::Stopping;
 
         Some(AnnouncePlan {
@@ -1033,6 +1044,7 @@ impl RatioFaker {
         self.stats.idling_reason = None;
         self.stats.current_upload_rate = 0.0;
         self.stats.current_download_rate = 0.0;
+        self.stats.next_announce = None;
     }
 
     async fn apply_post_stop_action(&mut self) -> Result<()> {
@@ -1426,9 +1438,19 @@ impl RatioFaker {
             return Err(FakerError::InvalidState("tracker retry not available".to_string()));
         }
 
+        self.epoch += 1;
         self.reset_session_state_for_start(false);
         self.begin_session(Instant::now());
         Ok(())
+    }
+
+    /// Re-arm a session stopped by a tracker error and announce it (without this announce it
+    /// would stay "starting")
+    pub async fn recover_tracker_and_announce(&mut self) -> Result<FakerStats> {
+        self.recover_tracker()?;
+        let result = self.build_periodic_announce_plan().execute().await;
+        self.apply_start_result(result);
+        Ok(self.stats_snapshot())
     }
 
     /// Update only the stats without announcing to tracker (for live updates)
@@ -1645,6 +1667,7 @@ impl RatioFaker {
     /// Pause the faker
     pub fn pause(&mut self) -> Result<()> {
         log_info!("Pausing ratio faker");
+        self.epoch += 1;
         self.stats.state = FakerState::Paused;
         self.stats.is_idling = false;
         self.stats.idling_reason = None;
@@ -1656,6 +1679,7 @@ impl RatioFaker {
     /// Resume the faker
     pub fn resume(&mut self) -> Result<()> {
         log_info!("Resuming ratio faker");
+        self.epoch += 1;
         let now = Instant::now();
         self.stats.state = FakerState::Running;
         self.rebase_timers_from_elapsed(now);
@@ -1940,14 +1964,19 @@ impl RatioFakerHandle {
     }
 
     pub async fn start(&self) -> Result<()> {
-        let plan = {
+        let (plan, epoch) = {
             let mut guard = self.inner.lock().await;
-            guard.begin_start()
+            let plan = guard.begin_start();
+            let _ = self.stats_tx.send(guard.stats_snapshot());
+            (plan, guard.epoch)
         };
 
         if let Some(plan) = plan {
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
+            if guard.epoch != epoch {
+                return Ok(());
+            }
             guard.apply_start_result(result);
             let _ = self.stats_tx.send(guard.stats_snapshot());
         }
@@ -1955,14 +1984,17 @@ impl RatioFakerHandle {
     }
 
     pub async fn recover_tracker(&self) -> Result<FakerStats> {
-        let plan = {
+        let (plan, epoch) = {
             let mut guard = self.inner.lock().await;
             guard.recover_tracker()?;
-            guard.build_periodic_announce_plan()
+            (guard.build_periodic_announce_plan(), guard.epoch)
         };
 
         let result = plan.execute().await;
         let mut guard = self.inner.lock().await;
+        if guard.epoch != epoch {
+            return Ok(guard.stats_snapshot());
+        }
         guard.apply_start_result(result);
         let stats = guard.stats_snapshot();
         let _ = self.stats_tx.send(stats.clone());
@@ -1970,18 +2002,30 @@ impl RatioFakerHandle {
     }
 
     pub async fn stop(&self) -> Result<()> {
+        let this = self.clone();
+        // Own task: if the caller is cancelled, the session still ends up "stopped"
+        tokio::spawn(async move { this.run_stop().await })
+            .await
+            .map_err(|e| FakerError::InvalidState(format!("stop task failed: {e}")))
+    }
+
+    async fn run_stop(&self) {
         let plan = {
             let mut guard = self.inner.lock().await;
-            guard.begin_stop()
+            let plan = guard.begin_stop();
+            let _ = self.stats_tx.send(guard.stats_snapshot());
+            plan
         };
 
         if let Some(plan) = plan {
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
-            guard.apply_stop_result(result);
+            // A start issued while the announce was pending wins
+            if matches!(guard.stats.state, FakerState::Stopping) {
+                guard.apply_stop_result(result);
+            }
             let _ = self.stats_tx.send(guard.stats_snapshot());
         }
-        Ok(())
     }
 
     pub async fn pause(&self) -> Result<()> {
@@ -1999,13 +2043,22 @@ impl RatioFakerHandle {
     }
 
     pub async fn restore_running(&self) -> Result<()> {
-        let plan = {
+        let (plan, epoch) = {
             let mut guard = self.inner.lock().await;
-            guard.begin_restore_running()
+            // Stopped or paused while waiting for its turn: do not bring it back
+            if !matches!(guard.stats.state, FakerState::Starting | FakerState::Running) {
+                return Ok(());
+            }
+            guard.epoch += 1;
+            let plan = guard.begin_restore_running();
+            (plan, guard.epoch)
         };
 
         let result = plan.execute().await;
         let mut guard = self.inner.lock().await;
+        if guard.epoch != epoch {
+            return Ok(());
+        }
         guard.apply_start_result(result);
         let _ = self.stats_tx.send(guard.stats_snapshot());
         Ok(())
@@ -2066,9 +2119,13 @@ impl RatioFakerHandle {
 
     pub async fn update(&self) -> Result<()> {
         let now = Instant::now();
-        let outcome = {
+        let (outcome, epoch) = {
             let mut guard = self.inner.lock().await;
-            guard.tick(now)
+            // The caller's snapshot may be outdated (stopped or paused since)
+            if !matches!(guard.stats.state, FakerState::Running) {
+                return Ok(());
+            }
+            (guard.tick(now), guard.epoch)
         };
 
         if outcome.completed {
@@ -2095,13 +2152,15 @@ impl RatioFakerHandle {
             };
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
-            guard.apply_scrape_result(&result, now);
+            if guard.epoch == epoch {
+                guard.apply_scrape_result(&result, now);
+            }
         }
 
         // A scrape error may have stopped the faker (TrackerErrorAction::Stop)
         let stopped = {
             let guard = self.inner.lock().await;
-            matches!(guard.stats.state, FakerState::Stopped)
+            guard.epoch != epoch || matches!(guard.stats.state, FakerState::Stopped)
         };
 
         if outcome.announce_due && !stopped {
@@ -2111,7 +2170,9 @@ impl RatioFakerHandle {
             };
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
-            guard.apply_periodic_announce_result(result);
+            if guard.epoch == epoch {
+                guard.apply_periodic_announce_result(result);
+            }
         }
 
         if outcome.stop && !stopped {
@@ -2125,9 +2186,13 @@ impl RatioFakerHandle {
 
     pub async fn update_stats_only(&self) -> Result<()> {
         let now = Instant::now();
-        let outcome = {
+        let (outcome, epoch) = {
             let mut guard = self.inner.lock().await;
-            guard.tick(now)
+            // The caller's snapshot may be outdated (stopped or paused since)
+            if !matches!(guard.stats.state, FakerState::Running) {
+                return Ok(());
+            }
+            (guard.tick(now), guard.epoch)
         };
 
         if outcome.completed {
@@ -2154,12 +2219,14 @@ impl RatioFakerHandle {
             };
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
-            guard.apply_scrape_result(&result, now);
+            if guard.epoch == epoch {
+                guard.apply_scrape_result(&result, now);
+            }
         }
 
         let stopped = {
             let guard = self.inner.lock().await;
-            matches!(guard.stats.state, FakerState::Stopped)
+            guard.epoch != epoch || matches!(guard.stats.state, FakerState::Stopped)
         };
         if outcome.stop && !stopped {
             self.apply_post_stop_action().await?;
@@ -2171,14 +2238,16 @@ impl RatioFakerHandle {
     }
 
     pub async fn scrape(&self) -> Result<crate::protocol::ScrapeResponse> {
-        let plan = {
+        let (plan, epoch) = {
             let guard = self.inner.lock().await;
-            guard.build_scrape_plan()
+            (guard.build_scrape_plan(), guard.epoch)
         };
         let result = plan.execute().await;
         let now = Instant::now();
         let mut guard = self.inner.lock().await;
-        guard.apply_scrape_result(&result, now);
+        if guard.epoch == epoch {
+            guard.apply_scrape_result(&result, now);
+        }
         let _ = self.stats_tx.send(guard.stats_snapshot());
         result
     }
@@ -2287,6 +2356,83 @@ mod tests {
         // Saved while stopping (shutdown cut short): restored as stopped
         stats.state = FakerState::Stopping;
         handle.restore_snapshot(stats).await;
+        assert!(matches!(handle.stats_snapshot().state, FakerState::Stopped));
+    }
+
+    /// Local tracker answering every announce after `delay`.
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn slow_tracker_handle(delay: Duration) -> RatioFakerHandle {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:0").await else {
+            unreachable!("bind")
+        };
+        let Ok(addr) = listener.local_addr() else { unreachable!("addr") };
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let _ = socket.read(&mut buf).await;
+                    tokio::time::sleep(delay).await;
+                    let body = "d8:completei1e10:incompletei1e8:intervali1800ee";
+                    let reply = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+
+        let torrent = Arc::new(TorrentInfo {
+            info_hash: [13u8; 20],
+            announce: format!("http://{addr}/announce"),
+            announce_list: None,
+            name: "slow".to_string(),
+            total_size: 1024,
+            piece_length: 256,
+            num_pieces: 4,
+            creation_date: None,
+            comment: None,
+            created_by: None,
+            is_single_file: true,
+            file_count: 1,
+            files: Vec::new(),
+        });
+        let Ok(faker) = RatioFaker::new(torrent, FakerConfig::default(), None) else {
+            unreachable!("valid faker")
+        };
+        RatioFakerHandle::new(faker)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn late_start_answer_does_not_revive_a_stopped_faker() {
+        let handle = slow_tracker_handle(Duration::from_millis(300)).await;
+        let starting = handle.clone();
+        let start = tokio::spawn(async move { starting.start().await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        let stopping = handle.clone();
+        let stop = tokio::spawn(async move { stopping.stop().await });
+        while !start.is_finished() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(!matches!(handle.stats_snapshot().state, FakerState::Running));
+
+        let _ = stop.await;
+        assert!(matches!(handle.stats_snapshot().state, FakerState::Stopped));
+        assert!(handle.stats_snapshot().next_announce.is_none());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn cancelled_stop_still_ends_stopped() {
+        let handle = slow_tracker_handle(Duration::from_millis(200)).await;
+        let _ = handle.start().await;
+        let cancelled = tokio::time::timeout(Duration::from_millis(50), handle.stop()).await;
+        assert!(cancelled.is_err());
+        tokio::time::sleep(Duration::from_millis(1500)).await;
         assert!(matches!(handle.stats_snapshot().state, FakerState::Stopped));
     }
 

@@ -1,11 +1,15 @@
+use futures::future::join_all;
+use futures::lock::Mutex;
+use rustatio_core::FakerError;
 use rustatio_core::{
-    primary_tracker_host, ClientType, FakerConfig, FakerState, GridImportSettings, InstanceSummary,
-    PresetSettings, RatioFaker, TorrentInfo, TorrentSummary,
+    primary_tracker_host, ClientType, FakerConfig, FakerState, FakerStats, GridImportSettings,
+    InstanceSummary, PresetSettings, RatioFaker, TorrentInfo, TorrentSummary,
 };
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write;
+use std::rc::Rc;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
@@ -22,8 +26,59 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
         .map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
+/// One faker shared by the async operations. They take turns on `faker`; `stats` is the last
+/// published snapshot, readable while an operation waits for its tracker.
+struct SharedFaker {
+    faker: Mutex<RatioFaker>,
+    stats: RefCell<FakerStats>,
+}
+
+impl SharedFaker {
+    fn new(faker: RatioFaker) -> Rc<Self> {
+        let stats = RefCell::new(faker.get_stats());
+        Rc::new(Self { faker: Mutex::new(faker), stats })
+    }
+
+    fn publish(&self, faker: &RatioFaker) {
+        *self.stats.borrow_mut() = faker.get_stats();
+    }
+
+    fn snapshot(&self) -> FakerStats {
+        self.stats.borrow().clone()
+    }
+
+    async fn start(&self) -> Result<(), FakerError> {
+        let mut faker = self.faker.lock().await;
+        let result = faker.start().await;
+        self.publish(&faker);
+        result
+    }
+
+    async fn stop(&self) -> Result<FakerStats, FakerError> {
+        let mut faker = self.faker.lock().await;
+        let final_stats = faker.get_stats();
+        let result = faker.stop().await;
+        self.publish(&faker);
+        result.map(|()| final_stats)
+    }
+
+    async fn pause(&self) -> Result<(), FakerError> {
+        let mut faker = self.faker.lock().await;
+        let result = faker.pause();
+        self.publish(&faker);
+        result
+    }
+
+    async fn resume(&self) -> Result<(), FakerError> {
+        let mut faker = self.faker.lock().await;
+        let result = faker.resume();
+        self.publish(&faker);
+        result
+    }
+}
+
 struct WasmFakerInstance {
-    faker: RatioFaker,
+    faker: Rc<SharedFaker>,
     torrent: Arc<TorrentInfo>,
     summary: Arc<TorrentSummary>,
     config: FakerConfig,
@@ -40,30 +95,56 @@ thread_local! {
     static NEXT_ID: RefCell<u32> = const { RefCell::new(1) };
 }
 
-fn take_instance(id: u32) -> Result<WasmFakerInstance, JsValue> {
+fn not_found(id: u32) -> JsValue {
+    JsValue::from_str(&format!("Instance {id} not found"))
+}
+
+fn js_error(error: impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&error.to_string())
+}
+
+fn shared_faker(id: u32) -> Result<Rc<SharedFaker>, JsValue> {
     INSTANCES.with(|instances| {
-        instances.borrow_mut().remove(&id).ok_or_else(|| JsValue::from_str("Instance not found"))
+        instances
+            .borrow()
+            .get(&id)
+            .map(|instance| Rc::clone(&instance.faker))
+            .ok_or_else(|| not_found(id))
     })
 }
 
-fn put_instance(id: u32, instance: WasmFakerInstance) {
+async fn stop_instance(id: u32) -> Result<(), JsValue> {
+    let final_stats = shared_faker(id)?.stop().await.map_err(js_error)?;
+
     INSTANCES.with(|instances| {
-        instances.borrow_mut().insert(id, instance);
+        if let Some(instance) = instances.borrow_mut().get_mut(&id) {
+            instance.cumulative_uploaded = final_stats.uploaded;
+            instance.cumulative_downloaded = final_stats.downloaded;
+        }
     });
+
+    rustatio_core::log_info!(
+        "Faker stopped - Cumulative: uploaded={} bytes, downloaded={} bytes",
+        final_stats.uploaded,
+        final_stats.downloaded
+    );
+    Ok(())
 }
 
-async fn with_instance<F, Fut, T>(id: u32, f: F) -> Result<T, JsValue>
-where
-    F: FnOnce(WasmFakerInstance) -> Fut,
-    Fut: std::future::Future<Output = (WasmFakerInstance, Result<T, JsValue>)>,
-{
-    rustatio_core::logger::with_instance_context(id, async move {
-        let instance = take_instance(id)?;
-        let (instance, result) = f(instance).await;
-        put_instance(id, instance);
-        result
-    })
-    .await
+async fn apply_config(id: u32, config: FakerConfig) -> Result<(), JsValue> {
+    let shared = shared_faker(id)?;
+    let mut faker = shared.faker.lock().await;
+    faker
+        .update_config(config.clone(), None)
+        .map_err(|e| JsValue::from_str(&format!("Failed to update faker config: {e}")))?;
+    shared.publish(&faker);
+
+    INSTANCES.with(|instances| {
+        if let Some(instance) = instances.borrow_mut().get_mut(&id) {
+            instance.config = config;
+        }
+    });
+    Ok(())
 }
 
 fn now_millis() -> u64 {
@@ -146,7 +227,7 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
         instances.borrow_mut().insert(
             id,
             WasmFakerInstance {
-                faker,
+                faker: SharedFaker::new(faker),
                 torrent: Arc::clone(&torrent),
                 summary,
                 config,
@@ -170,23 +251,9 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
 }
 
 #[wasm_bindgen]
-pub fn update_instance_config(id: u32, config_json: JsValue) -> Result<(), JsValue> {
-    let config: FakerConfig = serde_wasm_bindgen::from_value(config_json)
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
-
-    INSTANCES.with(|instances| {
-        let mut instances_ref = instances.borrow_mut();
-        let instance = instances_ref
-            .get_mut(&id)
-            .ok_or_else(|| JsValue::from_str(&format!("Instance {id} not found")))?;
-
-        instance
-            .faker
-            .update_config(config.clone(), None)
-            .map_err(|e| JsValue::from_str(&format!("Failed to update faker config: {e}")))?;
-        instance.config = config;
-        Ok(())
-    })
+pub async fn update_instance_config(id: u32, config_json: JsValue) -> Result<(), JsValue> {
+    let config: FakerConfig = serde_wasm_bindgen::from_value(config_json).map_err(js_error)?;
+    apply_config(id, config).await
 }
 
 #[wasm_bindgen]
@@ -213,7 +280,7 @@ pub async fn start_faker(
                     if existing.torrent_info_hash == torrent_info_hash {
                         let elapsed_secs = existing
                             .faker
-                            .get_stats()
+                            .snapshot()
                             .elapsed_time
                             .as_secs()
                             .max(config.initial_elapsed_secs);
@@ -251,16 +318,17 @@ pub async fn start_faker(
         let stored_config = config.clone();
         let torrent = Arc::new(torrent.without_files());
         let summary = Arc::new(torrent.summary());
-        let mut faker = RatioFaker::new(Arc::clone(&torrent), config, None)
+        let faker = RatioFaker::new(Arc::clone(&torrent), config, None)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let faker = SharedFaker::new(faker);
 
-        faker.start().await.map_err(|e| JsValue::from_str(&e.to_string()))?;
-
+        // Registered before the announce: a stop or delete received while it is pending must
+        // reach this session (the stop waits for its turn)
         INSTANCES.with(|instances| {
             instances.borrow_mut().insert(
                 id,
                 WasmFakerInstance {
-                    faker,
+                    faker: Rc::clone(&faker),
                     torrent,
                     summary,
                     config: stored_config,
@@ -273,118 +341,88 @@ pub async fn start_faker(
             );
         });
 
-        Ok(())
+        faker.start().await.map_err(js_error)
     })
     .await
 }
 
 #[wasm_bindgen]
 pub async fn update_faker(id: u32) -> Result<JsValue, JsValue> {
-    with_instance(id, |mut instance| async move {
-        let result = instance.faker.update().await;
-        if let Err(e) = result {
-            return (instance, Err(JsValue::from_str(&e.to_string())));
+    rustatio_core::logger::with_instance_context(id, async move {
+        let shared = shared_faker(id)?;
+        let mut faker = shared.faker.lock().await;
+        // Stopped or paused while this update waited for its turn: nothing to announce
+        if matches!(faker.get_stats().state, FakerState::Running) {
+            let result = faker.update().await;
+            shared.publish(&faker);
+            result.map_err(js_error)?;
         }
-        let stats = instance.faker.get_stats();
-        let result = to_js(&stats);
-        (instance, result)
+        to_js(&faker.get_stats())
     })
     .await
 }
 
 #[wasm_bindgen]
 pub async fn update_stats_only(id: u32) -> Result<JsValue, JsValue> {
-    with_instance(id, |mut instance| async move {
-        let result = instance.faker.update_stats_only().await;
-        if let Err(e) = result {
-            return (instance, Err(JsValue::from_str(&e.to_string())));
+    rustatio_core::logger::with_instance_context(id, async move {
+        let shared = shared_faker(id)?;
+        let mut faker = shared.faker.lock().await;
+        if matches!(faker.get_stats().state, FakerState::Running) {
+            let result = faker.update_stats_only().await;
+            shared.publish(&faker);
+            result.map_err(js_error)?;
         }
-        let stats = instance.faker.get_stats();
-        let result = to_js(&stats);
-        (instance, result)
+        to_js(&faker.get_stats())
     })
     .await
 }
 
 #[wasm_bindgen]
+#[allow(clippy::unused_async)] // stays a Promise for the JS side
 pub async fn get_stats(id: u32) -> Result<JsValue, JsValue> {
-    with_instance(id, |instance| async move {
-        let stats = instance.faker.get_stats();
-        let result = to_js(&stats);
-        (instance, result)
-    })
-    .await
+    to_js(&shared_faker(id)?.snapshot())
 }
 
 #[wasm_bindgen]
 pub async fn stop_faker(id: u32) -> Result<(), JsValue> {
-    with_instance(id, |mut instance| async move {
-        let final_stats = instance.faker.get_stats();
-
-        let result = instance.faker.stop().await.map_err(|e| JsValue::from_str(&e.to_string()));
-
-        instance.cumulative_uploaded = final_stats.uploaded;
-        instance.cumulative_downloaded = final_stats.downloaded;
-
-        rustatio_core::log_info!(
-            "Faker stopped - Cumulative: uploaded={} bytes, downloaded={} bytes",
-            instance.cumulative_uploaded,
-            instance.cumulative_downloaded
-        );
-
-        (instance, result)
-    })
-    .await
+    rustatio_core::logger::with_instance_context(id, stop_instance(id)).await
 }
 
 #[wasm_bindgen]
 pub async fn pause_faker(id: u32) -> Result<(), JsValue> {
-    with_instance(id, |mut instance| async move {
-        let result = instance.faker.pause().map_err(|e| JsValue::from_str(&e.to_string()));
-        (instance, result)
+    rustatio_core::logger::with_instance_context(id, async move {
+        shared_faker(id)?.pause().await.map_err(js_error)
     })
     .await
 }
 
 #[wasm_bindgen]
 pub async fn resume_faker(id: u32) -> Result<(), JsValue> {
-    with_instance(id, |mut instance| async move {
-        let result = instance.faker.resume().map_err(|e| JsValue::from_str(&e.to_string()));
-        (instance, result)
+    rustatio_core::logger::with_instance_context(id, async move {
+        shared_faker(id)?.resume().await.map_err(js_error)
     })
     .await
 }
 
 #[wasm_bindgen]
 pub async fn recover_tracker_faker(id: u32) -> Result<JsValue, JsValue> {
-    with_instance(id, |mut instance| async move {
-        let result = instance
-            .faker
-            .recover_tracker()
-            .map(|stats| to_js(&stats))
-            .map_err(|e| JsValue::from_str(&e.to_string()));
-
-        let result = match result {
-            Ok(stats) => stats,
-            Err(err) => return (instance, Err(err)),
-        };
-
-        (instance, result)
+    rustatio_core::logger::with_instance_context(id, async move {
+        let shared = shared_faker(id)?;
+        let mut faker = shared.faker.lock().await;
+        let result = faker.recover_tracker_and_announce().await;
+        shared.publish(&faker);
+        to_js(&result.map_err(js_error)?)
     })
     .await
 }
 
 #[wasm_bindgen]
 pub async fn scrape_tracker(id: u32) -> Result<JsValue, JsValue> {
-    with_instance(id, |instance| async move {
-        let scrape_result = instance.faker.scrape().await;
-        match scrape_result {
-            Ok(scrape_response) => {
-                let result = to_js(&scrape_response);
-                (instance, result)
-            }
-            Err(e) => (instance, Err(JsValue::from_str(&e.to_string()))),
-        }
+    rustatio_core::logger::with_instance_context(id, async move {
+        let shared = shared_faker(id)?;
+        let faker = shared.faker.lock().await;
+        let response = faker.scrape().await.map_err(js_error)?;
+        to_js(&response)
     })
     .await
 }
@@ -530,7 +568,7 @@ pub async fn grid_import(torrent_files: JsValue, config_json: JsValue) -> Result
                     instances.borrow_mut().insert(
                         id,
                         WasmFakerInstance {
-                            faker,
+                            faker: SharedFaker::new(faker),
                             torrent,
                             summary,
                             config,
@@ -561,121 +599,79 @@ pub async fn grid_import(torrent_files: JsValue, config_json: JsValue) -> Result
     to_js(&result)
 }
 
-#[wasm_bindgen]
-pub async fn grid_start(ids_json: JsValue) -> Result<JsValue, JsValue> {
-    let ids: Vec<u32> =
-        serde_wasm_bindgen::from_value(ids_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-
+fn grid_response(results: Vec<(u32, Result<(), String>)>) -> Result<JsValue, JsValue> {
     let mut succeeded: Vec<String> = Vec::new();
     let mut failed: Vec<serde_json::Value> = Vec::new();
 
-    for id in ids {
-        match take_instance(id) {
-            Ok(mut instance) => {
-                match instance.faker.start().await {
-                    Ok(()) => succeeded.push(id.to_string()),
-                    Err(e) => failed
-                        .push(serde_json::json!({ "id": id.to_string(), "error": e.to_string() })),
-                }
-                put_instance(id, instance);
-            }
-            Err(_) => {
-                failed.push(serde_json::json!({ "id": id.to_string(), "error": format!("Instance {} not found", id) }));
+    for (id, result) in results {
+        match result {
+            Ok(()) => succeeded.push(id.to_string()),
+            Err(error) => {
+                failed.push(serde_json::json!({ "id": id.to_string(), "error": error }));
             }
         }
     }
 
-    let result = serde_json::json!({ "succeeded": succeeded, "failed": failed });
-    to_js(&result)
+    to_js(&serde_json::json!({ "succeeded": succeeded, "failed": failed }))
+}
+
+fn grid_ids(ids_json: JsValue) -> Result<Vec<u32>, JsValue> {
+    serde_wasm_bindgen::from_value(ids_json).map_err(js_error)
+}
+
+#[allow(clippy::needless_pass_by_value)] // used with map_err
+fn describe(error: JsValue) -> String {
+    error.as_string().unwrap_or_else(|| "Unknown error".to_string())
+}
+
+#[wasm_bindgen]
+pub async fn grid_start(ids_json: JsValue) -> Result<JsValue, JsValue> {
+    let results = join_all(grid_ids(ids_json)?.into_iter().map(|id| async move {
+        let result = match shared_faker(id) {
+            Ok(faker) => faker.start().await.map_err(|e| e.to_string()),
+            Err(e) => Err(describe(e)),
+        };
+        (id, result)
+    }))
+    .await;
+    grid_response(results)
 }
 
 #[wasm_bindgen]
 pub async fn grid_stop(ids_json: JsValue) -> Result<JsValue, JsValue> {
-    let ids: Vec<u32> =
-        serde_wasm_bindgen::from_value(ids_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-
-    let mut succeeded: Vec<String> = Vec::new();
-    let mut failed: Vec<serde_json::Value> = Vec::new();
-
-    for id in ids {
-        match take_instance(id) {
-            Ok(mut instance) => {
-                let final_stats = instance.faker.get_stats();
-                match instance.faker.stop().await {
-                    Ok(()) => {
-                        instance.cumulative_uploaded = final_stats.uploaded;
-                        instance.cumulative_downloaded = final_stats.downloaded;
-                        succeeded.push(id.to_string());
-                    }
-                    Err(e) => failed
-                        .push(serde_json::json!({ "id": id.to_string(), "error": e.to_string() })),
-                }
-                put_instance(id, instance);
-            }
-            Err(_) => {
-                failed.push(serde_json::json!({ "id": id.to_string(), "error": format!("Instance {} not found", id) }));
-            }
-        }
-    }
-
-    let result = serde_json::json!({ "succeeded": succeeded, "failed": failed });
-    to_js(&result)
+    let results = join_all(
+        grid_ids(ids_json)?
+            .into_iter()
+            .map(|id| async move { (id, stop_instance(id).await.map_err(describe)) }),
+    )
+    .await;
+    grid_response(results)
 }
 
 #[wasm_bindgen]
-pub fn grid_pause(ids_json: JsValue) -> Result<JsValue, JsValue> {
-    let ids: Vec<u32> =
-        serde_wasm_bindgen::from_value(ids_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-
-    let mut succeeded: Vec<String> = Vec::new();
-    let mut failed: Vec<serde_json::Value> = Vec::new();
-
-    for id in ids {
-        match take_instance(id) {
-            Ok(mut instance) => {
-                match instance.faker.pause() {
-                    Ok(()) => succeeded.push(id.to_string()),
-                    Err(e) => failed
-                        .push(serde_json::json!({ "id": id.to_string(), "error": e.to_string() })),
-                }
-                put_instance(id, instance);
-            }
-            Err(_) => {
-                failed.push(serde_json::json!({ "id": id.to_string(), "error": format!("Instance {} not found", id) }));
-            }
-        }
-    }
-
-    let result = serde_json::json!({ "succeeded": succeeded, "failed": failed });
-    to_js(&result)
+pub async fn grid_pause(ids_json: JsValue) -> Result<JsValue, JsValue> {
+    let results = join_all(grid_ids(ids_json)?.into_iter().map(|id| async move {
+        let result = match shared_faker(id) {
+            Ok(faker) => faker.pause().await.map_err(|e| e.to_string()),
+            Err(e) => Err(describe(e)),
+        };
+        (id, result)
+    }))
+    .await;
+    grid_response(results)
 }
 
 #[wasm_bindgen]
-pub fn grid_resume(ids_json: JsValue) -> Result<JsValue, JsValue> {
-    let ids: Vec<u32> =
-        serde_wasm_bindgen::from_value(ids_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-
-    let mut succeeded: Vec<String> = Vec::new();
-    let mut failed: Vec<serde_json::Value> = Vec::new();
-
-    for id in ids {
-        match take_instance(id) {
-            Ok(mut instance) => {
-                match instance.faker.resume() {
-                    Ok(()) => succeeded.push(id.to_string()),
-                    Err(e) => failed
-                        .push(serde_json::json!({ "id": id.to_string(), "error": e.to_string() })),
-                }
-                put_instance(id, instance);
-            }
-            Err(_) => {
-                failed.push(serde_json::json!({ "id": id.to_string(), "error": format!("Instance {} not found", id) }));
-            }
-        }
-    }
-
-    let result = serde_json::json!({ "succeeded": succeeded, "failed": failed });
-    to_js(&result)
+pub async fn grid_resume(ids_json: JsValue) -> Result<JsValue, JsValue> {
+    let results = join_all(grid_ids(ids_json)?.into_iter().map(|id| async move {
+        let result = match shared_faker(id) {
+            Ok(faker) => faker.resume().await.map_err(|e| e.to_string()),
+            Err(e) => Err(describe(e)),
+        };
+        (id, result)
+    }))
+    .await;
+    grid_response(results)
 }
 
 #[wasm_bindgen]
@@ -702,46 +698,41 @@ pub fn grid_delete(ids_json: JsValue) -> Result<JsValue, JsValue> {
 }
 
 #[wasm_bindgen]
-pub fn grid_update_config(ids_json: JsValue, config_json: JsValue) -> Result<JsValue, JsValue> {
-    let ids: Vec<u32> =
-        serde_wasm_bindgen::from_value(ids_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-    let preset: PresetSettings = serde_wasm_bindgen::from_value(config_json)
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+pub async fn grid_update_config(
+    ids_json: JsValue,
+    config_json: JsValue,
+) -> Result<JsValue, JsValue> {
+    let preset: PresetSettings = serde_wasm_bindgen::from_value(config_json).map_err(js_error)?;
     let faker_config: FakerConfig = preset.into();
 
-    let mut succeeded: Vec<String> = Vec::new();
-    let mut failed: Vec<serde_json::Value> = Vec::new();
+    let results = join_all(grid_ids(ids_json)?.into_iter().map(|id| {
+        let faker_config = faker_config.clone();
+        async move { (id, update_grid_config(id, faker_config).await.map_err(describe)) }
+    }))
+    .await;
+    grid_response(results)
+}
 
+async fn update_grid_config(id: u32, config: FakerConfig) -> Result<(), JsValue> {
+    let shared = shared_faker(id)?;
+    let mut faker = shared.faker.lock().await;
+
+    let mut new_config = config.clone();
     INSTANCES.with(|instances| {
-        let mut instances_ref = instances.borrow_mut();
-        for id in ids {
-            match instances_ref.get_mut(&id) {
-                Some(instance) => {
-                    let mut new_config = faker_config.clone();
-                    new_config.initial_uploaded = instance.cumulative_uploaded;
-                    new_config.initial_downloaded = instance.cumulative_downloaded;
-
-                    match instance.faker.update_config(new_config, None) {
-                        Ok(()) => {
-                            instance.config = faker_config.clone();
-                            succeeded.push(id.to_string());
-                        }
-                        Err(e) => {
-                            failed.push(serde_json::json!({ "id": id.to_string(), "error": e.to_string() }));
-                        }
-                    }
-                }
-                None => {
-                    failed.push(
-                        serde_json::json!({ "id": id.to_string(), "error": format!("Instance {} not found", id) }),
-                    );
-                }
-            }
+        if let Some(instance) = instances.borrow().get(&id) {
+            new_config.initial_uploaded = instance.cumulative_uploaded;
+            new_config.initial_downloaded = instance.cumulative_downloaded;
         }
     });
+    faker.update_config(new_config, None).map_err(js_error)?;
+    shared.publish(&faker);
 
-    let result = serde_json::json!({ "succeeded": succeeded, "failed": failed });
-    to_js(&result)
+    INSTANCES.with(|instances| {
+        if let Some(instance) = instances.borrow_mut().get_mut(&id) {
+            instance.config = config;
+        }
+    });
+    Ok(())
 }
 
 #[wasm_bindgen]
@@ -801,54 +792,51 @@ pub fn set_instance_tags(id: u32, tags_json: JsValue) -> Result<(), JsValue> {
 pub fn list_summaries() -> Result<JsValue, JsValue> {
     let mut summaries: Vec<InstanceSummary> = Vec::new();
 
-    // Collect IDs first to avoid borrow issues with async get_stats
-    let ids: Vec<u32> = INSTANCES.with(|instances| instances.borrow().keys().copied().collect());
+    INSTANCES.with(|instances| {
+        for (id, instance) in instances.borrow().iter() {
+            let stats = instance.faker.snapshot();
+            let info_hash_hex =
+                instance.torrent_info_hash.iter().fold(String::new(), |mut acc, b| {
+                    let _ = write!(acc, "{b:02x}");
+                    acc
+                });
 
-    for id in ids {
-        let instance = take_instance(id)?;
-        let stats = instance.faker.get_stats();
-        let info_hash_hex = instance.torrent_info_hash.iter().fold(String::new(), |mut acc, b| {
-            let _ = write!(acc, "{b:02x}");
-            acc
-        });
-
-        summaries.push(InstanceSummary {
-            id: id.to_string(),
-            name: instance.torrent.name.clone(),
-            info_hash: info_hash_hex,
-            primary_tracker_host: primary_tracker_host(&instance.torrent.announce),
-            state: match stats.state {
-                FakerState::Paused => "paused".to_string(),
-                _ if stats.is_idling => "idle".to_string(),
-                _ => format!("{:?}", stats.state).to_lowercase(),
-            },
-            is_tracker_invalid: stats.tracker_error.is_some(),
-            tracker_error: stats.tracker_error.clone(),
-            tracker_retry_attempt: stats.tracker_retry_attempt,
-            tracker_retry_at_ms: stats.tracker_retry_at_ms,
-            tags: instance.tags.clone(),
-            total_size: instance.torrent.total_size,
-            uploaded: stats.uploaded,
-            downloaded: stats.downloaded,
-            ratio: stats.ratio,
-            current_upload_rate: stats.current_upload_rate,
-            current_download_rate: stats.current_download_rate,
-            seeders: stats.seeders,
-            leechers: stats.leechers,
-            left: stats.left,
-            torrent_completion: stats.torrent_completion,
-            overall_progress: stats.overall_progress(&instance.config),
-            source: "manual".to_string(),
-            created_at: instance.created_at,
-            is_idling: stats.is_idling,
-            idling_reason: stats.idling_reason.clone(),
-            stop_condition_met: stats.stop_condition_met,
-            post_stop_action: stats.post_stop_action,
-            effective_stop_at_ratio: stats.effective_stop_at_ratio,
-        });
-
-        put_instance(id, instance);
-    }
+            summaries.push(InstanceSummary {
+                id: id.to_string(),
+                name: instance.torrent.name.clone(),
+                info_hash: info_hash_hex,
+                primary_tracker_host: primary_tracker_host(&instance.torrent.announce),
+                state: match stats.state {
+                    FakerState::Paused => "paused".to_string(),
+                    _ if stats.is_idling => "idle".to_string(),
+                    _ => format!("{:?}", stats.state).to_lowercase(),
+                },
+                is_tracker_invalid: stats.tracker_error.is_some(),
+                tracker_error: stats.tracker_error.clone(),
+                tracker_retry_attempt: stats.tracker_retry_attempt,
+                tracker_retry_at_ms: stats.tracker_retry_at_ms,
+                tags: instance.tags.clone(),
+                total_size: instance.torrent.total_size,
+                uploaded: stats.uploaded,
+                downloaded: stats.downloaded,
+                ratio: stats.ratio,
+                current_upload_rate: stats.current_upload_rate,
+                current_download_rate: stats.current_download_rate,
+                seeders: stats.seeders,
+                leechers: stats.leechers,
+                left: stats.left,
+                torrent_completion: stats.torrent_completion,
+                overall_progress: stats.overall_progress(&instance.config),
+                source: "manual".to_string(),
+                created_at: instance.created_at,
+                is_idling: stats.is_idling,
+                idling_reason: stats.idling_reason.clone(),
+                stop_condition_met: stats.stop_condition_met,
+                post_stop_action: stats.post_stop_action,
+                effective_stop_at_ratio: stats.effective_stop_at_ratio,
+            });
+        }
+    });
 
     to_js(&summaries)
 }

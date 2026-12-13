@@ -100,7 +100,7 @@ pub async fn start_faker(
         let torrent_arc = Arc::new(torrent.without_files());
         let summary_arc = Arc::new(torrent_arc.summary());
 
-        let mut faker = RatioFaker::new(
+        let faker = RatioFaker::new(
             Arc::clone(&torrent_arc),
             config_with_cumulative,
             Some(state.http_client().await),
@@ -111,19 +111,14 @@ pub async fn start_faker(
             error_msg
         })?;
 
-        // HTTP happens here — no HashMap lock held
-        faker.start().await.map_err(|e| {
-            let error_msg = format!("Failed to start faker: {e}");
-            log_and_emit!(&app, instance_id, error, "{}", error_msg);
-            error_msg
-        })?;
-
-        // Brief write lock just for the insert
+        // Registered before the announce: a stop or delete received while it is pending must
+        // reach this session
+        let faker = Arc::new(RatioFakerHandle::new(faker));
         let mut fakers = state.fakers.write().await;
         fakers.insert(
             instance_id,
             FakerInstance {
-                faker: Arc::new(RatioFakerHandle::new(faker)),
+                faker: Arc::clone(&faker),
                 torrent: torrent_arc,
                 summary: summary_arc,
                 config,
@@ -135,6 +130,13 @@ pub async fn start_faker(
             },
         );
         drop(fakers);
+
+        // HTTP happens here — no HashMap lock held
+        faker.start().await.map_err(|e| {
+            let error_msg = format!("Failed to start faker: {e}");
+            log_and_emit!(&app, instance_id, error, "{}", error_msg);
+            error_msg
+        })?;
 
         state.refresh_peer_listener_port().await;
 

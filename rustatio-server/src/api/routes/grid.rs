@@ -372,11 +372,17 @@ pub async fn grid_stop(
 ) -> Response {
     let ids = request.ids;
     tokio::spawn(async move {
-        for id in &ids {
-            if let Err(e) = state.app.stop_instance(id).await {
-                tracing::warn!("Background grid_stop failed for {}: {}", id, e);
+        // All at once (paced per tracker): one after the other, the last torrents kept running
+        // until every previous tracker had answered or timed out
+        let stops = ids.iter().map(|id| {
+            let app = &state.app;
+            async move {
+                if let Err(e) = app.stop_instance(id).await {
+                    tracing::warn!("Background grid_stop failed for {}: {}", id, e);
+                }
             }
-        }
+        });
+        futures::future::join_all(stops).await;
     });
     ApiSuccess::response(GridActionResponse { succeeded: Vec::new(), failed: Vec::new() })
 }
