@@ -115,6 +115,10 @@ jobs:
           ref: ${{ needs.prepare-release.outputs.tag }}
           persist-credentials: false
 
+      - name: Install unzip (Windows)
+        if: runner.os == 'Windows'
+        run: choco install unzip -y
+
       - name: Install mise
         uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
         with:
@@ -184,6 +188,10 @@ jobs:
 
       - name: Setup mold linker
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+
+      - name: Install unzip (Windows)
+        if: runner.os == 'Windows'
+        run: choco install unzip -y
 
       - name: Install mise
         uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
@@ -427,6 +435,10 @@ jobs:
       - name: Setup mold linker (Ubuntu)
         if: matrix.platform == 'ubuntu-24.04'
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+
+      - name: Install unzip (Windows)
+        if: runner.os == 'Windows'
+        run: choco install unzip -y
 
       - name: Install mise
         uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
