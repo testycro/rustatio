@@ -2179,6 +2179,14 @@ class RustatioManager:
 
     def translate_condition(self, cond_str):
         c = re.sub(r"\b(AND|OR)\b", lambda m: m.group(0).lower(), cond_str)
+
+        _ops = {"=": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge"}
+        c = re.sub(
+            r'([A-Za-z_][A-Za-z0-9_.]*) *(<=|>=|!=|<|>|=) *default_config\.([A-Za-z0-9_.]+)',
+            lambda m: f"__cmp_default__('{m.group(1)}', '{_ops[m.group(2)]}', '{m.group(3)}')",
+            c,
+        )
+
         c = self.re_default_config.sub(r'__default__("\1")', c)
 
         def repl_bool(m):
@@ -2201,6 +2209,18 @@ class RustatioManager:
         c = self.re_num_neq.sub(r'(__get_num__("\1") != \2)', c)
         return c
 
+    def _cmp_default(self, inst, path, op, key):
+        import operator
+        ops = {"eq": operator.eq, "ne": operator.ne, "lt": operator.lt,
+               "le": operator.le, "gt": operator.gt, "ge": operator.ge}
+        a = self.get_val(inst, path)
+        b = self.get_val(self.default_config, key)
+        try:
+            a, b = float(a), float(b)
+        except (TypeError, ValueError):
+            a, b = str(a), str(b)
+        return ops[op](a, b)
+
     def evaluate_rule(self, inst, ast_tree):
         eval_rand_keys = []
         eval_context = {
@@ -2209,6 +2229,7 @@ class RustatioManager:
             '__tags__': inst.get("tags") or [],
             '__info_hash__': lambda: bytes(inst.get("torrent", {}).get("info_hash", [])).hex(),
             '__default__': lambda k: self.get_val(self.default_config, k),
+            '__cmp_default__': lambda path, op, key: self._cmp_default(inst, path, op, key),
             '__get_rand__': lambda path, low, high, raw_match: self.get_cached_rand(path, low, high, raw_match, eval_rand_keys),
             'str': str,
             'float': float,
