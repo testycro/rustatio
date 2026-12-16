@@ -214,7 +214,7 @@ impl WatchEngine for ServerWatchEngine {
     }
 
     async fn default_config(&self) -> Option<rustatio_core::FakerConfig> {
-        self.state.get_default_config().await
+        Some(self.state.get_effective_default_config().await)
     }
 
     fn next_instance_id(&self) -> String {

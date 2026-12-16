@@ -78,7 +78,7 @@
       `${peerIdPrefix(definitionForm, version)}…`,
       userAgentPreview(definitionForm, version),
       plural(definition.versions.length, 'version'),
-      `port ${definition.default_port}`,
+      definition.default_port == null ? 'no port' : `port ${definition.default_port}`,
     ].join(' · ');
   }
 
@@ -314,6 +314,8 @@
               type="text"
               inputmode="numeric"
               bind:value={form.defaultPort}
+              placeholder="preset"
+              title="Leave empty to use the preset port (6881 if the preset has none)"
               class="{inputClass} w-24"
             />
             <label for="clientNumWant" class="{labelClass} ml-2">Peers requested</label>

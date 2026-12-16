@@ -62,7 +62,8 @@ export function formFromDefinition(definition = {}) {
     name: definition.name ?? empty.name,
     defaultVersion: definition.default_version ?? empty.defaultVersion,
     versions: (definition.versions ?? []).join('\n'),
-    defaultPort: String(definition.default_port ?? empty.defaultPort),
+    // A client without a port keeps the field empty: the preset's port is used instead
+    defaultPort: definition.default_port == null ? '' : String(definition.default_port),
     isDefault: Boolean(definition.is_default),
     peerIdCode: definition.peer_id_code ?? empty.peerIdCode,
     userAgent: definition.user_agent ?? empty.userAgent,
@@ -84,7 +85,8 @@ export function definitionFromForm(form) {
     name: String(form.name).trim(),
     default_version: String(form.defaultVersion).trim() || versions[0] || '',
     versions,
-    default_port: Number.parseInt(form.defaultPort, 10),
+    default_port:
+      String(form.defaultPort ?? '').trim() === '' ? null : Number.parseInt(form.defaultPort, 10),
     is_default: Boolean(form.isDefault),
     peer_id_code: String(form.peerIdCode).trim(),
     user_agent: String(form.userAgent).trim(),
@@ -127,7 +129,12 @@ export function validateClientForm(form, { existingIds = [], isNew = true } = {}
     return 'Peer ID code must be exactly 2 letters or digits (e.g. "qB")';
   }
   if (!String(form.userAgent ?? '').trim()) return 'User-Agent is required';
-  if (!isIntegerInRange(form.defaultPort, 1, 65535)) return 'Port must be between 1 and 65535';
+  if (
+    String(form.defaultPort ?? '').trim() !== '' &&
+    !isIntegerInRange(form.defaultPort, 1, 65535)
+  ) {
+    return 'Port must be between 1 and 65535 (or empty to use the preset port)';
+  }
   if (!isIntegerInRange(form.numWant, 0, 1000)) return 'Peers requested must be between 0 and 1000';
 
   return '';

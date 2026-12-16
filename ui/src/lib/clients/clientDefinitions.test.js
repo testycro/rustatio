@@ -38,10 +38,19 @@ test('definition survives a form round trip', () => {
 
 test('missing optional fields get defaults and an empty fallback becomes null', () => {
   const form = formFromDefinition({ id: 'x', name: 'X' });
-  assert.equal(form.defaultPort, '6881');
+  assert.equal(form.defaultPort, '');
   assert.equal(form.numWant, '200');
   assert.equal(form.supportsCompact, true);
   assert.equal(definitionFromForm(form).fallback_version_code, null);
+});
+
+test('a client without a port round trips as null and passes validation', () => {
+  const form = formFromDefinition({ ...sampleDefinition, default_port: null });
+  assert.equal(form.defaultPort, '');
+  assert.equal(definitionFromForm(form).default_port, null);
+  assert.equal(validateClientForm(validForm({ defaultPort: '' })), '');
+  assert.equal(validateClientForm(validForm({ defaultPort: '  ' })), '');
+  assert.equal(definitionFromForm(validForm({ defaultPort: '' })).default_port, null);
 });
 
 test('default version falls back to the first listed version', () => {

@@ -22,7 +22,7 @@ pub struct ClientInfoResponse {
     pub name: String,
     pub default_version: String,
     pub versions: Vec<String>,
-    pub default_port: u16,
+    pub default_port: Option<u16>,
 }
 
 impl From<rustatio_core::ClientInfo> for ClientInfoResponse {

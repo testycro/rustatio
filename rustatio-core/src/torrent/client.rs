@@ -29,8 +29,8 @@ pub struct ClientInfo {
     pub default_version: String,
     /// Available versions (newest first)
     pub versions: Vec<String>,
-    /// Default port
-    pub default_port: u16,
+    /// Default port; `None` when the client does not define one
+    pub default_port: Option<u16>,
 }
 
 /// How the 4-character version code of the peer ID is derived from the version string.
@@ -61,8 +61,9 @@ pub struct ClientDefinition {
     pub default_version: String,
     /// Available versions (newest first)
     pub versions: Vec<String>,
-    #[serde(default = "default_client_port")]
-    pub default_port: u16,
+    /// Port of this client. `None`: the preset's port is used, else 6881.
+    #[serde(default)]
+    pub default_port: Option<u16>,
     /// Client used when none is selected or when the selected one no longer exists.
     /// If several (or none) are flagged, the first flagged one (or the first client) wins.
     #[serde(default)]
@@ -84,10 +85,6 @@ pub struct ClientDefinition {
     pub supports_crypto: bool,
     #[serde(default = "default_http_version")]
     pub http_version: HttpVersion,
-}
-
-const fn default_client_port() -> u16 {
-    6881
 }
 
 const fn default_client_num_want() -> u32 {
@@ -157,7 +154,7 @@ impl ClientDefinition {
             name: id.to_string(),
             default_version: "1.0.0".to_string(),
             versions: vec!["1.0.0".to_string()],
-            default_port: default_client_port(),
+            default_port: None,
             is_default: true,
             peer_id_code: "XX".to_string(),
             user_agent: format!("{id}/{{version}}"),
@@ -710,9 +707,10 @@ mod tests {
 
     fn check_numbers(report: &mut Report, definition: &ClientDefinition) {
         let id = &definition.id;
-        report.check(definition.default_port >= 1024, || {
-            format!("{id}: default_port {} is a privileged port", definition.default_port)
-        });
+        if let Some(port) = definition.default_port {
+            report
+                .check(port >= 1024, || format!("{id}: default_port {port} is a privileged port"));
+        }
         report.check(definition.num_want > 0, || format!("{id}: num_want must be at least 1"));
     }
 
@@ -857,7 +855,7 @@ mod tests {
         let mut definition = custom("my-client");
         definition.versions = vec!["1.2.3".to_string(), "1.10.0".to_string(), "x.1".to_string()];
         definition.user_agent = "Custom".to_string();
-        definition.default_port = 80;
+        definition.default_port = Some(80);
         definition.num_want = 0;
         check_versions(&mut report, &definition);
         check_text_fields(&mut report, &definition);
@@ -932,7 +930,7 @@ mod tests {
             name: "Custom".to_string(),
             default_version: "1.2.3".to_string(),
             versions: vec!["1.2.3".to_string()],
-            default_port: 7000,
+            default_port: Some(7000),
             is_default: false,
             peer_id_code: "CU".to_string(),
             user_agent: "Custom/{version}".to_string(),
@@ -1059,7 +1057,8 @@ mod tests {
         }"#;
         let definition: ClientDefinition =
             serde_json::from_str(json).unwrap_or_else(|_| unreachable!());
-        assert_eq!(definition.default_port, 6881);
+        // A definition without a port has none: the preset's port is used, else 6881
+        assert_eq!(definition.default_port, None);
         assert_eq!(definition.num_want, 200);
         assert!(!definition.is_default);
         assert_eq!(definition.http_version, HttpVersion::Http11);

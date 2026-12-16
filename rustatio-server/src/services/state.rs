@@ -312,6 +312,9 @@ impl AppState {
             vpn_port_sync: self.server_vpn_port_sync,
             ..FakerConfig::default()
         });
+        // Port priority: the client's own port, then the preset's port (already in
+        // `config.port`), then 6881 (the fallback already used for `config.port`).
+        config.port = config.client_type.definition().default_port.unwrap_or(config.port);
         self.apply_forwarded_port_to_config(&mut config);
         config
     }
