@@ -20,6 +20,15 @@ pub struct GridActionResponse {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GridDeleteResponse {
+    succeeded: Vec<u32>,
+    failed: Vec<GridActionError>,
+    /// New locations of the torrent files that were archived
+    archived: Vec<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GridActionError {
     id: u32,
     error: String,
@@ -534,15 +543,51 @@ pub async fn grid_resume(
 #[tauri::command]
 pub async fn grid_delete(
     ids: Vec<u32>,
+    archive_dir: Option<String>,
     state: State<'_, AppState>,
     app: AppHandle,
-) -> Result<GridActionResponse, String> {
+) -> Result<GridDeleteResponse, String> {
     let mut succeeded = Vec::new();
     let mut failed = Vec::new();
+    let mut archived = Vec::new();
+
+    // Archive the torrent files of watch folder instances first: an instance whose file could
+    // not be archived is kept, so nothing is lost
+    let archive_dir = archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
+    let mut ids_to_delete = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Some(dir) = archive_dir {
+            let info_hash = state
+                .fakers
+                .read()
+                .await
+                .get(&id)
+                .filter(|instance| matches!(instance.source, InstanceSource::WatchFolder))
+                .map(|instance| instance.summary.info_hash);
+
+            if let Some(info_hash) = info_hash {
+                let watch_guard = state.watch.read().await;
+                if let Some(watch) = watch_guard.as_ref() {
+                    match watch.archive_by_info_hash(&info_hash, std::path::Path::new(dir)).await {
+                        Ok(Some(path)) => archived.push(path.display().to_string()),
+                        Ok(None) => {}
+                        Err(error) => {
+                            failed.push(GridActionError {
+                                id,
+                                error: format!("Failed to archive torrent file: {error}"),
+                            });
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        ids_to_delete.push(id);
+    }
 
     let removed: Vec<_> = {
         let mut fakers = state.fakers.write().await;
-        ids.iter().map(|id| (*id, fakers.remove(id))).collect()
+        ids_to_delete.iter().map(|id| (*id, fakers.remove(id))).collect()
     };
 
     let mut join_set = JoinSet::new();
@@ -570,7 +615,7 @@ pub async fn grid_delete(
         }
     }
 
-    Ok(GridActionResponse { succeeded, failed })
+    Ok(GridDeleteResponse { succeeded, failed, archived })
 }
 
 #[tauri::command]

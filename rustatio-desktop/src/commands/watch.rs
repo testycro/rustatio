@@ -37,11 +37,20 @@ pub async fn list_watch_files(state: State<'_, AppState>) -> Result<Vec<WatchedF
 }
 
 #[tauri::command]
-pub async fn delete_watch_file(path: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn delete_watch_file(
+    path: String,
+    archive_dir: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     let watch_guard = state.watch.read().await;
     let watch = watch_guard.as_ref().ok_or_else(|| "Watch service not initialized".to_string())?;
-    let result = watch.delete_file(&path).await;
-    result
+    let archive_dir = archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
+
+    // With an archive folder the torrent file is moved there instead of being deleted
+    match archive_dir {
+        Some(dir) => watch.archive_file(&path, std::path::Path::new(dir)).await.map(|_| ()),
+        None => watch.delete_file(&path).await,
+    }
 }
 
 #[tauri::command]

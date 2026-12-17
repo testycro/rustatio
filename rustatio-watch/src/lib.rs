@@ -1,3 +1,4 @@
+pub mod archive;
 mod engine;
 mod paths;
 mod scan;

@@ -465,8 +465,12 @@ const serverApi = {
     const result = await serverFetch('/instances', { method: 'POST' }, 'Created new instance');
     return result.id; // Return string ID (nanoid)
   },
-  deleteInstance: async (id, force = false) => {
-    const query = force ? '?force=true' : '';
+  deleteInstance: async (id, force = false, archiveDir = null) => {
+    const params = new URLSearchParams();
+    if (force) params.set('force', 'true');
+    if (force && archiveDir) params.set('archive_dir', archiveDir);
+    const queryString = params.toString();
+    const query = queryString ? `?${queryString}` : '';
     await serverFetch(
       `/instances/${id}${query}`,
       { method: 'DELETE' },
@@ -665,9 +669,10 @@ const serverApi = {
   listWatchFiles: async () => {
     return serverFetch('/watch/files', { method: 'GET' });
   },
-  deleteWatchFile: async filename => {
+  deleteWatchFile: async (filename, archiveDir = null) => {
     const path = encodeURIComponent(filename);
-    await serverFetch(`/watch/files?path=${path}`, { method: 'DELETE' });
+    const archive = archiveDir ? `&archive_dir=${encodeURIComponent(archiveDir)}` : '';
+    await serverFetch(`/watch/files?path=${path}${archive}`, { method: 'DELETE' });
   },
   reloadWatchFile: async filename => {
     const path = encodeURIComponent(filename);
@@ -777,10 +782,10 @@ const serverApi = {
       body: JSON.stringify({ ids }),
     });
   },
-  gridDelete: async ids => {
+  gridDelete: async (ids, archiveDir = null) => {
     return serverFetch('/grid/delete', {
       method: 'POST',
-      body: JSON.stringify({ ids }),
+      body: JSON.stringify({ ids, archive_dir: archiveDir || null }),
     });
   },
   gridUpdateConfig: async (ids, config) => {
@@ -961,9 +966,13 @@ const tauriApi = {
     const id = await invoke('create_instance');
     return String(id);
   },
-  deleteInstance: async (id, force = false) => {
+  deleteInstance: async (id, force = false, archiveDir = null) => {
     const { invoke } = await import('@tauri-apps/api/core');
-    return invoke('delete_instance', { instanceId: Number(id), force });
+    return invoke('delete_instance', {
+      instanceId: Number(id),
+      force,
+      archiveDir: force ? archiveDir || null : null,
+    });
   },
   listInstances: async () => {
     const { invoke } = await import('@tauri-apps/api/core');
@@ -1093,9 +1102,9 @@ const tauriApi = {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('list_watch_files');
   },
-  deleteWatchFile: async filename => {
+  deleteWatchFile: async (filename, archiveDir = null) => {
     const { invoke } = await import('@tauri-apps/api/core');
-    return invoke('delete_watch_file', { path: filename });
+    return invoke('delete_watch_file', { path: filename, archiveDir: archiveDir || null });
   },
   reloadWatchFile: async filename => {
     const { invoke } = await import('@tauri-apps/api/core');
@@ -1163,9 +1172,9 @@ const tauriApi = {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('grid_resume', { ids: ids.map(Number) });
   },
-  gridDelete: async ids => {
+  gridDelete: async (ids, archiveDir = null) => {
     const { invoke } = await import('@tauri-apps/api/core');
-    return invoke('grid_delete', { ids: ids.map(Number) });
+    return invoke('grid_delete', { ids: ids.map(Number), archiveDir: archiveDir || null });
   },
   gridUpdateConfig: async (ids, config) => {
     const { invoke } = await import('@tauri-apps/api/core');

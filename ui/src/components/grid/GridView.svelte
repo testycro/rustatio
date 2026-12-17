@@ -1,4 +1,6 @@
 <script>
+  import { describeDeleteFailures } from '$lib/core/archiveSettings.js';
+  import { currentArchiveDir } from '$lib/core/archiveDir.js';
   import { onDestroy } from 'svelte';
   import { api, getRunMode, listenToInstanceEvents } from '$lib/api.js';
   import {
@@ -144,7 +146,11 @@
           }
           break;
         case 'delete':
-          await gridActions.deleteInstance(instance.id);
+          {
+            const result = await gridActions.deleteInstance(instance.id, currentArchiveDir());
+            const report = describeDeleteFailures(result);
+            if (report) alert(report);
+          }
           break;
       }
     } catch (error) {

@@ -25,6 +25,7 @@
     rememberChoiceChecked = $bindable(false),
     titleId = 'confirm-dialog-title',
     zIndexClass = 'z-[80]',
+    children,
   } = $props();
 
   function handleCancel() {
@@ -99,6 +100,8 @@
       {#if message}
         <p class="text-xs leading-5 text-muted-foreground whitespace-pre-line">{message}</p>
       {/if}
+
+      {@render children?.()}
 
       {#if showRememberChoice}
         <div class="mt-3 flex items-center gap-2">

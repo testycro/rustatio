@@ -6,6 +6,9 @@
   import { getZoom } from '$lib/core/zoomStore.svelte.js';
   import { getWindow } from '$lib/core/virtual.js';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import ArchiveOption from '../common/ArchiveOption.svelte';
+  import { archiveSettings } from '$lib/core/archiveSettings.js';
+  import { archiveIncomplete } from '$lib/core/archiveDir.js';
   import StatusBadge from '../common/StatusBadge.svelte';
   import { selectedIds, gridActions, gridSort } from '$lib/grid/gridStore.js';
   import TagBadge from './TagBadge.svelte';
@@ -601,4 +604,7 @@
   titleId="delete-confirm-title"
   onCancel={cancelDelete}
   onConfirm={confirmDelete}
-/>
+  disableConfirm={archiveIncomplete($archiveSettings)}
+>
+  <ArchiveOption idPrefix="grid-row-delete-archive" />
+</ConfirmDialog>

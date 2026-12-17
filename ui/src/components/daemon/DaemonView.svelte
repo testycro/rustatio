@@ -34,7 +34,7 @@
 {#if !isServerRuntime && getRunMode() !== 'wasm'}
   <div class="p-3 text-xs text-muted-foreground">{t('server_only')}</div>
 {:else}
-  <div class="daemon-root mx-auto max-w-7xl space-y-3">
+  <div class="daemon-root w-full max-w-none space-y-3">
     <DaemonDemoBanner />
 
     <div class="flex items-center justify-between gap-2">

@@ -10,6 +10,11 @@
   import { cn, sameId } from '$lib/core/utils.js';
   import Button from '$lib/components/ui/button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import ArchiveOption from '../common/ArchiveOption.svelte';
+  import { archiveSettings } from '$lib/core/archiveSettings.js';
+  import { archiveIncomplete, currentArchiveDir } from '$lib/core/archiveDir.js';
+  import ResizeHandle from '../common/ResizeHandle.svelte';
+  import { loadStoredWidth, saveStoredWidth } from '$lib/core/panelResize.js';
   import {
     PanelLeftClose,
     Play,
@@ -41,6 +46,16 @@
     isOpen = $bindable(false),
     isCollapsed = $bindable(false),
   } = $props();
+
+  // Desktop width (rem), resizable by dragging the right edge and persisted between sessions
+  const SIDEBAR_WIDTH_KEY = 'rustatio-sidebar-width';
+  const SIDEBAR_MIN_REM = 10;
+  const SIDEBAR_MAX_REM = 32;
+  const SIDEBAR_DEFAULT_REM = 13;
+  let sidebarWidth = $state(
+    loadStoredWidth(SIDEBAR_WIDTH_KEY, SIDEBAR_MIN_REM, SIDEBAR_MAX_REM) ?? SIDEBAR_DEFAULT_REM
+  );
+  let isResizing = $state(false);
 
   let forceDeleteConfirmVisible = $state(false);
   let forceDeleteTarget = $state(null);
@@ -258,9 +273,10 @@
     forceDeleteBusy = true;
 
     try {
-      await instanceActions.removeInstance(forceDeleteTarget.id, true); // force=true
+      await instanceActions.removeInstance(forceDeleteTarget.id, true, currentArchiveDir()); // force=true
     } catch (error) {
       console.error('Failed to force remove instance:', error);
+      alert(error?.message || 'Failed to force remove instance');
     } finally {
       forceDeleteBusy = false;
       forceDeleteConfirmVisible = false;
@@ -288,13 +304,15 @@
 {/if}
 
 <aside
+  style="--sidebar-w: {sidebarWidth}rem"
   class={cn(
-    'flex h-dvh flex-col overflow-hidden border-r border-border bg-card transition-[width,transform] duration-200 ease-out lg:h-screen',
+    'flex h-dvh flex-col overflow-hidden border-r border-border bg-card lg:h-screen',
+    isResizing ? 'transition-none' : 'transition-[width,transform] duration-200 ease-out',
     'fixed top-0 z-50 lg:sticky lg:z-auto',
     // Mobile: slide in/out
     isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
     // Desktop: collapse/expand
-    !isOpen && isCollapsed ? 'w-60 lg:w-12' : 'w-60 lg:w-52'
+    !isOpen && isCollapsed ? 'w-60 lg:w-12' : 'w-60 lg:w-[var(--sidebar-w)]'
   )}
 >
   <!-- Header -->
@@ -677,6 +695,19 @@
       </span>
     </a>
   </div>
+
+  {#if !isCollapsed}
+    <ResizeHandle
+      bind:width={sidebarWidth}
+      bind:dragging={isResizing}
+      min={SIDEBAR_MIN_REM}
+      max={SIDEBAR_MAX_REM}
+      defaultWidth={SIDEBAR_DEFAULT_REM}
+      label="Resize sidebar"
+      class="hidden lg:block"
+      onCommit={value => saveStoredWidth(SIDEBAR_WIDTH_KEY, value)}
+    />
+  {/if}
 </aside>
 
 <ConfirmDialog
@@ -690,7 +721,9 @@
   onCancel={cancelForceRemoveInstance}
   onConfirm={confirmForceRemoveInstance}
   disableCancel={forceDeleteBusy}
-  disableConfirm={forceDeleteBusy}
+  disableConfirm={forceDeleteBusy || archiveIncomplete($archiveSettings)}
   closeOnBackdrop={!forceDeleteBusy}
   closeOnEscape={!forceDeleteBusy}
-/>
+>
+  <ArchiveOption idPrefix="force-delete-archive" />
+</ConfirmDialog>

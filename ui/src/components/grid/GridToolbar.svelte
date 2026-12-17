@@ -1,6 +1,9 @@
 <script>
   import Button from '$lib/components/ui/button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import ArchiveOption from '../common/ArchiveOption.svelte';
+  import { archiveSettings, describeDeleteFailures } from '$lib/core/archiveSettings.js';
+  import { archiveIncomplete, currentArchiveDir } from '$lib/core/archiveDir.js';
   import Input from '$lib/components/ui/input.svelte';
   import GridTagPopover from './GridTagPopover.svelte';
   import {
@@ -123,9 +126,12 @@
   async function confirmDelete() {
     deleteConfirmVisible = false;
     try {
-      await gridActions.gridDelete();
+      const result = await gridActions.gridDelete(currentArchiveDir());
+      const report = describeDeleteFailures(result);
+      if (report) alert(report);
     } catch (error) {
       console.error('Grid delete failed:', error);
+      alert(error?.message || 'Grid delete failed');
     }
   }
 
@@ -567,4 +573,7 @@
   titleId="grid-delete-confirm-title"
   onCancel={cancelDelete}
   onConfirm={confirmDelete}
-/>
+  disableConfirm={archiveIncomplete($archiveSettings)}
+>
+  <ArchiveOption idPrefix="grid-delete-archive" />
+</ConfirmDialog>

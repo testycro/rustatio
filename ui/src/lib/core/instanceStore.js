@@ -620,7 +620,7 @@ export const instanceActions = {
 
   // Remove an instance
   // Set force=true to delete watch folder instances (when the file is missing)
-  removeInstance: async (id, force = false) => {
+  removeInstance: async (id, force = false, archiveDir = null) => {
     const currentInstances = get(instances);
 
     // Find the instance to check its source
@@ -644,8 +644,12 @@ export const instanceActions = {
       // Delete the instance on the backend
       // Ignore "not found" errors - the instance may have been lost on server restart
       try {
-        await api.deleteInstance(id, force);
+        await api.deleteInstance(id, force, archiveDir);
       } catch (deleteError) {
+        // The torrent file could not be archived: keep the instance so nothing is lost
+        if (archiveDir && /archive/i.test(deleteError?.message ?? '')) {
+          throw deleteError;
+        }
         // Only log, don't throw - we still want to clean up the frontend
         console.warn(
           `Backend delete failed (may be expected after restart): ${deleteError.message}`

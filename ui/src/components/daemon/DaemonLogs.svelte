@@ -111,7 +111,7 @@
   >
     {#each parsed as line (line.id)}
       <div class="dm-log dm-log-{line.tone} whitespace-pre-wrap break-all">
-        {#if line.time}<span class="dm-log-time" title={line.time}>{line.time.slice(11)}</span
+        {#if line.time}<span class="dm-log-time whitespace-nowrap">{line.time}</span
           >{/if}{line.body}
       </div>
     {/each}

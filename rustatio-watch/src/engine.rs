@@ -1,3 +1,4 @@
+use crate::archive::{archive_torrent_file, is_inside, validate_archive_dir};
 use crate::paths::relative_watch_path;
 use crate::scan::{is_torrent_file, scan_torrent_paths};
 use crate::types::{EngineConfig, WatchStatus, WatchedFile, WatchedFileStatus};
@@ -399,6 +400,76 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         Ok(())
     }
 
+    /// The archive folder must be valid and outside the watch folder: a torrent archived inside
+    /// it would be picked up and loaded again by the watcher.
+    fn check_archive_dir(&self, archive_dir: &Path) -> Result<(), String> {
+        validate_archive_dir(archive_dir)?;
+        if is_inside(archive_dir, &self.config.watch_dir)? {
+            return Err("Archive folder must be outside the watch folder".to_string());
+        }
+        Ok(())
+    }
+
+    /// Like [`Self::delete_file`], but moves the torrent file to `archive_dir` instead of
+    /// deleting it. The file is left untouched when it cannot be archived.
+    pub async fn archive_file(
+        &self,
+        filename: &str,
+        archive_dir: &Path,
+    ) -> Result<PathBuf, String> {
+        let (canonical_file, relative) = resolve_watch_file(&self.config.watch_dir, filename)?;
+        self.check_archive_dir(archive_dir)?;
+
+        let detach = HashDetachCtx {
+            engine: &self.engine,
+            loaded_hashes: &self.loaded_hashes,
+            path_to_hash: &self.path_to_hash,
+        };
+
+        let info_hash = {
+            let path_to_hash = self.path_to_hash.read().await;
+            path_to_hash.get(&relative).copied()
+        };
+
+        let destination = archive_torrent_file(&canonical_file, archive_dir)?;
+
+        if let Some(hash) = info_hash {
+            detach.detach(Some(&relative), &hash, true).await;
+        }
+
+        Ok(destination)
+    }
+
+    /// Archives the watch folder file that created the instance with this info hash, when that
+    /// file is still on disk. Returns `Ok(None)` when there is no such file. The instance itself
+    /// is left to the caller.
+    pub async fn archive_by_info_hash(
+        &self,
+        info_hash: &[u8; 20],
+        archive_dir: &Path,
+    ) -> Result<Option<PathBuf>, String> {
+        let relative = {
+            let path_to_hash = self.path_to_hash.read().await;
+            path_to_hash.iter().find(|(_, hash)| *hash == info_hash).map(|(path, _)| path.clone())
+        };
+        let Some(relative) = relative else {
+            return Ok(None);
+        };
+
+        let file = self.config.watch_dir.join(&relative);
+        if !file.is_file() {
+            return Ok(None);
+        }
+        self.check_archive_dir(archive_dir)?;
+
+        let destination = archive_torrent_file(&file, archive_dir)?;
+
+        self.path_to_hash.write().await.remove(&relative);
+        self.loaded_hashes.write().await.remove(info_hash);
+
+        Ok(Some(destination))
+    }
+
     pub async fn remove_info_hash(&self, info_hash: &[u8; 20]) {
         let removed = self.loaded_hashes.write().await.remove(info_hash);
         if removed {
@@ -733,6 +804,79 @@ mod tests {
         assert!(resolve_watch_file(&watch_dir, "tracker").is_err());
         assert!(resolve_watch_file(&watch_dir, "").is_err());
         assert!(resolve_watch_file(&watch_dir, "../outside.torrent").is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn archive_file_moves_the_torrent_out_of_the_watch_folder(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let watch_dir = temp.path().join("watch");
+        std::fs::create_dir_all(&watch_dir)?;
+        std::fs::write(watch_dir.join("one.torrent"), b"torrent")?;
+        let archive = temp.path().join("archive");
+        let config = EngineConfig { watch_dir, auto_start: false, enabled: true, max_depth: 1 };
+        let service = WatchService::new(config.clone(), Arc::new(MockEngine::default()));
+
+        let moved = service.archive_file("one.torrent", &archive).await?;
+
+        assert_eq!(moved, archive.join("one.torrent"));
+        assert!(!config.watch_dir.join("one.torrent").exists());
+        assert_eq!(std::fs::read(&moved)?, b"torrent");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn archive_file_refuses_a_folder_inside_the_watch_folder(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let watch_dir = temp.path().join("watch");
+        std::fs::create_dir_all(&watch_dir)?;
+        std::fs::write(watch_dir.join("one.torrent"), b"torrent")?;
+        let config = EngineConfig {
+            watch_dir: watch_dir.clone(),
+            auto_start: false,
+            enabled: true,
+            max_depth: 1,
+        };
+        let service = WatchService::new(config, Arc::new(MockEngine::default()));
+
+        let result = service.archive_file("one.torrent", &watch_dir.join("archive")).await;
+
+        assert!(result.is_err());
+        assert!(watch_dir.join("one.torrent").exists());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn archive_by_info_hash_finds_the_file_of_a_watch_instance(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let watch_dir = temp.path().join("watch");
+        std::fs::create_dir_all(watch_dir.join("tracker"))?;
+        std::fs::write(watch_dir.join("tracker").join("one.torrent"), b"torrent")?;
+        let archive = temp.path().join("archive");
+        let config = EngineConfig {
+            watch_dir: watch_dir.clone(),
+            auto_start: false,
+            enabled: true,
+            max_depth: 2,
+        };
+        let service = WatchService::new(config, Arc::new(MockEngine::default()));
+        service.path_to_hash.write().await.insert(PathBuf::from("tracker/one.torrent"), [7; 20]);
+        service.loaded_hashes.write().await.insert([7; 20]);
+
+        // Unknown hash: nothing to archive
+        assert_eq!(service.archive_by_info_hash(&[9; 20], &archive).await?, None);
+
+        let moved = service.archive_by_info_hash(&[7; 20], &archive).await?;
+
+        assert_eq!(moved, Some(archive.join("one.torrent")));
+        assert!(!watch_dir.join("tracker").join("one.torrent").exists());
+        assert!(service.path_to_hash.read().await.is_empty());
+        assert!(!service.loaded_hashes.read().await.contains(&[7; 20]));
+        // File already gone: no error, nothing archived
+        assert_eq!(service.archive_by_info_hash(&[7; 20], &archive).await?, None);
         Ok(())
     }
 }

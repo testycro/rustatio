@@ -30,17 +30,37 @@ pub async fn update_instance_config(
 pub async fn delete_instance(
     instance_id: u32,
     force: Option<bool>,
+    archive_dir: Option<String>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), String> {
     let is_forced = force.unwrap_or(false);
 
-    if let Some(instance) = state.fakers.read().await.get(&instance_id) {
-        if matches!(instance.source, InstanceSource::WatchFolder) && !is_forced {
-            return Err(
-                "Cannot delete watch folder instance. Delete the torrent file from the watch folder instead."
-                    .to_string(),
-            );
+    let watch_instance_hash = {
+        let fakers = state.fakers.read().await;
+        let instance = fakers.get(&instance_id);
+        if let Some(instance) = instance {
+            if matches!(instance.source, InstanceSource::WatchFolder) && !is_forced {
+                return Err(
+                    "Cannot delete watch folder instance. Delete the torrent file from the watch folder instead."
+                        .to_string(),
+                );
+            }
+        }
+        instance
+            .filter(|instance| matches!(instance.source, InstanceSource::WatchFolder))
+            .map(|instance| instance.summary.info_hash)
+    };
+
+    // Archive the torrent file first: when it fails the instance is kept, so nothing is lost
+    let archive_dir = archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
+    if let (true, Some(dir), Some(info_hash)) = (is_forced, archive_dir, watch_instance_hash) {
+        let watch_guard = state.watch.read().await;
+        if let Some(watch) = watch_guard.as_ref() {
+            watch
+                .archive_by_info_hash(&info_hash, std::path::Path::new(dir))
+                .await
+                .map_err(|e| format!("Failed to archive torrent file: {e}"))?;
         }
     }
 

@@ -22,6 +22,9 @@
   import { cn } from '$lib/core/utils.js';
   import Button from '$lib/components/ui/button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import ArchiveOption from '../common/ArchiveOption.svelte';
+  import { archiveSettings } from '$lib/core/archiveSettings.js';
+  import { archiveIncomplete, currentArchiveDir } from '$lib/core/archiveDir.js';
   import {
     ChevronRight,
     Folder,
@@ -67,6 +70,7 @@
   let actionConfirmOkLabel = $state('Confirm');
   let actionConfirmCancelLabel = $state('Cancel');
   let actionConfirmKind = $state('info');
+  let actionConfirmShowArchive = $state(false);
   let actionConfirmResolve = null;
   let isLoadingGuard = false;
   let pollInterval = null;
@@ -130,12 +134,14 @@
     okLabel = 'Confirm',
     cancelLabel = 'Cancel',
     kind = 'info',
+    showArchive = false,
   }) {
     actionConfirmTitle = title;
     actionConfirmMessage = message;
     actionConfirmOkLabel = okLabel;
     actionConfirmCancelLabel = cancelLabel;
     actionConfirmKind = kind;
+    actionConfirmShowArchive = showArchive;
     actionConfirmVisible = true;
     return new Promise(resolve => {
       actionConfirmResolve = resolve;
@@ -167,6 +173,7 @@
       okLabel: 'Delete All',
       cancelLabel: 'Cancel',
       kind: 'warning',
+      showArchive: true,
     });
   }
 
@@ -177,6 +184,18 @@
       okLabel: 'Delete Selected',
       cancelLabel: 'Cancel',
       kind: 'warning',
+      showArchive: true,
+    });
+  }
+
+  async function confirmFileDelete(filename) {
+    return askActionConfirm({
+      title: 'Delete File',
+      message: `Delete "${filename}"?`,
+      okLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      kind: 'warning',
+      showArchive: true,
     });
   }
 
@@ -389,9 +408,14 @@
   }
 
   async function handleDeleteFile(filename) {
+    const confirmed = await confirmFileDelete(filename);
+    if (!confirmed) return;
+    const archiveDir = currentArchiveDir();
+
     deletingFile = filename;
+    error = '';
     try {
-      await api.deleteWatchFile(filename);
+      await api.deleteWatchFile(filename, archiveDir);
       const next = new Set(selectedPaths);
       next.delete(String(filename));
       selectedPaths = next;
@@ -415,10 +439,11 @@
     const confirmed = await confirmSelectedDelete(targets.length);
     if (!confirmed) return;
 
+    const archiveDir = currentArchiveDir();
     deletingSelected = true;
     error = '';
     try {
-      const jobs = targets.map(path => api.deleteWatchFile(path));
+      const jobs = targets.map(path => api.deleteWatchFile(path, archiveDir));
       await Promise.all(jobs);
       selectedPaths = new Set();
       lastSelectedPath = '';
@@ -561,10 +586,11 @@
     const files = folderFiles(folderPath);
     if (files.length === 0) return;
 
+    const archiveDir = currentArchiveDir();
     deletingFolder = folderPath || '/';
     error = '';
     try {
-      const jobs = files.map(file => api.deleteWatchFile(file.filename));
+      const jobs = files.map(file => api.deleteWatchFile(file.filename, archiveDir));
       await Promise.all(jobs);
       await instanceActions.reconcileWithBackend();
       await loadWatchData();
@@ -1330,4 +1356,9 @@
   titleId="watch-action-confirm-title"
   onCancel={() => resolveActionConfirm(false)}
   onConfirm={() => resolveActionConfirm(true)}
-/>
+  disableConfirm={actionConfirmShowArchive && archiveIncomplete($archiveSettings)}
+>
+  {#if actionConfirmShowArchive}
+    <ArchiveOption idPrefix="watch-archive" />
+  {/if}
+</ConfirmDialog>

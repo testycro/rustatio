@@ -5,8 +5,10 @@
   import { formatBytes } from '$lib/core/format.js';
   import BaseModal from '../common/BaseModal.svelte';
   import { Folder, FileText, ArrowUp, ChevronRight, X } from '@lucide/svelte';
+  import { untrack } from 'svelte';
 
-  let { isOpen = $bindable(false), onSelect } = $props();
+  // startPath: folder to open first (falls back to its closest existing parent)
+  let { isOpen = $bindable(false), onSelect, startPath = '' } = $props();
 
   let currentPath = $state('/');
   let pathInput = $state('/');
@@ -18,11 +20,21 @@
 
   $effect(() => {
     if (isOpen) {
-      browse(currentPath);
+      untrack(() => {
+        const start = String(startPath || '').trim();
+        if (start) currentPath = start;
+        browse(currentPath, Boolean(start));
+      });
     }
   });
 
-  async function browse(path) {
+  function parentOf(path) {
+    const trimmed = path.replace(/[\\/]+$/, '');
+    const index = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+    return index > 0 ? trimmed.slice(0, index) : '/';
+  }
+
+  async function browse(path, fallbackToParent = false) {
     loading = true;
     error = '';
     try {
@@ -32,6 +44,10 @@
       parentPath = result.parent || null;
       entries = result.entries || [];
     } catch (e) {
+      if (fallbackToParent && path !== '/') {
+        // The folder does not exist (yet): open its closest existing parent instead
+        return browse(parentOf(path), true);
+      }
       error = e.message || 'Failed to browse directory';
     } finally {
       loading = false;

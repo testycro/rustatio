@@ -6,7 +6,7 @@ use rustatio_watch::{
     WatchService as EngineWatchService,
 };
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
@@ -285,6 +285,24 @@ impl WatchServiceWrapper {
 
     pub async fn delete_file(&self, filename: &str) -> Result<(), String> {
         self.inner.delete_file(filename).await
+    }
+
+    /// Moves a watch folder torrent to `archive_dir` instead of deleting it.
+    pub async fn archive_file(
+        &self,
+        filename: &str,
+        archive_dir: &Path,
+    ) -> Result<PathBuf, String> {
+        self.inner.archive_file(filename, archive_dir).await
+    }
+
+    /// Archives the watch folder file of the instance with this info hash, if it is still there.
+    pub async fn archive_by_info_hash(
+        &self,
+        info_hash: &[u8; 20],
+        archive_dir: &Path,
+    ) -> Result<Option<PathBuf>, String> {
+        self.inner.archive_by_info_hash(info_hash, archive_dir).await
     }
 
     pub async fn remove_info_hash(&self, info_hash: &[u8; 20]) {

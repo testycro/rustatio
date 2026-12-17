@@ -28,6 +28,9 @@ pub struct CreateInstanceResponse {
 pub struct DeleteInstanceQuery {
     #[serde(default)]
     pub force: bool,
+    /// Absolute folder where the torrent file of a watch folder instance is archived
+    #[serde(default)]
+    pub archive_dir: Option<String>,
 }
 
 #[utoipa::path(
@@ -73,7 +76,8 @@ pub async fn list_instances(State(state): State<ServerState>) -> Response {
     security(("bearer_auth" = [])),
     params(
         ("id" = String, Path, description = "Instance ID to delete"),
-        ("force" = Option<bool>, Query, description = "Force delete even for watch folder instances")
+        ("force" = Option<bool>, Query, description = "Force delete even for watch folder instances"),
+        ("archive_dir" = Option<String>, Query, description = "With force: absolute folder where the torrent file of a watch folder instance is moved (when the file still exists)")
     ),
     responses(
         (status = 200, description = "Instance deleted", body = ApiSuccess<EmptyData>),
@@ -87,6 +91,25 @@ pub async fn delete_instance(
     Query(query): Query<DeleteInstanceQuery>,
 ) -> Response {
     let instance_info = state.app.get_instance_info_for_delete(&id).await;
+
+    // Archive the torrent file first: when it fails the instance is kept, so nothing is lost
+    let archive_dir = query.archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
+    if let (true, Some(dir), Some((InstanceSource::WatchFolder, info_hash))) =
+        (query.force, archive_dir, instance_info)
+    {
+        let archived = state
+            .watch
+            .read()
+            .await
+            .archive_by_info_hash(&info_hash, std::path::Path::new(dir))
+            .await;
+        if let Err(e) = archived {
+            return ApiError::response(
+                StatusCode::BAD_REQUEST,
+                format!("Failed to archive torrent file: {e}"),
+            );
+        }
+    }
 
     match state.app.delete_instance(&id, query.force).await {
         Ok(()) => {

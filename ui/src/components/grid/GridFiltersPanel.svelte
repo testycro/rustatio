@@ -4,6 +4,8 @@
   import { cn } from '$lib/core/utils.js';
   import Input from '$lib/components/ui/input.svelte';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
+  import ResizeHandle from '../common/ResizeHandle.svelte';
+  import { loadStoredWidth, saveStoredWidth } from '$lib/core/panelResize.js';
   import TagBadge from './TagBadge.svelte';
   import TrackerBadge from './TrackerBadge.svelte';
   import {
@@ -23,6 +25,16 @@
     square: Square,
     loader: LoaderCircle,
   };
+
+  // Desktop width (rem), resizable by dragging the right edge and persisted between sessions
+  const FILTERS_WIDTH_KEY = 'rustatio-grid-filters-width';
+  const FILTERS_MIN_REM = 12;
+  const FILTERS_MAX_REM = 32;
+  const FILTERS_DEFAULT_REM = 15;
+  let filtersWidth = $state(
+    loadStoredWidth(FILTERS_WIDTH_KEY, FILTERS_MIN_REM, FILTERS_MAX_REM) ?? FILTERS_DEFAULT_REM
+  );
+  let isResizing = $state(false);
 
   let sections = $state({
     status: true,
@@ -89,10 +101,11 @@
 </script>
 
 <div
+  style="--filters-w: {filtersWidth}rem"
   class={cn(
     'w-full',
     !mobile &&
-      'lg:flex lg:w-60 lg:flex-shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card'
+      'relative lg:flex lg:w-[var(--filters-w)] lg:flex-shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card'
   )}
 >
   <div class={cn('flex min-h-0 flex-col', !mobile && 'lg:flex-1')}>
@@ -297,4 +310,17 @@
       </section>
     </div>
   </div>
+
+  {#if !mobile}
+    <ResizeHandle
+      bind:width={filtersWidth}
+      bind:dragging={isResizing}
+      min={FILTERS_MIN_REM}
+      max={FILTERS_MAX_REM}
+      defaultWidth={FILTERS_DEFAULT_REM}
+      label="Resize filters"
+      class="hidden lg:block"
+      onCommit={value => saveStoredWidth(FILTERS_WIDTH_KEY, value)}
+    />
+  {/if}
 </div>

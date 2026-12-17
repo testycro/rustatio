@@ -187,6 +187,7 @@ async fn delete_instance(
     let result = commands::delete_instance(
         id,
         query.force,
+        None,
         bridge.app.state::<AppState>(),
         bridge.app.clone(),
     )
@@ -294,7 +295,8 @@ async fn delete_watch_file(
     State(bridge): State<BridgeState>,
     Query(query): Query<PathQuery>,
 ) -> Response {
-    let result = commands::delete_watch_file(query.path, bridge.app.state::<AppState>()).await;
+    let result =
+        commands::delete_watch_file(query.path, None, bridge.app.state::<AppState>()).await;
     respond(result.map(|()| json!({})))
 }
 

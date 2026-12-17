@@ -26,6 +26,14 @@ pub struct GridIdsRequest {
 }
 
 #[derive(Deserialize)]
+pub struct GridDeleteRequest {
+    pub ids: Vec<String>,
+    /// Absolute folder where the torrent files of watch folder instances are archived
+    #[serde(default)]
+    pub archive_dir: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub struct GridTagRequest {
     pub ids: Vec<String>,
     #[serde(default)]
@@ -73,6 +81,14 @@ pub struct GridImportedInstance {
 pub struct GridActionResponse {
     pub succeeded: Vec<String>,
     pub failed: Vec<GridActionError>,
+}
+
+#[derive(Serialize)]
+pub struct GridDeleteResponse {
+    pub succeeded: Vec<String>,
+    pub failed: Vec<GridActionError>,
+    /// New locations of the torrent files that were archived
+    pub archived: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -405,11 +421,48 @@ pub async fn grid_resume(
 
 pub async fn grid_delete(
     State(state): State<ServerState>,
-    Json(request): Json<GridIdsRequest>,
+    Json(request): Json<GridDeleteRequest>,
 ) -> Response {
-    let (succeeded, failed) = state.app.delete_instances(&request.ids, true).await;
-    let failed = failed.into_iter().map(|(id, error)| GridActionError { id, error }).collect();
-    ApiSuccess::response(GridActionResponse { succeeded, failed })
+    let archive_dir = request.archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
+
+    let mut ids_to_delete = Vec::with_capacity(request.ids.len());
+    let mut archived = Vec::new();
+    let mut archive_failed = Vec::new();
+
+    for id in request.ids {
+        // Archive first: an instance whose torrent file could not be archived is kept
+        if let Some(dir) = archive_dir {
+            if let Some((InstanceSource::WatchFolder, info_hash)) =
+                state.app.get_instance_info_for_delete(&id).await
+            {
+                let result = state
+                    .watch
+                    .read()
+                    .await
+                    .archive_by_info_hash(&info_hash, std::path::Path::new(dir))
+                    .await;
+                match result {
+                    Ok(Some(path)) => archived.push(path.display().to_string()),
+                    Ok(None) => {}
+                    Err(error) => {
+                        archive_failed.push(GridActionError {
+                            id,
+                            error: format!("Failed to archive torrent file: {error}"),
+                        });
+                        continue;
+                    }
+                }
+            }
+        }
+        ids_to_delete.push(id);
+    }
+
+    let (succeeded, failed) = state.app.delete_instances(&ids_to_delete, true).await;
+    let mut failed: Vec<GridActionError> =
+        failed.into_iter().map(|(id, error)| GridActionError { id, error }).collect();
+    failed.extend(archive_failed);
+
+    ApiSuccess::response(GridDeleteResponse { succeeded, failed, archived })
 }
 
 pub async fn grid_update_config(

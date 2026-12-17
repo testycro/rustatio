@@ -39,6 +39,14 @@ pub struct WatchPathQuery {
     pub path: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DeleteWatchFileQuery {
+    pub path: String,
+    /// Absolute folder where the torrent file is moved instead of being deleted
+    #[serde(default)]
+    pub archive_dir: Option<String>,
+}
+
 #[utoipa::path(
     get,
     path = "/watch/status",
@@ -80,10 +88,11 @@ pub async fn list_watch_files(State(state): State<ServerState>) -> Response {
     path = "/watch/files",
     tag = "watch",
     summary = "Delete watch folder file",
-    description = "Deletes a torrent file from the watch folder and removes its corresponding instance.",
+    description = "Deletes a torrent file from the watch folder and removes its corresponding instance. With archive_dir the file is moved to that folder instead of being deleted.",
     security(("bearer_auth" = [])),
     params(
-        ("path" = String, Query, description = "Relative path to delete")
+        ("path" = String, Query, description = "Relative path to delete"),
+        ("archive_dir" = Option<String>, Query, description = "Absolute folder (outside the watch folder) where the torrent file is archived instead of deleted")
     ),
     responses(
         (status = 200, description = "File deleted", body = ApiSuccess<EmptyData>),
@@ -93,10 +102,17 @@ pub async fn list_watch_files(State(state): State<ServerState>) -> Response {
 )]
 pub async fn delete_watch_file_by_path(
     State(state): State<ServerState>,
-    Query(query): Query<WatchPathQuery>,
+    Query(query): Query<DeleteWatchFileQuery>,
 ) -> Response {
     let watch = state.watch.read().await;
-    match watch.delete_file(&query.path).await {
+    let archive_dir = query.archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
+
+    let result = match archive_dir {
+        Some(dir) => watch.archive_file(&query.path, std::path::Path::new(dir)).await.map(|_| ()),
+        None => watch.delete_file(&query.path).await,
+    };
+
+    match result {
         Ok(()) => ApiSuccess::response(EmptyData {}),
         Err(e) => ApiError::response(StatusCode::NOT_FOUND, e),
     }
