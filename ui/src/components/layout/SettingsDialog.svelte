@@ -60,7 +60,13 @@
   import ClientsManager from '../config/ClientsManager.svelte';
   import PresetEditorDialog from '../config/PresetEditorDialog.svelte';
   import { buildDuplicatedPreset } from '$lib/presets/presetEditor.js';
-  import { getClientCatalog } from '$lib/clients/clientCatalog.js';
+  import {
+    applyPresetClientFallback,
+    describePresetClientProblem,
+    inspectPresetClient,
+  } from '$lib/presets/presetClientCheck.js';
+  import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import { getClientCatalog, setClientCatalog } from '$lib/clients/clientCatalog.js';
 
   // Theme picker options, split by tone for the automatic light/dark pair
   const allThemeIds = Object.keys(THEMES);
@@ -493,6 +499,36 @@
     fileInput?.click();
   }
 
+  // The client of an imported preset must be installed: otherwise the user is warned and the
+  // preset can be imported with the default client instead
+  let clientFallbackOpen = $state(false);
+  let clientFallbackProblem = $state(null);
+  let clientFallbackResolve = null;
+
+  function askClientFallback(problem) {
+    clientFallbackProblem = problem;
+    clientFallbackOpen = true;
+    return new Promise(resolve => {
+      clientFallbackResolve = resolve;
+    });
+  }
+
+  function answerClientFallback(accepted) {
+    clientFallbackResolve?.(accepted);
+    clientFallbackResolve = null;
+  }
+
+  async function installedClients() {
+    try {
+      const definitions = (await api.listClientDefinitions()) || [];
+      setClientCatalog(definitions);
+      return definitions;
+    } catch (err) {
+      console.warn('Failed to load the clients to check the preset:', err);
+      return getClientCatalog();
+    }
+  }
+
   async function handleFileImport(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -514,6 +550,19 @@
         throw new Error('Invalid preset file format');
       }
 
+      // Only the known settings: the file may come from anyone
+      let presetSettings = sanitizePresetSettings(data.settings);
+
+      const problem = inspectPresetClient(presetSettings, await installedClients());
+      if (problem) {
+        const accepted = await askClientFallback(problem);
+        if (!accepted) {
+          importError = 'Import cancelled: the client of the preset is not available.';
+          return;
+        }
+        presetSettings = applyPresetClientFallback(presetSettings, problem);
+      }
+
       // Create custom preset object
       const newPreset = normalizePreset({
         id: `custom-${Date.now()}`,
@@ -523,21 +572,24 @@
         icon: (typeof data.icon === 'string' && data.icon) || 'folder',
         custom: true,
         created_at: data.created_at || data.createdAt || new Date().toISOString(),
-        // Only the known settings: the file may come from anyone
-        settings: sanitizePresetSettings(data.settings),
+        settings: presetSettings,
       });
 
       // Add to custom presets
       await api.upsertCustomPreset(newPreset);
       customPresets = [...customPresets.filter(p => p.id !== newPreset.id), newPreset];
 
-      importSuccess = `Preset "${newPreset.name}" imported successfully`;
+      const usedClient =
+        `${newPreset.settings.selectedClient} ${newPreset.settings.selectedClientVersion ?? ''}`.trim();
+      importSuccess = problem
+        ? `Preset "${newPreset.name}" imported with ${usedClient}`
+        : `Preset "${newPreset.name}" imported successfully`;
     } catch (err) {
       importError = `Failed to import: ${err.message}`;
+    } finally {
+      // Reset file input
+      if (fileInput) fileInput.value = '';
     }
-
-    // Reset file input
-    if (fileInput) fileInput.value = '';
   }
 
   // Edit a custom preset
@@ -1561,6 +1613,19 @@
     </div>
   </BaseModal>
 {/if}
+
+<ConfirmDialog
+  bind:open={clientFallbackOpen}
+  title="Client not available"
+  message={clientFallbackProblem ? describePresetClientProblem(clientFallbackProblem) : ''}
+  kind="warning"
+  cancelLabel="Cancel import"
+  confirmLabel={clientFallbackProblem?.kind === 'missing-version'
+    ? 'Use latest version'
+    : 'Use default client'}
+  onCancel={() => answerClientFallback(false)}
+  onConfirm={() => answerClientFallback(true)}
+/>
 
 <PresetEditorDialog
   bind:open={showEditDialog}

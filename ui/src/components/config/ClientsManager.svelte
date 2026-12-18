@@ -15,9 +15,17 @@
     userAgentPreview,
     validateClientForm,
   } from '$lib/clients/clientDefinitions.js';
+  import {
+    MAX_IMPORT_BYTES,
+    buildClientsExport,
+    clientsExportFilename,
+    describeClientsImport,
+    parseClientsImport,
+  } from '$lib/clients/clientTransfer.js';
+  import { saveJsonFile } from '$lib/core/fileTransfer.js';
   import Button from '$lib/components/ui/button.svelte';
   import ClientIcon from './ClientIcon.svelte';
-  import { Copy, Pencil, Plus, Save, Trash2 } from '@lucide/svelte';
+  import { Copy, Download, Pencil, Plus, Save, Trash2, Upload } from '@lucide/svelte';
 
   const inputClass =
     'h-8 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none';
@@ -143,6 +151,70 @@
       error = `Failed to save client: ${errorText(e)}`;
     } finally {
       saving = false;
+    }
+  }
+
+  // Export / import of clients as a JSON file
+  let importInput = $state(null);
+
+  async function exportClients(list) {
+    message = '';
+    error = '';
+    try {
+      const saved = await saveJsonFile(clientsExportFilename(list), buildClientsExport(list));
+      if (saved) {
+        message =
+          list.length === 1
+            ? `Client "${list[0].name}" exported`
+            : `${plural(list.length, 'client')} exported`;
+      }
+    } catch (e) {
+      error = `Export failed: ${errorText(e)}`;
+    }
+  }
+
+  async function handleImportFile(event) {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    message = '';
+    error = '';
+    try {
+      if (file.size > MAX_IMPORT_BYTES) {
+        error = 'The file is too large to be a clients file.';
+        return;
+      }
+
+      const result = parseClientsImport(await file.text(), definitions);
+      if (result.error) {
+        error = result.error;
+        return;
+      }
+
+      let imported = 0;
+      const failures = [];
+      for (const { definition } of result.clients) {
+        try {
+          await api.upsertClientDefinition(definition);
+          imported += 1;
+        } catch (e) {
+          failures.push(`${definition.name}: ${errorText(e)}`);
+        }
+      }
+
+      if (imported > 0) {
+        await load();
+        notifyChanged();
+      }
+
+      const summary = describeClientsImport(result, { imported, failures });
+      message = summary.message;
+      error = summary.error;
+    } catch (e) {
+      error = `Failed to import: ${errorText(e)}`;
+    } finally {
+      input.value = '';
     }
   }
 
@@ -385,10 +457,32 @@
       <h3 class="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
         Clients ({definitions.length})
       </h3>
-      <Button size="sm" onclick={openNew}>
-        <Plus size={12} />
-        Add client
-      </Button>
+      <div class="flex items-center gap-1.5">
+        <input
+          bind:this={importInput}
+          type="file"
+          accept=".json,application/json"
+          class="hidden"
+          onchange={handleImportFile}
+        />
+        <Button size="sm" variant="outline" onclick={() => importInput?.click()}>
+          <Upload size={12} />
+          Import
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onclick={() => exportClients(definitions)}
+          disabled={loading || definitions.length === 0}
+        >
+          <Download size={12} />
+          Export all
+        </Button>
+        <Button size="sm" onclick={openNew}>
+          <Plus size={12} />
+          Add client
+        </Button>
+      </div>
     </div>
   {/if}
 
@@ -447,6 +541,14 @@
                 title="Duplicate"
               >
                 <Copy size={14} />
+              </button>
+              <button
+                onclick={() => exportClients([definition])}
+                class="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                aria-label="Export {definition.name}"
+                title="Export"
+              >
+                <Download size={14} />
               </button>
               {#if confirmDeleteId === definition.id}
                 <Button size="sm" variant="destructive" onclick={() => remove(definition)}>
