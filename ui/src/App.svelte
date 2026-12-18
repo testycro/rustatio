@@ -49,6 +49,7 @@
   import GridView from './components/grid/GridView.svelte';
   import WatchView from './components/watch/WatchView.svelte';
   import DaemonView from './components/daemon/DaemonView.svelte';
+  import StatsView from './components/stats/StatsView.svelte';
   import { buildFakerConfig, getCalculatedInitialDownloaded } from './lib/core/fakerConfig.js';
   import { setClientCatalog } from './lib/clients/clientCatalog.js';
 
@@ -406,7 +407,7 @@
         return;
       }
 
-      if (mode === 'watch' || mode === 'daemon') {
+      if (mode === 'watch' || mode === 'daemon' || mode === 'stats') {
         stopLiveStats();
         return;
       }
@@ -1704,6 +1705,10 @@
       {:else if $viewMode === 'daemon'}
         <div class="min-h-0 flex-1 overflow-y-auto p-3">
           <DaemonView />
+        </div>
+      {:else if $viewMode === 'stats'}
+        <div class="min-h-0 flex-1 overflow-y-auto p-3">
+          <StatsView />
         </div>
       {:else}
         <DetailHeader

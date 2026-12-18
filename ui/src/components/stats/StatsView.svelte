@@ -1,0 +1,603 @@
+<script>
+  import { onDestroy, onMount } from 'svelte';
+  import { get } from 'svelte/store';
+  import { api, getRunMode } from '$lib/api.js';
+  import { instances, instanceActions } from '$lib/core/instanceStore.js';
+  import { gridActions } from '$lib/grid/gridStore.js';
+  import { buildFakerConfig } from '$lib/core/fakerConfig.js';
+  import { formatBytes, formatRate } from '$lib/core/format.js';
+  import { cn } from '$lib/core/utils.js';
+  import Button from '$lib/components/ui/button.svelte';
+  import Select from '$lib/components/ui/select.svelte';
+  import StatusBadge from '../common/StatusBadge.svelte';
+  import TagBadge from '../grid/TagBadge.svelte';
+  import TrackerBadge from '../grid/TrackerBadge.svelte';
+  import { buildStatsInstances, computeOverview } from '$lib/stats/statsModel.js';
+  import { checkBandwidth, findConsistencyIssues, mergeProposals } from '$lib/stats/consistency.js';
+  import { kbpsToMbps, settingsToLimits, statsSettings } from '$lib/stats/statsSettings.js';
+  import { ChartColumnBig, RefreshCw, TriangleAlert, CircleCheck, Wrench } from '@lucide/svelte';
+
+  const REFRESH_MS = 5000;
+
+  let statsInstances = $state([]);
+  let clientVersions = $state({});
+  let loading = $state(true);
+  let loadError = $state('');
+  let applying = $state(false);
+  let notice = $state({ tone: 'info', text: '' });
+  let timer = null;
+
+  let settings = $derived($statsSettings);
+  let limits = $derived(settingsToLimits(settings));
+  let overview = $derived(computeOverview(statsInstances, { groupBy: settings.groupBy }));
+  let consistency = $derived(findConsistencyIssues(statsInstances, { groupBy: settings.groupBy }));
+  let bandwidth = $derived(
+    checkBandwidth(statsInstances, limits, {
+      groupBy: settings.groupBy,
+      includeRandomMargin: settings.includeRandomMargin,
+    })
+  );
+  let overBandwidth = $derived(bandwidth.groups.filter(group => group.over));
+  let issueCount = $derived(consistency.reduce((sum, group) => sum + group.issues.length, 0));
+
+  async function load() {
+    try {
+      const [serverInstances, clientInfos] = await Promise.all([
+        api.listInstances().catch(() => []),
+        api.getClientInfos().catch(() => []),
+      ]);
+      clientVersions = Object.fromEntries((clientInfos || []).map(c => [c.id, c.versions]));
+      statsInstances = buildStatsInstances(serverInstances || [], get(instances));
+      loadError = '';
+    } catch (error) {
+      loadError = error?.message || 'Failed to load instances.';
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(() => {
+    load();
+    timer = setInterval(() => {
+      if (!applying) load();
+    }, REFRESH_MS);
+  });
+
+  onDestroy(() => clearInterval(timer));
+
+  function updateSetting(key, value) {
+    statsSettings.update(current => ({ ...current, [key]: value }));
+  }
+
+  function updateMbps(key, event) {
+    const value = Number(event.currentTarget.value);
+    if (Number.isFinite(value) && value > 0) updateSetting(key, value);
+  }
+
+  async function applyProposals(proposals, label) {
+    const merged = mergeProposals(proposals);
+    if (merged.length === 0 || applying) return;
+    if (!confirm(`${label}\n\n${merged.length} torrent(s) will be updated. Continue?`)) return;
+
+    applying = true;
+    notice = { tone: 'info', text: '' };
+    try {
+      const entries = merged.map(({ instance, patch }) => ({
+        id: instance.id,
+        config: buildFakerConfig({ ...instance.config, ...patch }, clientVersions, {
+          isServerMode: getRunMode() === 'server',
+          useCalculatedInitialDownloaded: true,
+        }),
+      }));
+      const result = await api.bulkUpdateConfigs(entries);
+      const failed = result?.failed ?? [];
+      for (const { instance, patch } of merged) {
+        if (!failed.some(entry => String(entry?.id) === instance.id)) {
+          instanceActions.updateInstance(instance.id, patch);
+        }
+      }
+      await instanceActions.ensureInstances(merged.map(({ instance }) => instance.id));
+      await gridActions.fetchSummaries();
+      await load();
+      notice =
+        failed.length > 0
+          ? {
+              tone: 'error',
+              text: `${failed.length} torrent(s) could not be updated: ${failed[0]?.error ?? 'unknown error'}`,
+            }
+          : { tone: 'success', text: `${merged.length} torrent(s) updated.` };
+    } catch (error) {
+      notice = { tone: 'error', text: error?.message || 'Failed to apply the changes.' };
+    } finally {
+      applying = false;
+    }
+  }
+
+  const fixConsistency = groups =>
+    applyProposals(
+      groups.flatMap(group => group.issues),
+      'Align client and port with the majority of each announce URL.'
+    );
+  const fixBandwidth = groups =>
+    applyProposals(
+      groups.flatMap(group => group.patches),
+      'Reduce the rates so each announce URL stays under the limit.'
+    );
+
+  const toneClass = {
+    success: 'border-stat-upload/40 text-stat-upload',
+    error: 'border-stat-danger/40 text-stat-danger',
+    info: 'border-border text-foreground',
+  };
+
+  const inputClass =
+    'h-8 w-24 border border-input bg-background px-2 text-xs text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50';
+  const cardClass = 'border border-border bg-card';
+  const headClass =
+    'flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2';
+  const titleClass =
+    'text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground';
+  const thClass = 'px-3 py-1.5 text-left font-medium text-muted-foreground';
+  const tdClass = 'px-3 py-1.5';
+
+  const stateOrder = ['running', 'idle', 'starting', 'paused', 'stopping', 'stopped'];
+  let stateEntries = $derived(
+    Object.entries(overview.states).sort(
+      ([a], [b]) =>
+        (stateOrder.indexOf(a) + 1 || 99) - (stateOrder.indexOf(b) + 1 || 99) || a.localeCompare(b)
+    )
+  );
+
+  // Same colors as the grid: upload green, download blue ("leecher"), ratio green from 1.
+  // Full class names (Tailwind only keeps the classes it can read in the source)
+  const cellBar = { upload: 'bg-stat-upload', leecher: 'bg-stat-leecher' };
+  const cellText = { upload: 'text-stat-upload', leecher: 'text-stat-leecher' };
+  const ratioTone = ratio => (ratio >= 1 ? 'text-stat-upload' : 'text-stat-ratio');
+  const faviconOf = host => (host ? `https://${host}/favicon.ico` : '');
+  const percent = (value, max) => (max > 0 ? Math.min(100, (value / max) * 100) : 0);
+  const mbps = kbps => `${kbpsToMbps(kbps).toFixed(1)} Mbps`;
+  const describeClient = (client, version) => (version ? `${client} ${version}` : client);
+</script>
+
+<div class="w-full max-w-none space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h1
+      class="flex items-center gap-2 text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
+    >
+      <ChartColumnBig size={14} /> Statistics
+    </h1>
+    <Button variant="outline" size="sm" onclick={load} disabled={loading || applying}>
+      <RefreshCw size={12} class={cn(loading && 'animate-spin')} /> Refresh
+    </Button>
+  </div>
+
+  {#if loadError}
+    <div class="border border-stat-danger/40 bg-stat-danger/10 px-2.5 py-1.5 text-xs">
+      <span class="font-medium text-stat-danger">{loadError}</span>
+    </div>
+  {/if}
+
+  {#if notice.text}
+    <div class={cn('border px-2.5 py-1.5 text-xs', toneClass[notice.tone])}>{notice.text}</div>
+  {/if}
+
+  <!-- Key figures -->
+  <div class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+    {#each [{ label: 'Torrents', value: overview.totals.count, hint: `${overview.totals.active} active`, tone: 'text-foreground' }, { label: 'Uploaded', value: formatBytes(overview.totals.uploaded), tone: 'text-stat-upload' }, { label: 'Downloaded', value: formatBytes(overview.totals.downloaded), tone: 'text-stat-leecher' }, { label: 'Ratio', value: overview.totals.ratio.toFixed(2), hint: 'uploaded / total size', tone: ratioTone(overview.totals.ratio) }, { label: 'Upload now', value: formatRate(overview.totals.currentUp), hint: mbps(overview.totals.currentUp), tone: 'text-stat-upload' }, { label: 'Download now', value: formatRate(overview.totals.currentDown), hint: mbps(overview.totals.currentDown), tone: 'text-stat-leecher' }] as tile (tile.label)}
+      <div class={cn(cardClass, 'px-3 py-2')}>
+        <div class="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+          {tile.label}
+        </div>
+        <div class={cn('text-lg font-semibold tabular-nums', tile.tone)}>{tile.value}</div>
+        {#if tile.hint}
+          <div class="text-[0.625rem] text-muted-foreground">{tile.hint}</div>
+        {/if}
+      </div>
+    {/each}
+  </div>
+
+  <!-- Limits -->
+  <section class={cardClass}>
+    <div class={headClass}>
+      <h2 class={titleClass}>Line limits</h2>
+      <span class="text-[0.625rem] text-muted-foreground">
+        Applied to each announce URL. 1 Gbps = 1000 Mbps.
+      </span>
+    </div>
+    <div class="flex flex-wrap items-end gap-4 px-3 py-2 text-xs">
+      <label class="space-y-1">
+        <span class="block text-muted-foreground">Max upload (Mbps)</span>
+        <input
+          type="number"
+          min="1"
+          step="10"
+          class={inputClass}
+          value={settings.uploadMbps}
+          onchange={event => updateMbps('uploadMbps', event)}
+        />
+      </label>
+      <label class="space-y-1">
+        <span class="block text-muted-foreground">Max download (Mbps)</span>
+        <input
+          type="number"
+          min="1"
+          step="10"
+          class={inputClass}
+          value={settings.downloadMbps}
+          onchange={event => updateMbps('downloadMbps', event)}
+        />
+      </label>
+      <label class="space-y-1">
+        <span class="block text-muted-foreground">Same announce URL means</span>
+        <Select
+          class="w-56"
+          value={settings.groupBy}
+          onchange={event => updateSetting('groupBy', event.currentTarget.value)}
+        >
+          <option value="announce">Same announce URL (without passkey)</option>
+          <option value="host">Same tracker host</option>
+        </Select>
+      </label>
+      <label class="flex items-center gap-2 pb-2">
+        <input
+          type="checkbox"
+          checked={settings.includeRandomMargin}
+          onchange={event => updateSetting('includeRandomMargin', event.currentTarget.checked)}
+        />
+        <span>Count the random rate margin</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Consistency -->
+  <section class={cardClass}>
+    <div class={headClass}>
+      <h2 class={titleClass}>Consistency check</h2>
+      {#if consistency.length > 0}
+        <Button size="sm" onclick={() => fixConsistency(consistency)} disabled={applying}>
+          <Wrench size={12} /> Fix all ({issueCount})
+        </Button>
+      {/if}
+    </div>
+    {#if consistency.length === 0}
+      <div class="flex items-center gap-2 px-3 py-3 text-xs text-stat-upload">
+        <CircleCheck size={14} /> Every announce URL uses a single client and a single port.
+      </div>
+    {:else}
+      <div class="divide-y divide-border">
+        {#each consistency as group (group.key)}
+          <div class="px-3 py-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 font-medium text-foreground">
+                  <TriangleAlert size={12} class="flex-shrink-0 text-stat-ratio" />
+                  <span class="truncate" title={group.key}>{group.key}</span>
+                </div>
+                <div class="text-muted-foreground">
+                  {group.count} torrents · majority:
+                  {#if group.client}
+                    {describeClient(group.client.value, group.client.version)}
+                    ({group.client.count}/{group.count}){group.client.tie ? ' (tie)' : ''}
+                  {/if}
+                  {#if group.port}
+                    · port {group.port.value} ({group.port.count}/{group.count}){group.port.tie
+                      ? ' (tie)'
+                      : ''}
+                  {/if}
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onclick={() => fixConsistency([group])}
+                disabled={applying}
+              >
+                <Wrench size={12} /> Fix {group.issues.length}
+              </Button>
+            </div>
+            <table class="mt-1.5 w-full">
+              <thead>
+                <tr class="text-[0.625rem] uppercase tracking-wider">
+                  <th class={thClass}>Torrent</th>
+                  <th class={thClass}>Client</th>
+                  <th class={thClass}>Port</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each group.issues as issue (issue.instance.id)}
+                  <tr class="border-t border-border/50">
+                    <td class={cn(tdClass, 'max-w-0 truncate')} title={issue.instance.name}>
+                      {issue.instance.name}
+                    </td>
+                    <td class={tdClass}>
+                      <span class={issue.patch.selectedClient ? 'text-stat-ratio' : ''}>
+                        {describeClient(issue.instance.client, issue.instance.clientVersion)}
+                      </span>
+                      {#if issue.patch.selectedClient}
+                        <span class="text-stat-upload">
+                          → {describeClient(
+                            issue.patch.selectedClient,
+                            issue.patch.selectedClientVersion
+                          )}
+                        </span>
+                      {/if}
+                    </td>
+                    <td class={tdClass}>
+                      <span class={issue.patch.port ? 'text-stat-ratio' : ''}>
+                        {issue.instance.port}
+                      </span>
+                      {#if issue.patch.port}
+                        <span class="text-stat-upload">→ {issue.patch.port}</span>
+                      {/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </section>
+
+  <!-- Bandwidth per announce URL -->
+  <section class={cardClass}>
+    <div class={headClass}>
+      <h2 class={titleClass}>Bandwidth per announce URL</h2>
+      {#if overBandwidth.length > 0}
+        <Button size="sm" onclick={() => fixBandwidth(overBandwidth)} disabled={applying}>
+          <Wrench size={12} /> Reduce rates ({overBandwidth.length})
+        </Button>
+      {/if}
+    </div>
+    {#if bandwidth.groups.length === 0}
+      <div class="px-3 py-3 text-xs text-muted-foreground">No torrent with an announce URL.</div>
+    {:else}
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead>
+            <tr class="text-[0.625rem] uppercase tracking-wider">
+              <th class={thClass}>Announce</th>
+              <th class={thClass}>Active</th>
+              <th class={thClass}>Upload (configured)</th>
+              <th class={thClass}>Download (configured)</th>
+              <th class={thClass}></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each bandwidth.groups as group (group.key)}
+              <tr class="border-t border-border/50">
+                <td class={cn(tdClass, 'max-w-xs')} title={group.key}>
+                  <span class="flex items-center gap-1.5">
+                    <TrackerBadge
+                      tracker={group.host}
+                      iconUrl={faviconOf(group.host)}
+                      initial={group.host?.charAt(0)?.toUpperCase()}
+                    />
+                    <span class="truncate text-foreground">{group.key}</span>
+                  </span>
+                </td>
+                <td class={cn(tdClass, 'tabular-nums')}>
+                  <span class="text-stat-upload">{group.active}</span>
+                  <span class="text-muted-foreground">/{group.count}</span>
+                </td>
+                {#each [{ value: group.up, limit: limits.uploadKBps, over: group.overUp, tone: 'upload' }, { value: group.down, limit: limits.downloadKBps, over: group.overDown, tone: 'leecher' }] as cell, index (index)}
+                  <td class={tdClass}>
+                    <div class="flex items-center gap-2">
+                      <div class="h-1.5 w-24 bg-muted">
+                        <div
+                          class={cn('h-full', cell.over ? 'bg-stat-danger' : cellBar[cell.tone])}
+                          style="width: {percent(cell.value, cell.limit)}%"
+                        ></div>
+                      </div>
+                      <span
+                        class={cn(
+                          'tabular-nums',
+                          cell.over ? 'font-semibold text-stat-danger' : cellText[cell.tone]
+                        )}
+                      >
+                        {mbps(cell.value)} / {mbps(cell.limit)}
+                      </span>
+                    </div>
+                  </td>
+                {/each}
+                <td class={cn(tdClass, 'text-right')}>
+                  {#if group.over}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onclick={() => fixBandwidth([group])}
+                      disabled={applying}
+                    >
+                      Reduce
+                    </Button>
+                  {/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+          <tfoot>
+            <tr class="border-t border-border font-medium">
+              <td class={tdClass}>Total (one line)</td>
+              <td class={tdClass}></td>
+              <td
+                class={cn(
+                  tdClass,
+                  bandwidth.total.overUp ? 'font-semibold text-stat-ratio' : 'text-stat-upload'
+                )}
+              >
+                {mbps(bandwidth.total.up)}
+              </td>
+              <td
+                class={cn(
+                  tdClass,
+                  bandwidth.total.overDown ? 'font-semibold text-stat-ratio' : 'text-stat-leecher'
+                )}
+              >
+                {mbps(bandwidth.total.down)}
+              </td>
+              <td class={tdClass}></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="px-3 py-2 text-[0.625rem] text-muted-foreground">
+        Only active torrents count. A reduction lowers every active torrent of the announce URL by
+        the same percentage so the sum lands on the limit. The total is informative: all announce
+        URLs share the same line.
+      </p>
+    {/if}
+  </section>
+
+  <div class="grid gap-3 xl:grid-cols-2">
+    <!-- Trackers -->
+    <section class={cardClass}>
+      <div class={headClass}><h2 class={titleClass}>Trackers</h2></div>
+      <div class="max-h-96 overflow-auto">
+        <table class="w-full text-xs">
+          <thead>
+            <tr class="text-[0.625rem] uppercase tracking-wider">
+              <th class={thClass}>Tracker</th>
+              <th class={thClass}>Torrents</th>
+              <th class={thClass}>Uploaded</th>
+              <th class={thClass}>Downloaded</th>
+              <th class={thClass}>Up now</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each overview.trackers as tracker (tracker.key)}
+              <tr class="border-t border-border/50">
+                <td class={cn(tdClass, 'max-w-xs')} title={tracker.key}>
+                  <span class="flex items-center gap-1.5">
+                    <TrackerBadge
+                      tracker={tracker.host}
+                      iconUrl={faviconOf(tracker.host)}
+                      initial={tracker.host?.charAt(0)?.toUpperCase()}
+                    />
+                    <span class="truncate text-foreground">{tracker.key}</span>
+                  </span>
+                </td>
+                <td class={cn(tdClass, 'tabular-nums')}>
+                  <span class="text-stat-upload">{tracker.active}</span>
+                  <span class="text-muted-foreground">/{tracker.count}</span>
+                </td>
+                <td class={cn(tdClass, 'tabular-nums text-stat-upload')}>
+                  {formatBytes(tracker.uploaded)}
+                </td>
+                <td class={cn(tdClass, 'tabular-nums text-stat-leecher')}>
+                  {formatBytes(tracker.downloaded)}
+                </td>
+                <td class={cn(tdClass, 'tabular-nums text-stat-upload')}>
+                  {formatRate(tracker.currentUp)}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Clients / states / tags -->
+    <section class={cardClass}>
+      <div class={headClass}><h2 class={titleClass}>Clients, states and tags</h2></div>
+      <div class="space-y-3 px-3 py-2 text-xs">
+        <div>
+          <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            States
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            {#each stateEntries as [state, count] (state)}
+              <span class="inline-flex items-center gap-1">
+                <StatusBadge {state} size="xs" />
+                <span class="tabular-nums text-muted-foreground">{count}</span>
+              </span>
+            {/each}
+          </div>
+        </div>
+        <div>
+          <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            Clients (active/total)
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            {#each overview.clients as client (client.key)}
+              <span class="border border-border px-1.5 py-0.5">
+                {client.key} ·
+                <span class="text-stat-upload">{client.active}</span>
+                <span class="text-muted-foreground">/{client.count}</span>
+              </span>
+            {/each}
+          </div>
+        </div>
+        {#if overview.tags.length > 0}
+          <div>
+            <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+              Tags
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              {#each overview.tags as tag (tag.key)}
+                <span class="inline-flex items-center gap-1">
+                  <TagBadge tag={tag.key} compact />
+                  <span class="tabular-nums text-muted-foreground">{tag.count}</span>
+                  <span class="tabular-nums text-stat-upload">{formatBytes(tag.uploaded)}</span>
+                </span>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </div>
+    </section>
+  </div>
+
+  <!-- Top torrents -->
+  <section class={cardClass}>
+    <div class={headClass}><h2 class={titleClass}>Top uploaded torrents</h2></div>
+    {#if overview.topUploaded.length === 0}
+      <div class="px-3 py-3 text-xs text-muted-foreground">Nothing uploaded yet.</div>
+    {:else}
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead>
+            <tr class="text-[0.625rem] uppercase tracking-wider">
+              <th class={thClass}>Torrent</th>
+              <th class={thClass}>Tracker</th>
+              <th class={thClass}>Uploaded</th>
+              <th class={thClass}>Ratio</th>
+              <th class={thClass}>Up now</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each overview.topUploaded as torrent (torrent.id)}
+              <tr class="border-t border-border/50">
+                <td
+                  class={cn(tdClass, 'max-w-sm truncate font-medium text-foreground')}
+                  title={torrent.name}
+                >
+                  {torrent.name}
+                </td>
+                <td class={tdClass}>
+                  <span class="flex items-center gap-1.5">
+                    <TrackerBadge
+                      tracker={torrent.host}
+                      iconUrl={faviconOf(torrent.host)}
+                      initial={torrent.host?.charAt(0)?.toUpperCase()}
+                    />
+                    <span class="text-muted-foreground">{torrent.host}</span>
+                  </span>
+                </td>
+                <td class={cn(tdClass, 'tabular-nums text-stat-upload')}>
+                  {formatBytes(torrent.uploaded)}
+                </td>
+                <td class={cn(tdClass, 'tabular-nums font-semibold', ratioTone(torrent.ratio))}>
+                  {torrent.ratio.toFixed(2)}
+                </td>
+                <td class={cn(tdClass, 'tabular-nums text-stat-upload')}>
+                  {formatRate(torrent.currentUp)}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  </section>
+</div>

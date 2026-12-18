@@ -30,6 +30,7 @@
     LayoutGrid,
     AlertTriangle,
     Terminal,
+    ChartColumnBig,
   } from '@lucide/svelte';
 
   /* global __APP_VERSION__ */
@@ -67,6 +68,7 @@
   let isWatchRuntime = $derived(getRunMode() === 'server' || getRunMode() === 'desktop');
   // The admin daemon (Python) exists in the Docker/server build and inside the desktop app
   let isDaemonMode = $derived($viewMode === 'daemon');
+  let isStatsMode = $derived($viewMode === 'stats');
   let isDaemonRuntime = $derived(getRunMode() === 'server' || getRunMode() === 'desktop');
   let watchCount = $state(null);
   let watchLoadedCount = $state(null);
@@ -439,6 +441,28 @@
           Demo
         </span>
       {/if}
+    </button>
+
+    <button
+      class={cn(
+        'relative flex w-full items-center gap-2 px-2 py-1.5 text-xs transition-colors cursor-pointer',
+        isStatsMode
+          ? 'bg-muted text-foreground'
+          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+        isCompact && 'lg:justify-center lg:px-0'
+      )}
+      onclick={() => viewMode.set('stats')}
+      title="Statistics and consistency check"
+    >
+      <span
+        class={cn(
+          'absolute bottom-1 left-0 top-1 w-0.5',
+          isStatsMode ? 'bg-primary' : 'bg-transparent'
+        )}
+        aria-hidden="true"
+      ></span>
+      <ChartColumnBig size={14} class="flex-shrink-0" />
+      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>Statistics</span>
     </button>
 
     <button
