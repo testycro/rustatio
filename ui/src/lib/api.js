@@ -109,7 +109,10 @@ async function listLocalCustomPresets() {
 
 async function upsertLocalCustomPreset(preset) {
   const presets = readJsonStorage(CUSTOM_PRESETS_KEY, []);
-  const next = [...presets.filter(item => item.id !== preset.id), preset];
+  // An edited preset keeps its place in the list
+  const next = presets.some(item => item.id === preset.id)
+    ? presets.map(item => (item.id === preset.id ? preset : item))
+    : [...presets, preset];
   writeJsonStorage(CUSTOM_PRESETS_KEY, next);
 }
 

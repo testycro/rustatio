@@ -340,6 +340,10 @@ impl AppState {
     }
 
     pub async fn upsert_custom_preset(&self, preset: CustomPreset) -> Result<(), String> {
+        let id = preset.id.clone();
+        let name = preset.name.clone();
+        let settings = preset.settings.clone();
+
         let mut presets = self.custom_presets.write().await;
 
         if let Some(existing) = presets.iter_mut().find(|item| item.id == preset.id) {
@@ -349,6 +353,21 @@ impl AppState {
         }
 
         drop(presets);
+
+        // The default preset is a copy of the custom preset it was made from. Keep it in sync, so
+        // that the torrents added from now on (watch folder, manual) use the edited settings.
+        let synced_config = {
+            let mut default_preset = self.default_preset.write().await;
+            default_preset.as_mut().filter(|default| default.id == id).map(|default| {
+                default.name = name;
+                default.settings = settings;
+                FakerConfig::from(default.settings.clone())
+            })
+        };
+        if let Some(config) = synced_config {
+            *self.default_config.write().await = Some(config);
+        }
+
         self.save_state().await
     }
 
@@ -1731,6 +1750,68 @@ mod tests {
             Some("Custom One")
         );
         assert_eq!(persisted.default_config.as_ref().map(|cfg| cfg.upload_rate), Some(123.0));
+    }
+
+    #[tokio::test]
+    async fn editing_the_default_custom_preset_updates_the_default_config() {
+        let temp = tempfile::tempdir();
+        assert!(temp.is_ok());
+        let temp = temp.unwrap_or_else(|_| panic!("failed to create tempdir"));
+        let state = AppState::new(&temp.path().to_string_lossy());
+
+        let preset = CustomPreset {
+            id: "custom-one".to_string(),
+            name: "Custom One".to_string(),
+            description: String::new(),
+            icon: "star".to_string(),
+            custom: true,
+            created_at: "2026-03-24T00:00:00Z".to_string(),
+            settings: PresetSettings { upload_rate: Some(100.0), ..PresetSettings::default() },
+        };
+        let other = CustomPreset {
+            id: "custom-two".to_string(),
+            name: "Custom Two".to_string(),
+            settings: PresetSettings { upload_rate: Some(7.0), ..PresetSettings::default() },
+            ..preset.clone()
+        };
+        assert!(state.upsert_custom_preset(preset.clone()).await.is_ok());
+        assert!(state.upsert_custom_preset(other.clone()).await.is_ok());
+        let default_saved = state
+            .set_default_preset(Some(DefaultPreset {
+                id: preset.id.clone(),
+                name: preset.name.clone(),
+                settings: preset.settings.clone(),
+            }))
+            .await;
+        assert!(default_saved.is_ok());
+
+        // Editing another preset leaves the default alone
+        let edited_other = CustomPreset {
+            settings: PresetSettings { upload_rate: Some(8.0), ..PresetSettings::default() },
+            ..other
+        };
+        assert!(state.upsert_custom_preset(edited_other).await.is_ok());
+        assert_eq!(state.get_default_config().await.map(|cfg| cfg.upload_rate), Some(100.0));
+
+        // Editing the default preset refreshes the preset and the config new torrents use
+        let edited = CustomPreset {
+            name: "Renamed".to_string(),
+            settings: PresetSettings { upload_rate: Some(250.0), ..PresetSettings::default() },
+            ..preset
+        };
+        assert!(state.upsert_custom_preset(edited).await.is_ok());
+
+        let default_preset = state.get_default_preset().await;
+        assert_eq!(default_preset.as_ref().map(|item| item.name.as_str()), Some("Renamed"));
+        assert_eq!(state.get_default_config().await.map(|cfg| cfg.upload_rate), Some(250.0));
+        assert_eq!(state.get_effective_default_config().await.upload_rate, 250.0);
+
+        let persisted = state.persistence.load().await;
+        assert_eq!(persisted.default_config.as_ref().map(|cfg| cfg.upload_rate), Some(250.0));
+        assert_eq!(
+            persisted.default_preset.as_ref().map(|item| item.name.as_str()),
+            Some("Renamed")
+        );
     }
 
     #[tokio::test]

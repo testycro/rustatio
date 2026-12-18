@@ -47,6 +47,8 @@
     X,
     Check,
     Trash2,
+    Pencil,
+    Copy,
     Download,
     Upload,
     Save,
@@ -56,6 +58,9 @@
   } from '@lucide/svelte';
   import PresetIcon from '../config/PresetIcon.svelte';
   import ClientsManager from '../config/ClientsManager.svelte';
+  import PresetEditorDialog from '../config/PresetEditorDialog.svelte';
+  import { buildDuplicatedPreset } from '$lib/presets/presetEditor.js';
+  import { getClientCatalog } from '$lib/clients/clientCatalog.js';
 
   // Theme picker options, split by tone for the automatic light/dark pair
   const allThemeIds = Object.keys(THEMES);
@@ -533,6 +538,47 @@
 
     // Reset file input
     if (fileInput) fileInput.value = '';
+  }
+
+  // Edit a custom preset
+  let showEditDialog = $state(false);
+  let editingPreset = $state(null);
+
+  // Client definitions given to the editor (versions of each client). Loaded when it opens: the
+  // catalog may still be empty if no preset was applied or imported before.
+  let editorDefinitions = $state([]);
+
+  async function openEditPreset(preset) {
+    editorDefinitions = await installedClients();
+    editingPreset = preset;
+    showEditDialog = true;
+  }
+
+  // Copy of a preset (custom or built-in) saved as a custom preset, opened right away in the
+  // editor to give it its own settings. The copy is not made the default preset.
+  async function duplicatePreset(preset) {
+    try {
+      const copy = buildDuplicatedPreset(preset, {
+        existingNames: customPresets.map(item => item.name),
+      });
+      await api.upsertCustomPreset(copy);
+      customPresets = [...customPresets, copy];
+      openEditPreset(copy);
+    } catch (err) {
+      console.error('Failed to duplicate preset:', err);
+      alert(err?.message || 'Failed to duplicate preset');
+    }
+  }
+
+  async function saveEditedPreset(edited) {
+    await api.upsertCustomPreset(edited);
+    customPresets = customPresets.map(item => (item.id === edited.id ? edited : item));
+
+    // The default preset is a copy of the preset it was made from: refresh it so that the
+    // torrents added from now on (manually or by the watch folder) use the edited settings
+    if (defaultPresetId === edited.id) {
+      await setAsDefault(edited);
+    }
   }
 
   async function deleteCustomPreset(presetId) {
@@ -1082,6 +1128,14 @@
                           Set Default
                         </button>
                       {/if}
+                      <button
+                        onclick={() => duplicatePreset(preset)}
+                        class="p-2 rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        aria-label="Duplicate preset"
+                        title="Duplicate as a custom preset"
+                      >
+                        <Copy size={16} />
+                      </button>
                     </div>
                   </div>
 
@@ -1217,6 +1271,22 @@
                             Set Default
                           </button>
                         {/if}
+                        <button
+                          onclick={() => duplicatePreset(preset)}
+                          class="p-2 rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          aria-label="Duplicate preset"
+                          title="Duplicate preset"
+                        >
+                          <Copy size={16} />
+                        </button>
+                        <button
+                          onclick={() => openEditPreset(preset)}
+                          class="p-2 rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          aria-label="Edit preset"
+                          title="Edit preset"
+                        >
+                          <Pencil size={16} />
+                        </button>
                         <button
                           onclick={() => deleteCustomPreset(preset.id)}
                           class="p-2 rounded hover:bg-stat-leecher/10 text-muted-foreground hover:text-stat-leecher transition-colors"
@@ -1491,6 +1561,13 @@
     </div>
   </BaseModal>
 {/if}
+
+<PresetEditorDialog
+  bind:open={showEditDialog}
+  preset={editingPreset}
+  definitions={editorDefinitions}
+  onSave={saveEditedPreset}
+/>
 
 <!-- Export Preset Dialog -->
 {#if showExportDialog}

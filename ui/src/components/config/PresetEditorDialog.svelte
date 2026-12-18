@@ -1,0 +1,245 @@
+<script>
+  import { untrack } from 'svelte';
+  import { X } from '@lucide/svelte';
+  import BaseModal from '../common/BaseModal.svelte';
+  import { latestVersion } from '$lib/clients/clientCatalog.js';
+  import {
+    PRESET_FIELD_GROUPS,
+    buildEditedPreset,
+    createPresetDraft,
+    isFieldVisible,
+  } from '$lib/presets/presetEditor.js';
+
+  // Edits a custom preset. `onSave(editedPreset)` stores it (and may throw: the message is shown).
+  let {
+    open = $bindable(false),
+    preset = null,
+    definitions = [],
+    onSave,
+    onClose = () => {},
+  } = $props();
+
+  let draft = $state(createPresetDraft(null, []));
+  let error = $state('');
+  let saving = $state(false);
+
+  $effect(() => {
+    if (open && preset) {
+      untrack(() => {
+        draft = createPresetDraft(preset, definitions);
+        error = '';
+        saving = false;
+      });
+    }
+  });
+
+  const labelClass = 'mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground';
+  const inputClass =
+    'h-8 w-full border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none disabled:opacity-50';
+
+  // The saved client may be missing from the list while it is loading
+  let clientOptions = $derived(
+    definitions.length > 0
+      ? definitions
+      : [{ id: draft.settings.selectedClient, name: draft.settings.selectedClient, versions: [] }]
+  );
+  let versionOptions = $derived(
+    clientOptions.find(definition => definition.id === draft.settings.selectedClient)?.versions ||
+      []
+  );
+
+  function handleClientChange() {
+    const definition = clientOptions.find(item => item.id === draft.settings.selectedClient);
+    draft.settings.selectedClientVersion = definition ? latestVersion(definition) : null;
+  }
+
+  function close() {
+    open = false;
+    onClose();
+  }
+
+  async function save() {
+    error = '';
+    saving = true;
+    try {
+      const edited = buildEditedPreset(preset, draft, definitions);
+      await onSave?.(edited);
+      close();
+    } catch (err) {
+      error = err?.message || String(err);
+    } finally {
+      saving = false;
+    }
+  }
+</script>
+
+<BaseModal
+  bind:open
+  {onClose}
+  titleId="edit-preset-title"
+  maxWidthClass="max-w-xl"
+  panelClass="max-h-[85vh] flex flex-col"
+  closeOnBackdrop={!saving}
+  closeOnEscape={!saving}
+>
+  <div class="flex items-center justify-between border-b border-border p-4">
+    <h3
+      id="edit-preset-title"
+      class="text-xs font-semibold uppercase tracking-wider text-foreground"
+    >
+      Edit preset
+    </h3>
+    <button
+      type="button"
+      onclick={close}
+      class="flex h-6 w-6 items-center justify-center p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      aria-label="Close dialog"
+    >
+      <X size={18} />
+    </button>
+  </div>
+
+  <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+    <div>
+      <label for="edit-preset-name" class={labelClass}>
+        Preset Name <span class="text-stat-leecher">*</span>
+      </label>
+      <input id="edit-preset-name" type="text" bind:value={draft.name} class={inputClass} />
+    </div>
+
+    <div>
+      <label for="edit-preset-description" class={labelClass}>Description</label>
+      <textarea
+        id="edit-preset-description"
+        bind:value={draft.description}
+        rows="2"
+        class="w-full resize-none border border-input bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-ring focus:outline-none"
+      ></textarea>
+    </div>
+
+    <section class="space-y-2">
+      <h4 class="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        Client
+      </h4>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="edit-preset-client" class={labelClass}>Client</label>
+          <select
+            id="edit-preset-client"
+            bind:value={draft.settings.selectedClient}
+            onchange={handleClientChange}
+            class={inputClass}
+          >
+            {#each clientOptions as definition (definition.id)}
+              <option value={definition.id}>{definition.name || definition.id}</option>
+            {/each}
+          </select>
+        </div>
+        <div>
+          <label for="edit-preset-version" class={labelClass}>Version</label>
+          <select
+            id="edit-preset-version"
+            bind:value={draft.settings.selectedClientVersion}
+            disabled={draft.settings.useLatestClientVersion}
+            class={inputClass}
+          >
+            {#each versionOptions as version (version)}
+              <option value={version}>{version}</option>
+            {/each}
+          </select>
+        </div>
+      </div>
+      <label class="flex cursor-pointer items-start gap-2 text-xs text-foreground">
+        <input
+          type="checkbox"
+          class="mt-0.5 h-3.5 w-3.5 accent-foreground"
+          bind:checked={draft.settings.useLatestClientVersion}
+          onchange={handleClientChange}
+        />
+        <span>
+          Always use the latest version of the client
+          <span class="block text-[0.6875rem] text-muted-foreground">
+            Newest saved version when applied, or the default client if this one was deleted.
+          </span>
+        </span>
+      </label>
+    </section>
+
+    {#each PRESET_FIELD_GROUPS as group (group.id)}
+      <section class="space-y-2">
+        <h4 class="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          {group.title}
+        </h4>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2">
+          {#each group.fields as field (field.key)}
+            {#if isFieldVisible(field, draft.settings)}
+              {#if field.type === 'boolean'}
+                <label
+                  class="col-span-2 flex cursor-pointer items-center gap-2 text-xs text-foreground"
+                >
+                  <input
+                    type="checkbox"
+                    class="h-3.5 w-3.5 accent-foreground"
+                    bind:checked={draft.settings[field.key]}
+                  />
+                  {field.label}
+                </label>
+              {:else if field.type === 'select'}
+                <div class="col-span-2">
+                  <label for="edit-preset-{field.key}" class={labelClass}>{field.label}</label>
+                  <select
+                    id="edit-preset-{field.key}"
+                    bind:value={draft.settings[field.key]}
+                    class={inputClass}
+                  >
+                    {#each field.options as option (option.value)}
+                      <option value={option.value}>{option.label}</option>
+                    {/each}
+                  </select>
+                </div>
+              {:else}
+                <div>
+                  <label for="edit-preset-{field.key}" class={labelClass}>
+                    {field.label}{field.unit ? ` (${field.unit})` : ''}
+                  </label>
+                  <input
+                    id="edit-preset-{field.key}"
+                    type="number"
+                    step="any"
+                    min={field.min}
+                    max={field.max}
+                    bind:value={draft.settings[field.key]}
+                    class={inputClass}
+                  />
+                </div>
+              {/if}
+            {/if}
+          {/each}
+        </div>
+      </section>
+    {/each}
+
+    {#if error}
+      <p class="text-sm text-stat-leecher" role="alert">{error}</p>
+    {/if}
+  </div>
+
+  <div class="flex justify-end gap-3 border-t border-border p-4">
+    <button
+      type="button"
+      onclick={close}
+      disabled={saving}
+      class="cursor-pointer border border-border px-2.5 py-1 text-[0.6875rem] font-medium transition-colors hover:bg-muted disabled:opacity-50"
+    >
+      Cancel
+    </button>
+    <button
+      type="button"
+      onclick={save}
+      disabled={saving}
+      class="cursor-pointer bg-primary px-2.5 py-1 text-[0.6875rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+    >
+      {saving ? 'Saving…' : 'Save changes'}
+    </button>
+  </div>
+</BaseModal>
