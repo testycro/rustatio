@@ -16,6 +16,7 @@ COPY Cargo.docker.toml ./Cargo.toml
 COPY Cargo.lock ./
 COPY rustatio-core ./rustatio-core
 COPY rustatio-server ./rustatio-server
+COPY rustatio-daemon ./rustatio-daemon
 COPY rustatio-watch ./rustatio-watch
 
 # Copy the pre-built UI
@@ -28,16 +29,13 @@ RUN cargo build --release -p rustatio-server
 FROM debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3
 
 # Install runtime dependencies
-# (tini = init/reaper de zombies, python3-* = dépendances de rustatio_daemon.py)
+# (tini = init/reaper de zombies)
 RUN apt-get update && apt-get install -y \
     ca-certificates \
     curl \
     gosu \
     tini \
     tzdata \
-    python3 \
-    python3-requests \
-    python3-flask \
     --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
@@ -46,16 +44,11 @@ RUN groupadd -g 1000 rustatio && useradd -u 1000 -g rustatio rustatio
 
 WORKDIR /app
 
-# Copy the built binary, the daemon, defaults and the entrypoint
+# Copy the built binary (the admin daemon is part of it) and the entrypoint
 COPY --from=builder /app/target/release/rustatio-server /app/rustatio-server
 COPY scripts/entrypoint.sh /app/entrypoint.sh
-COPY scripts/rustatio_daemon.py /app/rustatio_daemon.py
-COPY scripts/rules.txt /app/rules.default.txt
 RUN chmod +x /app/entrypoint.sh
 
-# Commande `rustatio_daemon` utilisable via `docker exec` (suit DAEMON_SCRIPT)
-RUN printf "#!/bin/sh\nexec python3 \"\$DAEMON_SCRIPT\" \"\$@\"\n" > /usr/local/bin/rustatio_daemon \
-    && chmod +x /usr/local/bin/rustatio_daemon
 
 # Create data directory and set permissions
 RUN mkdir -p /data && chown -R rustatio:rustatio /app /data
@@ -73,10 +66,8 @@ ENV WATCH_AUTO_START=false
 # Override these to match your host user's UID/GID for mounted volumes
 ENV PUID=1000
 ENV PGID=1000
-# Daemon Python : DAEMON_ENABLED=false pour le désactiver,
-# DAEMON_SCRIPT pour utiliser une autre version (ex. volume monté hors de /app)
+# Daemon d'administration (intégré au serveur) : DAEMON_ENABLED=false pour le désactiver
 ENV DAEMON_ENABLED=true
-ENV DAEMON_SCRIPT=/app/rustatio_daemon.py
 
 # Expose default port
 EXPOSE 8080

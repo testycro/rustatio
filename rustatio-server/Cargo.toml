@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 rustatio-core = { path = "../rustatio-core", features = ["native"] }
 rustatio-watch = { path = "../rustatio-watch" }
+rustatio-daemon = { path = "../rustatio-daemon" }
 
 # Web framework
 axum = { version = "0.8", features = ["multipart"] }

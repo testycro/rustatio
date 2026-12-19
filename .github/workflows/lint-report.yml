@@ -125,4 +125,4 @@ jobs:
         run: mkdir -p ui/dist
 
       - name: Clippy, full output
-        run: cargo clippy -p rustatio-core -p rustatio-cli -p rustatio-server -p rustatio --all-targets -- -D warnings
+        run: cargo clippy -p rustatio-core -p rustatio-cli -p rustatio-server -p rustatio -p rustatio-daemon --all-targets -- -D warnings

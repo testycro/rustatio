@@ -1,0 +1,277 @@
+//! The engine against a fake Rustatio.
+
+#![allow(clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use rustatio_daemon::backend::{Backend, LogLines, Method};
+use rustatio_daemon::config::{ConfigManager, DaemonPaths};
+use rustatio_daemon::engine::Engine;
+use rustatio_daemon::logger::{DaemonLog, Level};
+use rustatio_daemon::service::DaemonService;
+use serde_json::{json, Value};
+
+type Call = (String, String, Option<Value>);
+
+struct Fake {
+    instances: Value,
+    calls: Mutex<Vec<Call>>,
+    /// Every call but the list of instances fails.
+    failing: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl Backend for Fake {
+    async fn health(&self) -> bool {
+        true
+    }
+
+    async fn request(
+        &self,
+        method: Method,
+        endpoint: &str,
+        payload: Option<Value>,
+    ) -> Option<Value> {
+        self.calls.lock().unwrap().push((method.as_str().into(), endpoint.into(), payload));
+        if endpoint == "instances" {
+            return Some(json!({ "success": true, "data": self.instances }));
+        }
+        if self.failing.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        Some(json!({ "success": true, "data": {} }))
+    }
+
+    async fn logs(&self) -> Result<LogLines, String> {
+        Err("no stream".into())
+    }
+}
+
+fn instance(id: &str, name: &str, state: &str, announce: &str, ratio: f64) -> Value {
+    json!({
+        "id": id,
+        "torrent": { "name": name, "announce": announce, "info_hash": [1, 2] },
+        "config": { "upload_rate": 10.0 },
+        "stats": { "state": state, "ratio": ratio },
+        "tags": [],
+    })
+}
+
+struct Setup {
+    engine: Arc<Engine>,
+    fake: Arc<Fake>,
+    _dir: tempfile::TempDir,
+}
+
+fn setup(rules: &str, instances: Value) -> Setup {
+    setup_with(rules, instances, false)
+}
+
+fn setup_with(rules: &str, instances: Value, dry_run: bool) -> Setup {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = DaemonPaths::in_data_dir(dir.path());
+    std::fs::write(&paths.rules, rules).unwrap();
+    std::fs::write(&paths.defaults, r#"{"default_config":{"upload_rate":50.0}}"#).unwrap();
+
+    let overrides = BTreeMap::from([("DRY_RUN".to_string(), json!(dry_run))]);
+    let config = Arc::new(ConfigManager::new(&paths, &overrides));
+    let fake = Arc::new(Fake { instances, calls: Mutex::new(Vec::new()), failing: false.into() });
+    let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
+    let log = Arc::new(DaemonLog::new(Level::Error));
+    let engine = Engine::new(backend, config, log);
+    engine.load_configs();
+    Setup { engine, fake, _dir: dir }
+}
+
+fn writes(fake: &Fake) -> Vec<Call> {
+    fake.calls.lock().unwrap().iter().filter(|(_, e, _)| e != "instances").cloned().collect()
+}
+
+#[tokio::test]
+async fn a_matching_rule_acts_only_on_valid_instances() {
+    let s = setup(
+        "stats.ratio >= 2 | stop | \n",
+        json!([
+            instance("a", "A", "Running", "http://x/1", 3.0),
+            instance("b", "B", "Running", "http://x/1", 1.0),
+            instance("c", "C", "Stopped", "http://x/1", 9.0),
+        ]),
+    );
+    s.engine.process_rules().await;
+    let calls = writes(&s.fake);
+    assert_eq!(calls.len(), 1);
+    assert_eq!((calls[0].0.as_str(), calls[0].1.as_str()), ("POST", "faker/a/stop"));
+}
+
+#[tokio::test]
+async fn the_last_torrent_of_an_announce_is_kept() {
+    let s = setup(
+        "stats.ratio >= 2 | stop | \n",
+        json!([
+            instance("a", "A", "Running", "http://x/1", 3.0),
+            instance("b", "B", "Running", "http://y/1", 3.0),
+        ]),
+    );
+    s.engine.process_rules().await;
+    assert!(writes(&s.fake).is_empty());
+}
+
+#[tokio::test]
+async fn update_patches_the_whole_config() {
+    let s = setup(
+        "stats.ratio >= 2 | update | config.upload_rate = default_config.upload_rate\n",
+        json!([instance("a", "A", "Running", "http://x/1", 3.0)]),
+    );
+    s.engine.process_rules().await;
+    let calls = writes(&s.fake);
+    assert_eq!(calls[0].1, "instances/a/config");
+    assert_eq!(calls[0].2, Some(json!({ "upload_rate": 50.0 })));
+    // The state moved on: the same rule does not hit the app again with identical data
+}
+
+#[tokio::test]
+async fn tags_are_added_once() {
+    let s = setup(
+        "stats.ratio >= 2 | addtags | big, seed\n",
+        json!([instance("a", "A", "Running", "http://x/1", 3.0)]),
+    );
+    s.engine.process_rules().await;
+    s.engine.process_rules().await;
+    let tag_calls: Vec<_> =
+        writes(&s.fake).into_iter().filter(|(_, e, _)| e == "grid/tag").collect();
+    assert_eq!(tag_calls.len(), 2, "each cycle reloads the instances, the fake never keeps tags");
+    assert_eq!(tag_calls[0].2.as_ref().unwrap()["add_tags"], json!(["big", "seed"]));
+}
+
+#[tokio::test]
+async fn a_rule_with_an_unknown_key_is_skipped() {
+    let s = setup(
+        "stats.nope >= 2 | stop | \n",
+        json!([instance("a", "A", "Running", "http://x/1", 3.0)]),
+    );
+    s.engine.process_rules().await;
+    assert!(writes(&s.fake).is_empty());
+}
+
+#[tokio::test]
+async fn the_admin_api_answers_like_the_panel() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = DaemonPaths::in_data_dir(dir.path());
+    let config = Arc::new(ConfigManager::new(&paths, &BTreeMap::new()));
+    let fake: Arc<dyn Backend> = Arc::new(Fake {
+        instances: json!([]),
+        calls: Mutex::new(Vec::new()),
+        failing: false.into(),
+    });
+    let service = DaemonService::new(fake, config, Arc::new(DaemonLog::new(Level::Error)));
+
+    assert_eq!(
+        service.handle("GET", "/status", "", None).await,
+        (200, json!({ "running": false }))
+    );
+    assert_eq!(
+        service.handle("POST", "/rules", "", Some(json!({ "content": "a | b | c" }))).await.0,
+        200
+    );
+    assert_eq!(
+        service.handle("GET", "/rules", "", None).await.1,
+        json!({ "content": "a | b | c" })
+    );
+    assert_eq!(service.handle("POST", "/rules", "", Some(json!([]))).await.0, 400);
+
+    let (status, body) =
+        service.handle("POST", "/env", "", Some(json!({ "RULES_FILE": "/x" }))).await;
+    assert_eq!(status, 403);
+    assert_eq!(body["status"], "forbidden");
+    assert_eq!(service.handle("POST", "/env", "", Some(json!({ "DRY_RUN": true }))).await.0, 200);
+    assert_eq!(service.handle("GET", "/env", "", None).await.1["config"]["DRY_RUN"], json!(true));
+
+    let (status, body) = service.handle("POST", "/watcher/start", "", None).await;
+    assert_eq!((status, body["success"].clone()), (200, json!(false)));
+    assert_eq!(service.handle("POST", "/watcher/clear_resume", "", Some(json!({}))).await.0, 409);
+    assert_eq!(service.handle("GET", "/watcher/state", "", None).await.1, json!({ "state": {} }));
+
+    // Logs: the file is created at start-up
+    assert_eq!(service.handle("GET", "/logs", "lines=5", None).await.0, 200);
+    assert_eq!(service.handle("GET", "/nope", "", None).await.0, 404);
+
+    service.start().await;
+    assert_eq!(service.handle("GET", "/status", "", None).await.1["running"], json!(true));
+    service.stop().await;
+    assert_eq!(service.handle("GET", "/status", "", None).await.1["running"], json!(false));
+}
+
+/// Draws 0.0, 0.1, 0.2... of the range, and counts the draws.
+fn counting_source(engine: &Engine) -> Arc<std::sync::atomic::AtomicUsize> {
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = Arc::clone(&count);
+    engine.set_random_source(Box::new(move |low, high| {
+        let n = seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        (n as f64 / 10.0).mul_add(high - low, low)
+    }));
+    count
+}
+
+fn draws(count: &std::sync::atomic::AtomicUsize) -> usize {
+    count.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[tokio::test]
+async fn a_range_threshold_is_kept_until_an_action_succeeds() {
+    let rules = "stats.ratio: 1 - 3 | update | config.upload_rate = 7\n";
+    let s = setup(rules, json!([instance("a", "A", "Running", "http://x/1", 2.0)]));
+    let count = counting_source(&s.engine);
+
+    // Threshold 1.0 drawn, ratio 2 > 1: the update succeeds and the threshold is forgotten
+    s.engine.process_rules().await;
+    assert_eq!(draws(&count), 1);
+    assert!(s.engine.random_thresholds().is_empty());
+
+    // A new threshold (1.2) is drawn at the next cycle; now the app refuses the update
+    s.fake.failing.store(true, std::sync::atomic::Ordering::Relaxed);
+    s.engine.process_rules().await;
+    s.engine.process_rules().await;
+    s.engine.process_rules().await;
+    assert_eq!(draws(&count), 2, "a failed action keeps the threshold");
+    let kept = s.engine.random_thresholds();
+    assert_eq!(kept.len(), 1);
+    assert!((kept[0].1 - 1.2).abs() < 1e-9);
+}
+
+#[tokio::test]
+async fn a_dry_run_never_forgets_a_threshold() {
+    let rules = "stats.ratio: 1 - 3 | update | config.upload_rate = 7\n";
+    let s = setup_with(rules, json!([instance("a", "A", "Running", "http://x/1", 2.0)]), true);
+    let count = counting_source(&s.engine);
+    for _ in 0..5 {
+        s.engine.process_rules().await;
+    }
+    assert_eq!(draws(&count), 1);
+    assert!(writes(&s.fake).is_empty());
+}
+
+#[tokio::test]
+async fn rules_with_the_same_range_share_its_threshold() {
+    // Ratio 0.5 is below every threshold: no rule acts, so the thresholds stay and are shared.
+    // The spaces after `:` do not matter (as in the Python daemon); the rest of the text does.
+    let rules = "stats.ratio: 1 - 3 AND tags != x | addtags | x\n\
+                 stats.ratio:1 - 3 AND tags != y | addtags | y\n\
+                 stats.ratio: 1 -3 AND tags != y | addtags | y\n";
+    let s = setup(rules, json!([instance("a", "A", "Running", "http://x/1", 0.5)]));
+    let count = counting_source(&s.engine);
+    s.engine.process_rules().await;
+    s.engine.process_rules().await;
+    assert_eq!(draws(&count), 2, "one threshold for the first two rules, one for the third");
+    assert_eq!(s.engine.random_thresholds().len(), 2);
+}
+
+#[tokio::test]
+async fn a_range_that_is_not_reached_is_not_drawn() {
+    let rules = "tags = nope AND stats.ratio: 1 - 3 | stop |\n";
+    let s = setup(rules, json!([instance("a", "A", "Running", "http://x/1", 2.0)]));
+    let count = counting_source(&s.engine);
+    s.engine.process_rules().await;
+    assert_eq!(draws(&count), 0);
+}

@@ -18,9 +18,6 @@ services:
       - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apikey","apikey":"${GLUETUN_API_KEY:-CHANGE_ME}"}
     ports:
       - "${WEBUI_PORT:-8080}:8080" # Rustatio Web UI
-      # Admin Daemon: reachable from the Web UI (Daemon menu) without exposing it. To open its
-      # own port, also set ADMIN_HOST=0.0.0.0 (and AUTH_TOKEN) on the rustatio service
-      # - "8081:8081"
     restart: unless-stopped
 
   rustatio:
@@ -36,7 +33,6 @@ services:
       # Optional authentication for your server (Recommended if exposing on internet)
       # - AUTH_TOKEN=${AUTH_TOKEN:-CHANGE_ME}
       - DAEMON_ENABLED=true  # Admin Daemon
-      - DAEMON_SCRIPT=/app/rustatio_daemon.py  # Admin Daemon
       - WATCH_AUTO_START=true  # Set to true to auto-start faking new torrents
     volumes:
       - rustatio_data:/data

@@ -33,6 +33,3 @@ flatpak
 nyaa_torrents/
 torrents/
 
-# Admin daemon executable bundled with the desktop app (scripts/build_daemon_sidecar.py)
-rustatio-desktop/binaries/
-.daemon-venv/

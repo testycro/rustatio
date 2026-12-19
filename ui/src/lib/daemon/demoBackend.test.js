@@ -125,7 +125,7 @@ test('env: read, update, refuse read-only keys, reset', async () => {
 
   const env = (await call('/env')).data;
   assert.equal(env.config.WATCHER_MAX_STRIKE, 3);
-  assert.ok(env.readonly.includes('PORT'));
+  assert.ok(env.readonly.includes('RULES_FILE'));
 
   const saved = await call('/env', {
     method: 'POST',
@@ -137,7 +137,7 @@ test('env: read, update, refuse read-only keys, reset', async () => {
   assert.equal(updated.DRY_RUN, true);
   assert.equal(updated.RUST_DAEMON_LOG, 'DEBUG');
 
-  const readonly = await call('/env', { method: 'POST', body: { PORT: 1234 } });
+  const readonly = await call('/env', { method: 'POST', body: { RULES_FILE: '/x' } });
   assert.equal(readonly.status, 403);
   assert.equal(readonly.ok, false);
   assert.equal(readonly.data.status, 'forbidden');

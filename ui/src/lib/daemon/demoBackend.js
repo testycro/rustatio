@@ -1,7 +1,7 @@
 // Simulated admin daemon for the browser-only (WASM) build.
 //
-// The real daemon (scripts/rustatio_daemon.py) is a Python program that talks to a Rustatio
-// backend, which does not exist when the app runs purely in the browser. To still let people
+// The real daemon (the rustatio-daemon crate) talks to a Rustatio backend, which does not exist
+// when the app runs purely in the browser. To still let people
 // look around the Daemon view, daemonRequest() is answered by this in-memory stand-in: it
 // speaks the same small API (same paths, same response shapes) but everything is fictional,
 // lives in the page only and is lost on reload. Nothing here ever touches a real torrent.
@@ -34,13 +34,8 @@ stats.state: Stopped AND tags = end | delete | watchfile,archive
 stats.state = "Stopped" AND stats.stop_condition_met = False AND tags != end | start |
 `;
 
-// Same keys and shapes as DEFAULT_CONFIG in the daemon (paths are the Docker defaults).
+// Same keys and shapes as the settings of the daemon (paths are the Docker defaults).
 const DEFAULT_ENV = {
-  PORT: 8080,
-  RUSTATIO_API: 'http://127.0.0.1:8080',
-  ADMIN_PORT: 8081,
-  ADMIN_HOST: '127.0.0.1',
-  AUTH_TOKEN: 'demo',
   REFRESH_INTERVAL: 0,
   ARCHIVE_FOLDER: '/data/archived',
   RULES_FILE: '/data/rules.txt',
@@ -58,11 +53,6 @@ const DEFAULT_ENV = {
 };
 
 const READONLY_KEYS = [
-  'PORT',
-  'ADMIN_PORT',
-  'ADMIN_HOST',
-  'RUSTATIO_API',
-  'AUTH_TOKEN',
   'ARCHIVE_FOLDER',
   'RULES_FILE',
   'DEFAULTS_FILE',

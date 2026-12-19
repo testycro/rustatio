@@ -18,6 +18,8 @@ use crate::services::watch::WatchService;
 pub struct ServerState {
     pub app: AppState,
     pub watch: Arc<RwLock<WatchService>>,
+    /// Built-in admin daemon, `None` when `DAEMON_ENABLED=false`.
+    pub daemon: Option<Arc<rustatio_daemon::service::DaemonService>>,
 }
 
 struct SecurityAddon;

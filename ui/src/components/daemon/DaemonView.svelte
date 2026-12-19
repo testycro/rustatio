@@ -13,12 +13,12 @@
   import DaemonWatcher from './DaemonWatcher.svelte';
   import DaemonDesktopControl from './DaemonDesktopControl.svelte';
 
-  // The admin daemon (rustatio_daemon.py) runs next to the server, or inside the desktop app.
-  // Everything here talks to it through the server's authenticated proxy (/api/daemon-admin)
-  // or the desktop app, so there is no second port and no second login.
+  // The admin daemon runs inside the server or the desktop app (same process, same settings).
+  // Everything here talks to it through the server API (/api/daemon-admin) or the desktop app,
+  // so there is no second port and no second login.
   const isServerRuntime = getRunMode() === 'server' || getRunMode() === 'desktop';
 
-  // Desktop app: the daemon is a process of the app that can be stopped, the sections below
+  // Desktop app: the daemon is a task of the app that can be stopped, the sections below
   // only make sense while it answers.
   const isDesktop = getRunMode() === 'desktop';
   let desktopReady = $state(false);

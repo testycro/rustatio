@@ -16,6 +16,13 @@ use tracing_subscriber::layer::SubscriberExt;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
+use rustatio_daemon::{
+    backend::HttpBackend,
+    config::{ConfigManager, DaemonPaths},
+    logger::{DaemonLog, Level},
+    service::DaemonService,
+};
+
 use crate::api::{ApiDoc, ServerState};
 use crate::services::{
     AppState, Scheduler, ServerPeerLookup, VpnPortSync, VpnPortSyncConfig, WatchConfig,
@@ -147,9 +154,14 @@ async fn main() {
     }
     let watch_service = Arc::new(RwLock::new(watch_service));
 
-    let server_state = ServerState { app: state.clone(), watch: Arc::clone(&watch_service) };
-
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
+
+    let daemon = build_daemon(&data_dir, port);
+    let server_state = ServerState {
+        app: state.clone(),
+        watch: Arc::clone(&watch_service),
+        daemon: daemon.clone(),
+    };
     let cors = cors_layer();
 
     let app = Router::new()
@@ -186,9 +198,15 @@ async fn main() {
     let scheduler_for_shutdown = Arc::clone(&scheduler);
     let vpn_port_sync_for_shutdown = Arc::clone(&vpn_port_sync);
     let peer_listener_for_shutdown = Arc::clone(&peer_listener);
+    let daemon_for_shutdown = daemon.clone();
 
     tokio::spawn(async move {
         shutdown_signal().await;
+
+        if let Some(daemon) = daemon_for_shutdown {
+            tracing::info!("Stopping admin daemon...");
+            daemon.stop().await;
+        }
 
         tracing::info!("Stopping scheduler...");
         scheduler_for_shutdown.lock().await.shutdown().await;
@@ -216,6 +234,11 @@ async fn main() {
     });
 
     let listener = tokio::net::TcpListener::bind(addr).await.expect("failed to bind TCP listener");
+
+    // The daemon talks to this server: start it once the port is open
+    if let Some(daemon) = &daemon {
+        daemon.start().await;
+    }
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = shutdown_rx.await;
@@ -224,6 +247,31 @@ async fn main() {
         .expect("server error");
 
     tracing::info!("Server shutdown complete");
+}
+
+/// Admin daemon (rules + log watcher), unless `DAEMON_ENABLED=false`. It reaches this server
+/// through its own REST API on the loopback interface, with `AUTH_TOKEN` when one is set.
+fn build_daemon(data_dir: &str, port: u16) -> Option<Arc<DaemonService>> {
+    let disabled = std::env::var("DAEMON_ENABLED")
+        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"));
+    if disabled {
+        tracing::info!("Admin daemon disabled via DAEMON_ENABLED=false");
+        return None;
+    }
+
+    let paths = DaemonPaths::in_data_dir(std::path::Path::new(data_dir));
+    if let Err(e) = rustatio_daemon::ensure_default_rules(&paths.rules) {
+        tracing::warn!("Could not create the default rules file: {}", e);
+    }
+
+    let config = Arc::new(ConfigManager::new(&paths, &ConfigManager::env_overrides()));
+    let log = Arc::new(DaemonLog::new(Level::Info));
+    let backend = Arc::new(HttpBackend::new(
+        &format!("http://127.0.0.1:{port}"),
+        api::middleware::get_auth_token().map(str::to_string),
+        Arc::clone(&log),
+    ));
+    Some(DaemonService::new(backend, config, log))
 }
 
 async fn shutdown_signal() {

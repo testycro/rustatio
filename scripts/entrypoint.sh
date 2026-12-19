@@ -7,45 +7,6 @@ set -e
 PUID=${PUID:-1000}
 PGID=${PGID:-1000}
 
-DAEMON_ENABLED=${DAEMON_ENABLED:-true}
-DAEMON_SCRIPT=${DAEMON_SCRIPT:-/app/rustatio_daemon.py}
-
-# Lance rustatio_daemon en arrière-plan avec relance automatique.
-# $1 (optionnel) : utilisateur sous lequel exécuter le daemon.
-start_daemon() {
-    case "$DAEMON_ENABLED" in
-        true|1|yes) ;;
-        *) echo "[Daemon] Désactivé (DAEMON_ENABLED=$DAEMON_ENABLED)"; return 0 ;;
-    esac
-
-    if [ ! -f "$DAEMON_SCRIPT" ]; then
-        echo "[Daemon] $DAEMON_SCRIPT introuvable, daemon non démarré"
-        return 0
-    fi
-
-    (
-        trap 'exit 0' TERM INT
-        while true; do
-            echo "[Daemon] Lancement de rustatio_daemon..."
-            code=0
-            if [ -n "$1" ]; then
-                gosu "$1" python3 "$DAEMON_SCRIPT" --daemon-mode || code=$?
-            else
-                python3 "$DAEMON_SCRIPT" --daemon-mode || code=$?
-            fi
-            echo "[Daemon] Arrêt inattendu (code $code). Redémarrage dans 3 secondes..."
-            sleep 3 & wait $!
-        done
-    ) &
-}
-
-if [ ! -f "$DATA_DIR/rules.txt" ]; then
-    if [ -f /app/rules.default.txt ]; then
-        cp /app/rules.default.txt "$DATA_DIR/rules.txt"
-        echo "=> Fichier rules.txt par défaut copié dans $DATA_DIR"
-    fi
-fi
-
 # Only modify user/group if running as root
 if [ "$(id -u)" = "0" ]; then
     # Update rustatio group GID if different
@@ -85,15 +46,12 @@ if [ "$(id -u)" = "0" ]; then
         fi
     fi
 
-    start_daemon rustatio
-
     echo "Starting rustatio-server with UID=$PUID GID=$PGID"
 
     # Drop privileges and run the server
     exec gosu rustatio "$@"
 else
     # Already running as non-root, just run the command
-    start_daemon
 
     echo "Starting rustatio-server as $(whoami)"
     exec "$@"
