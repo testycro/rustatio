@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { ArrowLeft, Play, Pause, RefreshCw, Square } from '@lucide/svelte';
   import Button from '$lib/components/ui/button.svelte';
   import StatusBadge from '../common/StatusBadge.svelte';
@@ -18,8 +19,8 @@
   let hasTorrent = $derived(Boolean(instance?.torrent));
   let isRunning = $derived(Boolean(instance?.isRunning));
   let isPaused = $derived(Boolean(instance?.isPaused));
-  let name = $derived(instance?.torrent?.name || instance?.torrentPath || 'No torrent selected');
-  let statusMessage = $derived(instance?.statusMessage || 'Select a torrent file to begin');
+  let name = $derived(instance?.torrent?.name || instance?.torrentPath || t('No torrent selected'));
+  let statusMessage = $derived(instance?.statusMessage || t('Select a torrent file to begin'));
 </script>
 
 <header class="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-card px-2">
@@ -28,8 +29,8 @@
     size="icon"
     variant="ghost"
     class="h-6 w-6"
-    title="Back to instances"
-    aria-label="Back to instances"
+    title={t('Back to instances')}
+    aria-label={t('Back to instances')}
   >
     {#snippet children()}
       <ArrowLeft size={14} />
@@ -56,8 +57,8 @@
       size="icon"
       variant="outline"
       class="h-6 w-6 text-stat-upload"
-      title="Start faking"
-      aria-label="Start faking"
+      title={t('Start faking')}
+      aria-label={t('Start faking')}
     >
       {#snippet children()}
         <Play size={12} fill="currentColor" />
@@ -70,8 +71,8 @@
         size="icon"
         variant="outline"
         class="h-6 w-6 text-stat-upload"
-        title="Resume faking"
-        aria-label="Resume faking"
+        title={t('Resume faking')}
+        aria-label={t('Resume faking')}
       >
         {#snippet children()}
           <Play size={12} fill="currentColor" />
@@ -84,8 +85,8 @@
         size="icon"
         variant="outline"
         class="h-6 w-6 text-stat-ratio"
-        title="Pause faking"
-        aria-label="Pause faking"
+        title={t('Pause faking')}
+        aria-label={t('Pause faking')}
       >
         {#snippet children()}
           <Pause size={12} fill="currentColor" />
@@ -99,8 +100,8 @@
       size="icon"
       variant="outline"
       class="h-6 w-6"
-      title="Update stats now"
-      aria-label="Update stats now"
+      title={t('Update stats now')}
+      aria-label={t('Update stats now')}
     >
       {#snippet children()}
         <RefreshCw size={12} />
@@ -113,8 +114,8 @@
       size="icon"
       variant="outline"
       class="h-6 w-6 text-stat-danger"
-      title="Stop faking"
-      aria-label="Stop faking"
+      title={t('Stop faking')}
+      aria-label={t('Stop faking')}
     >
       {#snippet children()}
         <Square size={11} fill="currentColor" />

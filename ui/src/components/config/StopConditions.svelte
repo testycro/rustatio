@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import { Target } from '@lucide/svelte';
   import StopConditionSettings from './StopConditionSettings.svelte';
@@ -96,13 +97,13 @@
     <span
       class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      Stop conditions
+      {t('Stop conditions')}
     </span>
     {#if activeCount > 0}
       <span
         class="border border-primary/40 bg-primary/10 px-1.5 py-px text-[0.625rem] font-semibold text-primary"
       >
-        {activeCount} active
+        {t('{activeCount} active', { activeCount })}
       </span>
     {/if}
   </div>

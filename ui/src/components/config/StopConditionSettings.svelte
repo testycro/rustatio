@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import Label from '$lib/components/ui/label.svelte';
@@ -59,7 +60,7 @@
     />
     <Percent size={13} class={stopAtRatioEnabled ? 'text-primary' : 'text-muted-foreground'} />
     <Label for="stop-ratio" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >Target ratio</Label
+      >{t('Target ratio')}</Label
     >
     {#if stopAtRatioEnabled}
       <div class="flex items-center gap-1">
@@ -76,7 +77,7 @@
         />
       </div>
     {:else}
-      <span class="text-[0.625rem] text-muted-foreground">disabled</span>
+      <span class="text-[0.625rem] text-muted-foreground">{t('disabled')}</span>
     {/if}
   </div>
 
@@ -95,14 +96,14 @@
         />
         <Shuffle size={12} class={randomizeRatio ? 'text-primary' : 'text-muted-foreground'} />
         <Label for="randomize-ratio" class="flex-1 cursor-pointer text-[0.6875rem] font-medium">
-          Randomize ratio for realistic behavior
+          {t('Randomize ratio for realistic behavior')}
         </Label>
       </div>
       {#if randomizeRatio}
         <div class="flex items-center gap-3 px-2 pb-1.5 pl-8">
           <span
             class="whitespace-nowrap text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-            >Variance</span
+            >{t('Variance')}</span
           >
           <input
             type="range"
@@ -125,7 +126,7 @@
         </div>
         <div class="px-2 pb-1.5 pl-8">
           <div class="text-[0.625rem] text-muted-foreground">
-            Range
+            {t('Range')}
             <span class="font-medium tabular-nums text-stat-ratio"
               >{(stopAtRatio * (1 - randomRatioRangePercent / 100)).toFixed(2)}</span
             >
@@ -134,7 +135,8 @@
               >{(stopAtRatio * (1 + randomRatioRangePercent / 100)).toFixed(2)}</span
             >
             {#if effectiveStopAtRatio != null}
-              · Effective: <span class="font-semibold tabular-nums text-stat-ratio"
+              {t('· Effective:')}
+              <span class="font-semibold tabular-nums text-stat-ratio"
                 >{effectiveStopAtRatio.toFixed(4)}</span
               >
             {/if}
@@ -164,7 +166,7 @@
       class={stopAtUploadedEnabled ? 'text-stat-upload' : 'text-muted-foreground'}
     />
     <Label for="stop-uploaded" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >Max Upload</Label
+      >{t('Max Upload')}</Label
     >
     {#if stopAtUploadedEnabled}
       <div class="flex items-center gap-1">
@@ -181,7 +183,7 @@
         <span class="w-6 text-[0.625rem] text-muted-foreground">GB</span>
       </div>
     {:else}
-      <span class="text-[0.625rem] text-muted-foreground">disabled</span>
+      <span class="text-[0.625rem] text-muted-foreground">{t('disabled')}</span>
     {/if}
   </div>
 
@@ -205,7 +207,7 @@
       class={stopAtDownloadedEnabled ? 'text-stat-download' : 'text-muted-foreground'}
     />
     <Label for="stop-downloaded" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >Max Download</Label
+      >{t('Max Download')}</Label
     >
     {#if stopAtDownloadedEnabled}
       <div class="flex items-center gap-1">
@@ -222,7 +224,7 @@
         <span class="w-6 text-[0.625rem] text-muted-foreground">GB</span>
       </div>
     {:else}
-      <span class="text-[0.625rem] text-muted-foreground">disabled</span>
+      <span class="text-[0.625rem] text-muted-foreground">{t('disabled')}</span>
     {/if}
   </div>
 
@@ -243,7 +245,7 @@
     />
     <Clock size={13} class={stopAtSeedTimeEnabled ? 'text-stat-ratio' : 'text-muted-foreground'} />
     <Label for="stop-seedtime" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >Seed Time</Label
+      >{t('Seed Time')}</Label
     >
     {#if stopAtSeedTimeEnabled}
       <div class="flex items-center gap-1">
@@ -257,10 +259,10 @@
           placeholder="24"
           oninput={() => onchange?.({ stopAtSeedTimeHours })}
         />
-        <span class="w-6 text-[0.625rem] text-muted-foreground">hrs</span>
+        <span class="w-6 text-[0.625rem] text-muted-foreground">{t('hrs')}</span>
       </div>
     {:else}
-      <span class="text-[0.625rem] text-muted-foreground">disabled</span>
+      <span class="text-[0.625rem] text-muted-foreground">{t('disabled')}</span>
     {/if}
   </div>
 
@@ -281,12 +283,12 @@
     />
     <Pause size={13} class={idleWhenNoLeechers ? 'text-violet-400' : 'text-muted-foreground'} />
     <Label for="idle-no-leechers" class="flex-1 cursor-pointer text-[0.6875rem] font-medium">
-      Idle when no leechers
+      {t('Idle when no leechers')}
     </Label>
     {#if idleWhenNoLeechers}
-      <span class="text-xs text-violet-400 font-medium">0 KB/s</span>
+      <span class="text-xs text-violet-400 font-medium">{t('0 KB/s')}</span>
     {:else}
-      <span class="text-[0.625rem] text-muted-foreground">disabled</span>
+      <span class="text-[0.625rem] text-muted-foreground">{t('disabled')}</span>
     {/if}
   </div>
 
@@ -303,18 +305,19 @@
     />
     <Users size={13} class={idleWhenNoSeeders ? 'text-stat-ratio' : 'text-muted-foreground'} />
     <Label for="idle-no-seeders" class="flex-1 cursor-pointer text-[0.6875rem] font-medium">
-      Idle when no seeders
+      {t('Idle when no seeders')}
     </Label>
     {#if idleWhenNoSeeders}
       {#if !isLeecherMode}
-        <span class="text-xs text-stat-ratio font-medium" title="Only works when completion < 100%"
-          >0 KB/s</span
+        <span
+          class="text-xs text-stat-ratio font-medium"
+          title={t('Only works when completion < 100%')}>{t('0 KB/s')}</span
         >
       {:else}
-        <span class="text-xs text-stat-ratio font-medium">0 KB/s</span>
+        <span class="text-xs text-stat-ratio font-medium">{t('0 KB/s')}</span>
       {/if}
     {:else}
-      <span class="text-[0.625rem] text-muted-foreground">disabled</span>
+      <span class="text-[0.625rem] text-muted-foreground">{t('disabled')}</span>
     {/if}
   </div>
 
@@ -323,7 +326,7 @@
     <div class="flex items-center gap-2 border-t border-border bg-muted/30 px-2 py-1.5">
       <Settings size={13} class="text-muted-foreground" />
       <Label for="post-stop-action" class="flex-1 text-[0.6875rem] font-medium"
-        >When conditions are met</Label
+        >{t('When conditions are met')}</Label
       >
       <select
         id="post-stop-action"
@@ -332,9 +335,9 @@
         class="h-7 border border-input bg-background px-2 text-[0.6875rem] text-foreground focus:border-ring focus:outline-none"
         onchange={() => onchange?.({ postStopAction })}
       >
-        <option value="idle">Continue (idle)</option>
-        <option value="stop_seeding">Stop</option>
-        <option value="delete_instance">Delete instance</option>
+        <option value="idle">{t('Continue (idle)')}</option>
+        <option value="stop_seeding">{t('Stop')}</option>
+        <option value="delete_instance">{t('Delete instance')}</option>
       </select>
     </div>
   {/if}
@@ -349,9 +352,12 @@
       for="tracker-error-action"
       class="flex-1 text-[0.6875rem] font-medium"
       title={trackerErrorAction === 'stop'
-        ? 'The instance stops. "Tracker unavailable" is retried automatically (30s, 60s, 120s, then every 5 min); "Torrent not found" stays stopped.'
-        : 'The instance keeps running (rates at 0, seed time keeps counting) and re-announces every 30s until the tracker answers.'}
-      >On tracker error</Label
+        ? t(
+            'The instance stops. "Tracker unavailable" is retried automatically (30s, 60s, 120s, then every 5 min); "Torrent not found" stays stopped.'
+          )
+        : t(
+            'The instance keeps running (rates at 0, seed time keeps counting) and re-announces every 30s until the tracker answers.'
+          )}>{t('On tracker error')}</Label
     >
     <select
       id="tracker-error-action"
@@ -360,8 +366,8 @@
       class="h-7 border border-input bg-background px-2 text-[0.6875rem] text-foreground focus:border-ring focus:outline-none"
       onchange={() => onchange?.({ trackerErrorAction })}
     >
-      <option value="retry">Keep running, retry every 30s</option>
-      <option value="stop">Stop</option>
+      <option value="retry">{t('Keep running, retry every 30s')}</option>
+      <option value="stop">{t('Stop')}</option>
     </select>
   </div>
 </div>

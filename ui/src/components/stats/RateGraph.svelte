@@ -1,4 +1,5 @@
 <script>
+  import { t, getLocale } from '$lib/i18n/index.js';
   import { onMount, onDestroy, untrack } from 'svelte';
   import * as echarts from 'echarts';
   import Card from '$lib/components/ui/card.svelte';
@@ -263,7 +264,7 @@
 
   // Format timestamp to time label
   function formatTimeLabel(ts) {
-    return new Date(ts).toLocaleTimeString('en-US', {
+    return new Date(ts).toLocaleTimeString(getLocale(), {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -472,16 +473,16 @@
     <span
       class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      Performance
+      {t('Performance')}
     </span>
     {#if userHasZoomed}
       <button
         onclick={resetZoom}
         class="flex cursor-pointer items-center gap-1 border border-border px-1.5 py-0.5 text-[0.625rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        title="Reset zoom to show all data"
+        title={t('Reset zoom to show all data')}
       >
         <RotateCcw size={11} />
-        Reset
+        {t('Reset')}
       </button>
     {/if}
   </div>
@@ -495,7 +496,7 @@
             class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
           >
             <Upload size={10} class="text-stat-upload" />
-            Upload
+            {t('Upload')}
           </div>
           <div class="text-sm font-semibold tabular-nums text-stat-upload">
             {stats.current_upload_rate.toFixed(1)}
@@ -507,7 +508,7 @@
             class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
           >
             <Download size={10} class="text-stat-download" />
-            Download
+            {t('Download')}
           </div>
           <div class="text-sm font-semibold tabular-nums text-stat-download">
             {stats.current_download_rate.toFixed(1)}
@@ -519,7 +520,7 @@
             class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
           >
             <Percent size={10} class="text-stat-ratio" />
-            Ratio
+            {t('Ratio')}
           </div>
           <div class="text-sm font-semibold tabular-nums text-stat-ratio">
             {stats.ratio.toFixed(2)}
@@ -530,7 +531,7 @@
             class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
           >
             <Clock size={10} />
-            Elapsed
+            {t('Elapsed')}
           </div>
           <div class="text-sm font-semibold tabular-nums text-foreground">
             {formatDuration(stats.elapsed_time?.secs || 0)}
@@ -547,21 +548,21 @@
           <div class="mb-1.5 flex items-center gap-4 px-1">
             <div class="flex items-center gap-1.5">
               <span class="h-0.5 w-3 bg-stat-upload"></span>
-              <span class="text-[0.625rem] text-muted-foreground">Upload</span>
+              <span class="text-[0.625rem] text-muted-foreground">{t('Upload')}</span>
               <span class="tabular-nums text-[0.625rem] font-medium text-stat-upload">
-                avg {uploadStats.avg.toFixed(1)} KB/s
+                {t('avg {value} KB/s', { value: uploadStats.avg.toFixed(1) })}
               </span>
             </div>
             <div class="flex items-center gap-1.5">
               <span class="h-0.5 w-3 bg-stat-download"></span>
-              <span class="text-[0.625rem] text-muted-foreground">Download</span>
+              <span class="text-[0.625rem] text-muted-foreground">{t('Download')}</span>
               <span class="tabular-nums text-[0.625rem] font-medium text-stat-download">
-                avg {downloadStats.avg.toFixed(1)} KB/s
+                {t('avg {value} KB/s', { value: downloadStats.avg.toFixed(1) })}
               </span>
             </div>
             <div class="flex items-center gap-1.5">
               <span class="h-0.5 w-3 bg-stat-ratio"></span>
-              <span class="text-[0.625rem] text-muted-foreground">Ratio</span>
+              <span class="text-[0.625rem] text-muted-foreground">{t('Ratio')}</span>
             </div>
           </div>
         {:else}
@@ -574,7 +575,7 @@
             <div class="flex h-full w-full items-center justify-center">
               <div class="text-center">
                 <Activity size={24} class="mx-auto mb-1.5 text-muted-foreground opacity-50" />
-                <p class="text-[0.6875rem] text-muted-foreground">Waiting for data…</p>
+                <p class="text-[0.6875rem] text-muted-foreground">{t('Waiting for data…')}</p>
               </div>
             </div>
           {/if}
@@ -593,13 +594,13 @@
               class="mb-2 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
             >
               <Users size={10} />
-              Peers
+              {t('Peers')}
             </div>
 
             <!-- Total count -->
             <div class="mb-2 text-center">
               <div class="text-2xl font-bold tabular-nums text-foreground">{total}</div>
-              <div class="text-[0.625rem] text-muted-foreground">connected</div>
+              <div class="text-[0.625rem] text-muted-foreground">{t('connected')}</div>
             </div>
 
             <!-- Peer bars -->
@@ -607,7 +608,7 @@
               <!-- Seeders -->
               <div>
                 <div class="mb-1 flex items-center justify-between">
-                  <span class="text-[0.6875rem] text-muted-foreground">Seeders</span>
+                  <span class="text-[0.6875rem] text-muted-foreground">{t('Seeders')}</span>
                   <span class="tabular-nums text-[0.6875rem] font-semibold text-stat-upload"
                     >{stats.seeders}</span
                   >
@@ -623,7 +624,7 @@
               <!-- Leechers -->
               <div>
                 <div class="mb-1 flex items-center justify-between">
-                  <span class="text-[0.6875rem] text-muted-foreground">Leechers</span>
+                  <span class="text-[0.6875rem] text-muted-foreground">{t('Leechers')}</span>
                   <span class="tabular-nums text-[0.6875rem] font-semibold text-stat-leecher"
                     >{stats.leechers}</span
                   >
@@ -639,7 +640,7 @@
 
             <!-- Ratio indicator -->
             <div class="mt-1.5 border-t border-border pt-1.5 text-center">
-              <span class="text-[0.625rem] text-muted-foreground">S/L ratio: </span>
+              <span class="text-[0.625rem] text-muted-foreground">{t('S/L ratio:')} </span>
               <span
                 class="tabular-nums text-[0.625rem] font-semibold {stats.leechers > 0
                   ? 'text-foreground'
@@ -655,7 +656,7 @@
           >
             <div class="text-center">
               <Users size={20} class="mx-auto mb-1.5 text-muted-foreground opacity-50" />
-              <p class="text-[0.6875rem] text-muted-foreground">No peer data</p>
+              <p class="text-[0.6875rem] text-muted-foreground">{t('No peer data')}</p>
             </div>
           </div>
         {/if}

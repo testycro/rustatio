@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { getRunMode } from '$lib/api.js';
   import { archiveSettings } from '$lib/core/archiveSettings.js';
   import { FolderOpen } from '@lucide/svelte';
@@ -31,7 +32,7 @@
       if (value) $archiveSettings.dir = String(value);
     } catch (e) {
       console.error('Failed to pick archive folder:', e);
-      browseError = e?.message || 'Failed to open the folder picker';
+      browseError = e?.message || t('Failed to open the folder picker');
     }
   }
 
@@ -49,7 +50,9 @@
         bind:checked={$archiveSettings.enabled}
         class="h-3.5 w-3.5 cursor-pointer rounded-none border-input accent-primary"
       />
-      <span class="text-xs text-foreground">Also archive the torrent file (if it exists)</span>
+      <span class="text-xs text-foreground"
+        >{t('Also archive the torrent file (if it exists)')}</span
+      >
     </label>
 
     {#if $archiveSettings.enabled}
@@ -58,8 +61,8 @@
           id="{idPrefix}-dir"
           type="text"
           bind:value={$archiveSettings.dir}
-          placeholder="Archive folder, e.g. /data/archive"
-          aria-label="Archive folder"
+          placeholder={t('Archive folder, e.g. /data/archive')}
+          aria-label={t('Archive folder')}
           aria-invalid={!$archiveSettings.dir.trim()}
           spellcheck="false"
           autocomplete="off"
@@ -69,17 +72,19 @@
           type="button"
           onclick={browse}
           class="inline-flex shrink-0 cursor-pointer items-center gap-1 border border-border px-2 py-1 text-[0.6875rem] font-medium text-foreground transition-colors hover:bg-muted"
-          title="Browse for the archive folder"
+          title={t('Browse for the archive folder')}
         >
-          <FolderOpen size={12} /> Browse
+          <FolderOpen size={12} />
+          {t('Browse')}
         </button>
       </div>
       {#if browseError}
         <p class="text-[0.6875rem] leading-4 text-stat-danger">{browseError}</p>
       {/if}
       <p class="text-[0.6875rem] leading-4 text-muted-foreground">
-        Absolute path, outside the watch folder. Only torrents loaded from the watch folder have a
-        file to archive.
+        {t(
+          'Absolute path, outside the watch folder. Only torrents loaded from the watch folder have a file to archive.'
+        )}
       </p>
     {/if}
   </div>

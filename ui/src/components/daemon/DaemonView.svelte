@@ -3,8 +3,7 @@
   import './daemon.css';
   import { cn } from '$lib/core/utils.js';
   import { feedback, resolveConfirm } from '$lib/daemon/feedback.svelte.js';
-  import { daemonI18n, setDaemonLang, t } from '$lib/daemon/i18n.svelte.js';
-  import { field } from '$lib/daemon/ui.js';
+  import { t } from '$lib/daemon/i18n.svelte.js';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import DaemonControl from './DaemonControl.svelte';
   import DaemonDemoBanner from './DaemonDemoBanner.svelte';
@@ -41,15 +40,6 @@
       <h1 class="text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         {t('title')}
       </h1>
-      <select
-        class={field}
-        value={daemonI18n.lang}
-        onchange={e => setDaemonLang(e.currentTarget.value)}
-        aria-label="Language"
-      >
-        <option value="fr">FR</option>
-        <option value="en">EN</option>
-      </select>
     </div>
 
     {#if isDesktop}

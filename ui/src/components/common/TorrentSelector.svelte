@@ -1,4 +1,5 @@
 <script>
+  import { t, tn, getLocale } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import Button from '$lib/components/ui/button.svelte';
   import {
@@ -84,7 +85,7 @@
       if (file.name.endsWith('.torrent') || file.type === 'application/x-bittorrent') {
         await selectTorrent(file);
       } else {
-        alert('Please drop a .torrent file');
+        alert(t('Please drop a .torrent file'));
       }
     }
   }
@@ -98,7 +99,7 @@
     <span
       class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      Torrent
+      {t('Torrent')}
     </span>
     {#if torrent}
       <Button
@@ -108,7 +109,7 @@
         class="h-6 px-2 text-[0.625rem]"
       >
         {#snippet children()}
-          <FolderOpen size={11} /> Change
+          <FolderOpen size={11} /> {t('Change')}
         {/snippet}
       </Button>
     {/if}
@@ -139,14 +140,10 @@
             <span class="tabular-nums">{formatBytes(torrent.total_size)}</span>
             <span>·</span>
             <span>
-              {torrent.file_count || torrent.files?.length || 1} file{(torrent.file_count ||
-                torrent.files?.length ||
-                1) > 1
-                ? 's'
-                : ''}
+              {tn('{count} file|{count} files', torrent.file_count || torrent.files?.length || 1)}
             </span>
             <span>·</span>
-            <span>{trackers.length} tracker{trackers.length !== 1 ? 's' : ''}</span>
+            <span>{tn('{count} tracker|{count} trackers', trackers.length)}</span>
           </div>
         </div>
       </div>
@@ -154,27 +151,33 @@
       <!-- Quick stats -->
       <div class="mt-2.5 grid grid-cols-4 border border-border">
         <div class="border-r border-border p-1.5">
-          <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Size</div>
+          <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
+            {t('Size')}
+          </div>
           <div class="mt-0.5 text-[0.6875rem] tabular-nums text-foreground">
             {formatBytes(torrent.total_size)}
           </div>
         </div>
         <div class="border-r border-border p-1.5">
-          <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Pieces</div>
+          <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
+            {t('Pieces')}
+          </div>
           <div class="mt-0.5 text-[0.6875rem] tabular-nums text-foreground">
-            {torrent.num_pieces?.toLocaleString() || 'N/A'}
+            {torrent.num_pieces?.toLocaleString(getLocale()) || 'N/A'}
           </div>
         </div>
         <div class="border-r border-border p-1.5">
           <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-            Piece size
+            {t('Piece size')}
           </div>
           <div class="mt-0.5 text-[0.6875rem] tabular-nums text-foreground">
             {torrent.piece_length ? formatBytes(torrent.piece_length) : 'N/A'}
           </div>
         </div>
         <div class="p-1.5">
-          <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Files</div>
+          <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
+            {t('Files')}
+          </div>
           <div class="mt-0.5 text-[0.6875rem] tabular-nums text-foreground">
             {torrent.file_count || torrent.files?.length || 1}
           </div>
@@ -191,7 +194,7 @@
         {:else}
           <ChevronRight size={12} />
         {/if}
-        {showDetails ? 'Hide' : 'Show'} details
+        {showDetails ? t('Hide details') : t('Show details')}
       </button>
 
       <!-- Expanded details -->
@@ -202,7 +205,8 @@
             <div
               class="mb-1 flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground"
             >
-              <Key size={11} /> Info hash
+              <Key size={11} />
+              {t('Info hash')}
             </div>
             <code
               class="block break-all border border-border bg-muted px-1.5 py-1 text-[0.625rem] text-foreground"
@@ -221,7 +225,8 @@
               <div
                 class="mb-1 flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground"
               >
-                <Globe size={11} /> Trackers ({trackers.length})
+                <Globe size={11} />
+                {t('Trackers ({length})', { length: trackers.length })}
               </div>
               <div class="flex max-h-[6.875rem] flex-col gap-1 overflow-y-auto">
                 {#each trackers as tracker, index (tracker)}
@@ -230,7 +235,7 @@
                       <span
                         class="flex-shrink-0 border border-primary/40 bg-primary/10 px-1 py-px text-[0.5625rem] font-semibold uppercase text-primary"
                       >
-                        Primary
+                        {t('Primary')}
                       </span>
                     {:else}
                       <span class="w-8 flex-shrink-0 text-right tabular-nums text-muted-foreground"
@@ -252,7 +257,8 @@
               <div
                 class="mb-1 flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground"
               >
-                <Files size={11} /> Files ({torrent.files.length})
+                <Files size={11} />
+                {t('Files ({length})', { length: torrent.files.length })}
               </div>
               {#if torrent.files.length <= 10}
                 <div class="flex max-h-[9.375rem] flex-col gap-1 overflow-y-auto">
@@ -271,7 +277,7 @@
                 </div>
               {:else}
                 <div class="text-[0.625rem] italic text-muted-foreground">
-                  {torrent.files.length} files (too many to display)
+                  {t('{length} files (too many to display)', { length: torrent.files.length })}
                 </div>
               {/if}
             </div>
@@ -292,10 +298,10 @@
       >
         <Upload size={18} class={isDragging ? 'text-primary' : 'text-muted-foreground'} />
         <span class="text-xs font-medium">
-          {isDragging ? 'Drop torrent file here' : 'Select torrent file'}
+          {isDragging ? t('Drop torrent file here') : t('Select torrent file')}
         </span>
         <span class="text-[0.625rem] text-muted-foreground">
-          {isDragging ? 'Release to load' : 'Click to browse or drag and drop'}
+          {isDragging ? t('Release to load') : t('Click to browse or drag and drop')}
         </span>
       </button>
     </div>

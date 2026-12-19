@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { buildTrackerFilterEntries, getPrimaryTrackerHost } from './trackerUtils.js';
 
 export const UNTAGGED_FILTER_VALUE = '__untagged__';
@@ -111,7 +112,7 @@ export function buildTagFilterEntries(instances, filters = {}) {
   if (untaggedCount > 0 && (!query || 'untagged'.includes(query))) {
     entries.unshift({
       value: UNTAGGED_FILTER_VALUE,
-      label: 'Untagged',
+      label: t('Untagged'),
       count: untaggedCount,
       muted: true,
     });

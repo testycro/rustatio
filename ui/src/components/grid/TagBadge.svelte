@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { cn } from '$lib/core/utils.js';
   import { X } from '@lucide/svelte';
 
@@ -48,7 +49,7 @@
         onRemove(tag);
       }}
       class="p-0 border-0 bg-transparent cursor-pointer hover:opacity-70 flex items-center"
-      aria-label="Remove tag {tag}"
+      aria-label={t('Remove tag {tag}', { tag })}
     >
       <X size={10} />
     </button>

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { cn } from '$lib/core/utils.js';
   import {
     RESIZE_STEP_LARGE_REM,
@@ -13,7 +14,7 @@
     min,
     max,
     defaultWidth,
-    label = 'Resize panel',
+    label = t('Resize panel'),
     dragging = $bindable(false),
     onCommit = () => {},
     class: className = '',
@@ -83,7 +84,7 @@
   aria-valuemin={min}
   aria-valuemax={max}
   tabindex="0"
-  title="{label} (double-click to reset)"
+  title={t('{label} (double-click to reset)', { label })}
   class={cn(
     'absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize touch-none outline-none transition-colors',
     'hover:bg-primary/40 focus-visible:bg-primary/60',

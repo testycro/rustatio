@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 // The detection charter: the guidelines shown in Settings > "Detection tips", shared with the
 // Statistics page that checks the torrents against them. One place for the texts, the levels
 // and the colors, so both screens always say the same thing.
@@ -5,58 +6,66 @@
 export const DETECTION_TIPS = Object.freeze([
   {
     id: 'vpn',
-    title: 'Use a VPN',
-    description:
-      'Always use a VPN to hide your real IP. Trackers can correlate your IP with multiple torrents and detect anomalies.',
+    title: t('Use a VPN'),
+    description: t(
+      'Always use a VPN to hide your real IP. Trackers can correlate your IP with multiple torrents and detect anomalies.'
+    ),
     importance: 'critical',
   },
   {
     id: 'history',
-    title: 'Match Your History',
-    description:
-      "If you've always used qBittorrent, don't suddenly switch to uTorrent. Stick with the client you've historically used.",
+    title: t('Match Your History'),
+    description: t(
+      "If you've always used qBittorrent, don't suddenly switch to uTorrent. Stick with the client you've historically used."
+    ),
     importance: 'high',
   },
   {
     id: 'rates',
-    title: 'Realistic Rates',
-    description:
-      "Don't set upload rates higher than your actual internet connection supports. A 10 Mbps connection shouldn't seed at 50 MB/s.",
+    title: t('Realistic Rates'),
+    description: t(
+      "Don't set upload rates higher than your actual internet connection supports. A 10 Mbps connection shouldn't seed at 50 MB/s."
+    ),
     importance: 'high',
   },
   {
     id: 'randomize',
-    title: 'Enable Randomization',
-    description:
-      'Real torrent transfers have variable speeds. Static rates are a red flag. Always enable rate randomization.',
+    title: t('Enable Randomization'),
+    description: t(
+      'Real torrent transfers have variable speeds. Static rates are a red flag. Always enable rate randomization.'
+    ),
     importance: 'high',
   },
   {
     id: 'progressive',
-    title: 'Use Progressive Rates',
-    description:
-      'Real peers discover each other gradually. Starting at full speed is unnatural. Enable progressive rate adjustment.',
+    title: t('Use Progressive Rates'),
+    description: t(
+      'Real peers discover each other gradually. Starting at full speed is unnatural. Enable progressive rate adjustment.'
+    ),
     importance: 'medium',
   },
   {
     id: 'round',
-    title: 'Avoid Round Numbers',
-    description:
-      'Rates like exactly 100 KB/s or 50 KB/s look suspicious. The randomization feature helps avoid this, but consider setting base rates like 47 or 103 KB/s.',
+    title: t('Avoid Round Numbers'),
+    description: t(
+      'Rates like exactly 100 KB/s or 50 KB/s look suspicious. The randomization feature helps avoid this, but consider setting base rates like 47 or 103 KB/s.'
+    ),
     importance: 'medium',
   },
   {
     id: 'completion',
-    title: 'Match Completion State',
-    description:
-      'If faking a download, set completion percent appropriately. Reporting 0% downloaded while uploading lots is suspicious.',
+    title: t('Match Completion State'),
+    description: t(
+      'If faking a download, set completion percent appropriately. Reporting 0% downloaded while uploading lots is suspicious.'
+    ),
     importance: 'medium',
   },
   {
     id: 'overdo',
-    title: "Don't Overdo It",
-    description:
-      'Building ratio slowly over time is safer than hitting 10x ratio in a day. Set stop conditions to limit your session ratio.',
+    title: t("Don't Overdo It"),
+    description: t(
+      'Building ratio slowly over time is safer than hitting 10x ratio in a day. Set stop conditions to limit your session ratio.'
+    ),
     importance: 'medium',
   },
 ]);
@@ -97,11 +106,11 @@ export function importanceText(importance) {
 export function importanceLabel(importance) {
   switch (importance) {
     case 'critical':
-      return 'Critical';
+      return t('Critical');
     case 'high':
-      return 'Important';
+      return t('Important');
     case 'medium':
-      return 'Recommended';
+      return t('Recommended');
     default:
       return 'Tip';
   }

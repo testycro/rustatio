@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { untrack } from 'svelte';
   import { X } from '@lucide/svelte';
   import BaseModal from '../common/BaseModal.svelte';
@@ -87,13 +88,13 @@
       id="edit-preset-title"
       class="text-xs font-semibold uppercase tracking-wider text-foreground"
     >
-      Edit preset
+      {t('Edit preset')}
     </h3>
     <button
       type="button"
       onclick={close}
       class="flex h-6 w-6 items-center justify-center p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      aria-label="Close dialog"
+      aria-label={t('Close dialog')}
     >
       <X size={18} />
     </button>
@@ -102,13 +103,13 @@
   <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
     <div>
       <label for="edit-preset-name" class={labelClass}>
-        Preset Name <span class="text-stat-leecher">*</span>
+        {t('Preset Name')} <span class="text-stat-leecher">*</span>
       </label>
       <input id="edit-preset-name" type="text" bind:value={draft.name} class={inputClass} />
     </div>
 
     <div>
-      <label for="edit-preset-description" class={labelClass}>Description</label>
+      <label for="edit-preset-description" class={labelClass}>{t('Description')}</label>
       <textarea
         id="edit-preset-description"
         bind:value={draft.description}
@@ -119,11 +120,11 @@
 
     <section class="space-y-2">
       <h4 class="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        Client
+        {t('Client')}
       </h4>
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label for="edit-preset-client" class={labelClass}>Client</label>
+          <label for="edit-preset-client" class={labelClass}>{t('Client')}</label>
           <select
             id="edit-preset-client"
             bind:value={draft.settings.selectedClient}
@@ -136,7 +137,7 @@
           </select>
         </div>
         <div>
-          <label for="edit-preset-version" class={labelClass}>Version</label>
+          <label for="edit-preset-version" class={labelClass}>{t('Version')}</label>
           <select
             id="edit-preset-version"
             bind:value={draft.settings.selectedClientVersion}
@@ -157,9 +158,9 @@
           onchange={handleClientChange}
         />
         <span>
-          Always use the latest version of the client
+          {t('Always use the latest version of the client')}
           <span class="block text-[0.6875rem] text-muted-foreground">
-            Newest saved version when applied, or the default client if this one was deleted.
+            {t('Newest saved version when applied, or the default client if this one was deleted.')}
           </span>
         </span>
       </label>
@@ -231,7 +232,7 @@
       disabled={saving}
       class="cursor-pointer border border-border px-2.5 py-1 text-[0.6875rem] font-medium transition-colors hover:bg-muted disabled:opacity-50"
     >
-      Cancel
+      {t('Cancel')}
     </button>
     <button
       type="button"
@@ -239,7 +240,7 @@
       disabled={saving}
       class="cursor-pointer bg-primary px-2.5 py-1 text-[0.6875rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
     >
-      {saving ? 'Saving…' : 'Save changes'}
+      {saving ? t('Saving…') : t('Save changes')}
     </button>
   </div>
 </BaseModal>

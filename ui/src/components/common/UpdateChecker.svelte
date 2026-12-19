@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { onMount } from 'svelte';
   import Button from '$lib/components/ui/button.svelte';
   import { devLog } from '$lib/core/devLog.js';
@@ -100,7 +101,7 @@
         devLog('log', 'Using manual update check for package installation');
         await checkManualUpdate();
       } else {
-        error = `Failed to check for updates: ${e}`;
+        error = t('Failed to check for updates: {e}', { e });
       }
     } finally {
       checking = false;
@@ -189,7 +190,7 @@
       }
     } catch (e) {
       console.error('Failed to download and install update:', e);
-      error = `Failed to install update: ${e}`;
+      error = t('Failed to install update: {e}', { e });
     } finally {
       downloading = false;
     }
@@ -213,18 +214,18 @@
     <div class="flex flex-col gap-3">
       <div class="flex items-start justify-between">
         <div>
-          <h3 class="font-semibold text-foreground">Update Available</h3>
+          <h3 class="font-semibold text-foreground">{t('Update Available')}</h3>
           <p class="text-sm text-muted-foreground mt-1">
-            Version {updateVersion} is available
+            {t('Version {updateVersion} is available', { updateVersion })}
           </p>
           <p class="text-xs text-muted-foreground">
-            Current version: {currentVersion}
+            {t('Current version: {currentVersion}', { currentVersion })}
           </p>
         </div>
         <button
           onclick={dismissUpdate}
           class="text-muted-foreground hover:text-foreground"
-          aria-label="Dismiss"
+          aria-label={t('Dismiss')}
         >
           <X size={20} />
         </button>
@@ -237,17 +238,17 @@
       <div class="flex gap-2">
         <Button onclick={downloadAndInstall} disabled={downloading} class="flex-1">
           {#if installMethod === 'deb' || installMethod === 'rpm'}
-            Download (.{installMethod})
+            {t('Download (.{installMethod})', { installMethod })}
           {:else}
-            {downloading ? 'Installing...' : 'Update Now'}
+            {downloading ? 'Installing...' : t('Update Now')}
           {/if}
         </Button>
-        <Button onclick={dismissUpdate} variant="outline">Later</Button>
+        <Button onclick={dismissUpdate} variant="outline">{t('Later')}</Button>
       </div>
 
       {#if installMethod === 'deb' || installMethod === 'rpm'}
         <p class="text-xs text-muted-foreground">
-          The package will be downloaded. Install it with your package manager.
+          {t('The package will be downloaded. Install it with your package manager.')}
         </p>
       {/if}
     </div>
@@ -256,6 +257,6 @@
 
 {#if isTauri && !updateAvailable && checking}
   <div class="fixed bottom-10 right-3 z-50 border border-border bg-card p-3">
-    <p class="text-sm text-muted-foreground">Checking for updates...</p>
+    <p class="text-sm text-muted-foreground">{t('Checking for updates...')}</p>
   </div>
 {/if}

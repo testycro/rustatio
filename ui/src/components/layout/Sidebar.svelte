@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { api, getRunMode } from '$lib/api.js';
   import { getTrackerIssue, getInstanceState } from '$lib/core/status.js';
@@ -93,8 +94,8 @@
   let isDaemonDemo = $derived(getRunMode() === 'wasm');
   let isDaemonAvailable = $derived(isDaemonRuntime || isDaemonDemo);
   let daemonTitle = $derived.by(() => {
-    if (isDaemonDemo) return 'Admin daemon (demo)';
-    return isDaemonRuntime ? 'Admin daemon' : 'Admin daemon (not available here)';
+    if (isDaemonDemo) return t('Admin daemon (demo)');
+    return isDaemonRuntime ? t('Admin daemon') : t('Admin daemon (not available here)');
   });
 
   let filteredInstances = $derived.by(() => {
@@ -223,7 +224,7 @@
     if (instance.torrent) {
       return instance.torrent.name;
     }
-    return `Instance ${instance.id}`;
+    return t('Instance {id}', { id: instance.id });
   }
 
   function getIssueMessage(instance) {
@@ -231,7 +232,7 @@
   }
 
   function getRowTitle(instance) {
-    return instance.torrent ? instance.torrent.name : `Instance ${instance.id}`;
+    return instance.torrent ? instance.torrent.name : t('Instance {id}', { id: instance.id });
   }
 
   async function handleAddInstance() {
@@ -259,7 +260,7 @@
 
     forceDeleteTarget = {
       id,
-      name: name || 'this instance',
+      name: name || t('this instance'),
     };
     forceDeleteConfirmVisible = true;
   }
@@ -278,7 +279,7 @@
       await instanceActions.removeInstance(forceDeleteTarget.id, true, currentArchiveDir()); // force=true
     } catch (error) {
       console.error('Failed to force remove instance:', error);
-      alert(error?.message || 'Failed to force remove instance');
+      alert(error?.message || t('Failed to force remove instance'));
     } finally {
       forceDeleteBusy = false;
       forceDeleteConfirmVisible = false;
@@ -301,7 +302,7 @@
   <button
     class="fixed inset-0 z-40 border-0 bg-black/50 p-0 lg:hidden cursor-default"
     onclick={() => (isOpen = false)}
-    aria-label="Close sidebar"
+    aria-label={t('Close sidebar')}
   ></button>
 {/if}
 
@@ -330,8 +331,8 @@
     <button
       class="hidden h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:inline-flex cursor-pointer"
       onclick={() => (isCollapsed = !isCollapsed)}
-      title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-      aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      title={isCollapsed ? t('Expand sidebar') : t('Collapse sidebar')}
+      aria-label={isCollapsed ? t('Expand sidebar') : t('Collapse sidebar')}
     >
       <span class={cn('block transition-transform duration-200', isCollapsed && 'rotate-180')}>
         <PanelLeftClose size={14} />
@@ -350,7 +351,7 @@
         isCompact && 'lg:justify-center lg:px-0'
       )}
       onclick={() => viewMode.set('grid')}
-      title="Instances"
+      title={t('Instances')}
     >
       <span
         class={cn(
@@ -360,7 +361,7 @@
         aria-hidden="true"
       ></span>
       <LayoutGrid size={14} class="flex-shrink-0" />
-      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>Instances</span>
+      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>{t('Instances')}</span>
       {#if $instances.length > 0}
         <span
           class={cn('tabular-nums text-[0.625rem] text-muted-foreground', isCompact && 'lg:hidden')}
@@ -379,7 +380,7 @@
         isCompact && 'lg:justify-center lg:px-0'
       )}
       onclick={() => (isWatchRuntime ? viewMode.set('watch') : null)}
-      title="Watch folder"
+      title={t('Watch folder')}
       disabled={!isWatchRuntime}
       aria-disabled={!isWatchRuntime}
     >
@@ -391,7 +392,7 @@
         aria-hidden="true"
       ></span>
       <FolderSearch size={14} class="flex-shrink-0" />
-      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>Watch</span>
+      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>{t('Watch')}</span>
       {#if isWatchRuntime && watchCount !== null && watchCount > 0}
         <span
           class={cn(
@@ -401,7 +402,10 @@
               : 'border border-stat-ratio/40 text-stat-ratio',
             isCompact && 'lg:hidden'
           )}
-          title="{watchLoadedCount ?? 0} loaded · {watchCount} watch files"
+          title={t('{loaded} loaded · {watchCount} watch files', {
+            loaded: watchLoadedCount ?? 0,
+            watchCount,
+          })}
         >
           {watchLoadedCount ?? 0}
         </span>
@@ -430,7 +434,7 @@
         aria-hidden="true"
       ></span>
       <Terminal size={14} class="flex-shrink-0" />
-      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>Daemon</span>
+      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>{t('Daemon')}</span>
       {#if isDaemonDemo}
         <span
           class={cn(
@@ -438,7 +442,7 @@
             isCompact && 'lg:hidden'
           )}
         >
-          Demo
+          {t('Demo')}
         </span>
       {/if}
     </button>
@@ -452,7 +456,7 @@
         isCompact && 'lg:justify-center lg:px-0'
       )}
       onclick={() => viewMode.set('stats')}
-      title="Statistics and consistency check"
+      title={t('Statistics and consistency check')}
     >
       <span
         class={cn(
@@ -462,7 +466,7 @@
         aria-hidden="true"
       ></span>
       <ChartColumnBig size={14} class="flex-shrink-0" />
-      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>Statistics</span>
+      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>{t('Statistics')}</span>
     </button>
 
     <button
@@ -471,10 +475,10 @@
         isCompact && 'lg:justify-center lg:px-0'
       )}
       onclick={onOpenSettings}
-      title="Settings"
+      title={t('Settings')}
     >
       <Settings size={14} class="flex-shrink-0" />
-      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>Settings</span>
+      <span class={cn('flex-1 text-left', isCompact && 'lg:hidden')}>{t('Settings')}</span>
     </button>
   </nav>
 
@@ -489,7 +493,7 @@
       <span class={cn('flex items-center gap-2', isCompact && 'lg:hidden')}>
         <span
           class="text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
-          >Instances</span
+          >{t('Instances')}</span
         >
         {#if search.trim()}
           <span class="tabular-nums text-[0.625rem] text-muted-foreground">
@@ -500,8 +504,8 @@
       <button
         class="inline-flex h-5 w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
         onclick={handleAddInstance}
-        title="New instance"
-        aria-label="New instance"
+        title={t('New instance')}
+        aria-label={t('New instance')}
       >
         <Plus size={13} strokeWidth={2.5} />
       </button>
@@ -517,15 +521,15 @@
           <input
             value={search}
             oninput={e => (search = e.target.value)}
-            placeholder="Search instances…"
+            placeholder={t('Search instances…')}
             class="h-7 w-full border border-input bg-background pl-6.5 pr-6 text-[0.6875rem] text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
           />
           {#if search}
             <button
               class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
               onclick={() => (search = '')}
-              title="Clear search"
-              aria-label="Clear search"
+              title={t('Clear search')}
+              aria-label={t('Clear search')}
             >
               <X size={11} />
             </button>
@@ -545,8 +549,8 @@
     {#if filteredInstances.length === 0}
       <div class={cn('px-3 py-4 text-[0.6875rem] text-muted-foreground', isCompact && 'lg:hidden')}>
         {search.trim()
-          ? 'No instances match your search.'
-          : 'No instances yet. Import torrents in the Instances view.'}
+          ? t('No instances match your search.')
+          : t('No instances yet. Import torrents in the Instances view.')}
       </div>
     {/if}
 
@@ -602,7 +606,7 @@
             1
               ? 'text-stat-upload'
               : 'text-stat-ratio'}"
-            title="Current ratio"
+            title={t('Current ratio')}
           >
             {instance.stats.ratio.toFixed(2)}x
           </span>
@@ -613,8 +617,8 @@
             <button
               class="flex-shrink-0 p-0.5 text-muted-foreground opacity-50 transition-colors hover:text-stat-danger group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
               onclick={e => handleRemoveInstance(e, instance.id)}
-              title="Close instance"
-              aria-label="Close instance"
+              title={t('Close instance')}
+              aria-label={t('Close instance')}
             >
               <X size={12} strokeWidth={2.5} />
             </button>
@@ -623,8 +627,8 @@
               class="flex-shrink-0 p-0.5 text-muted-foreground opacity-50 transition-colors hover:text-stat-danger group-hover:opacity-100 cursor-pointer"
               onclick={e =>
                 handleForceRemoveInstance(e, instance.id, instance.torrent?.name || instance.name)}
-              title="Force delete (file may be missing)"
-              aria-label="Force delete instance"
+              title={t('Force delete (file may be missing)')}
+              aria-label={t('Force delete instance')}
             >
               <FolderOpen size={11} />
             </button>
@@ -648,8 +652,8 @@
           size="icon"
           class="h-6 w-full text-stat-upload"
           variant="outline"
-          title="Start all instances"
-          aria-label="Start all instances"
+          title={t('Start all instances')}
+          aria-label={t('Start all instances')}
         >
           {#snippet children()}
             <Play size={11} fill="currentColor" />
@@ -662,8 +666,8 @@
           size="icon"
           class="h-6 w-full text-stat-ratio"
           variant="outline"
-          title="Pause all running instances"
-          aria-label="Pause all running instances"
+          title={t('Pause all running instances')}
+          aria-label={t('Pause all running instances')}
         >
           {#snippet children()}
             <Pause size={11} fill="currentColor" />
@@ -676,8 +680,8 @@
           size="icon"
           class="h-6 w-full text-stat-upload"
           variant="outline"
-          title="Resume all paused instances"
-          aria-label="Resume all paused instances"
+          title={t('Resume all paused instances')}
+          aria-label={t('Resume all paused instances')}
         >
           {#snippet children()}
             <Play size={11} fill="currentColor" strokeWidth={2.5} />
@@ -690,8 +694,8 @@
           size="icon"
           class="h-6 w-full text-stat-danger"
           variant="outline"
-          title="Stop all instances"
-          aria-label="Stop all instances"
+          title={t('Stop all instances')}
+          aria-label={t('Stop all instances')}
         >
           {#snippet children()}
             <Square size={11} fill="currentColor" />
@@ -711,7 +715,7 @@
         'flex items-center gap-2 px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
         isCompact && 'lg:justify-center lg:px-0'
       )}
-      title="View Rustatio on GitHub · v{appVersion}"
+      title={t('View Rustatio on GitHub · v{appVersion}', { appVersion })}
     >
       <Github size={13} class="flex-shrink-0" />
       <span class={cn('text-[0.625rem]', isCompact && 'lg:hidden')}>
@@ -727,7 +731,7 @@
       min={SIDEBAR_MIN_REM}
       max={SIDEBAR_MAX_REM}
       defaultWidth={SIDEBAR_DEFAULT_REM}
-      label="Resize sidebar"
+      label={t('Resize sidebar')}
       class="hidden lg:block"
       onCommit={value => saveStoredWidth(SIDEBAR_WIDTH_KEY, value)}
     />
@@ -736,10 +740,13 @@
 
 <ConfirmDialog
   bind:open={forceDeleteConfirmVisible}
-  title="Force Delete Instance"
-  message={`Force delete "${forceDeleteTarget?.name || 'this instance'}"? This instance was created from the watch folder but the torrent file may no longer exist.`}
-  cancelLabel="Cancel"
-  confirmLabel={forceDeleteBusy ? 'Deleting...' : 'Force Delete'}
+  title={t('Force Delete Instance')}
+  message={t(
+    'Force delete "{value}"? This instance was created from the watch folder but the torrent file may no longer exist.',
+    { value: forceDeleteTarget?.name || t('this instance') }
+  )}
+  cancelLabel={t('Cancel')}
+  confirmLabel={forceDeleteBusy ? 'Deleting...' : t('Force Delete')}
   kind="danger"
   titleId="force-delete-title"
   onCancel={cancelForceRemoveInstance}

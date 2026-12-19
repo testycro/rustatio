@@ -1,6 +1,7 @@
-// FR / EN labels for the daemon view (the original admin panel was bilingual).
-// Same storage key as the standalone panel, so the choice carries over.
-const STORAGE_KEY = 'rustatio_lang';
+// Labels of the daemon view. The language is the one of the whole application (see
+// lib/i18n); French and English are defined here, the other languages in i18n.locales.js.
+import { getLanguage } from '../i18n/index.js';
+import { EXTRA_DICT } from './i18n.locales.js';
 
 const DICT = {
   fr: {
@@ -308,30 +309,13 @@ const DICT = {
   },
 };
 
-function loadLang() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === 'en' || stored === 'fr' ? stored : 'fr';
-  } catch {
-    return 'fr';
-  }
-}
+const ALL = { ...DICT, ...EXTRA_DICT };
 
-export const daemonI18n = $state({ lang: loadLang() });
+// The language is fixed for the session (changing it reloads the page).
+export const daemonI18n = { lang: getLanguage() };
 
-export function setDaemonLang(lang) {
-  if (lang !== 'fr' && lang !== 'en') return;
-  daemonI18n.lang = lang;
-  try {
-    localStorage.setItem(STORAGE_KEY, lang);
-  } catch {
-    // localStorage unavailable
-  }
-}
-
-/** Reactive when called from a template or an $effect (reads daemonI18n.lang). */
 export function t(key, vars) {
-  let text = DICT[daemonI18n.lang]?.[key] ?? DICT.en[key] ?? key;
+  let text = ALL[daemonI18n.lang]?.[key] ?? ALL.en[key] ?? key;
   if (vars) {
     for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, value);
   }

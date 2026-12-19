@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { onDestroy, onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { api, getRunMode } from '$lib/api.js';
@@ -83,7 +84,7 @@
       statsInstances = buildStatsInstances(serverInstances || [], get(instances));
       loadError = '';
     } catch (error) {
-      loadError = error?.message || 'Failed to load instances.';
+      loadError = error?.message || t('Failed to load instances.');
     } finally {
       loading = false;
     }
@@ -110,7 +111,15 @@
   async function applyProposals(proposals, label) {
     const merged = mergeProposals(proposals);
     if (merged.length === 0 || applying) return;
-    if (!confirm(`${label}\n\n${merged.length} torrent(s) will be updated. Continue?`)) return;
+    if (
+      !confirm(
+        t('{label}\n\n{count} torrent(s) will be updated. Continue?', {
+          label,
+          count: merged.length,
+        })
+      )
+    )
+      return;
 
     applying = true;
     notice = { tone: 'info', text: '' };
@@ -136,11 +145,14 @@
         failed.length > 0
           ? {
               tone: 'error',
-              text: `${failed.length} torrent(s) could not be updated: ${failed[0]?.error ?? 'unknown error'}`,
+              text: t('{count} torrent(s) could not be updated: {error}', {
+                count: failed.length,
+                error: failed[0]?.error ?? t('unknown error'),
+              }),
             }
-          : { tone: 'success', text: `${merged.length} torrent(s) updated.` };
+          : { tone: 'success', text: t('{count} torrent(s) updated.', { count: merged.length }) };
     } catch (error) {
-      notice = { tone: 'error', text: error?.message || 'Failed to apply the changes.' };
+      notice = { tone: 'error', text: error?.message || t('Failed to apply the changes.') };
     } finally {
       applying = false;
     }
@@ -149,22 +161,22 @@
   const fixConsistency = groups =>
     applyProposals(
       groups.flatMap(group => group.issues),
-      'Align client and port with the majority of each announce URL.'
+      t('Align client and port with the majority of each announce URL.')
     );
   const fixBandwidth = groups =>
     applyProposals(
       groups.flatMap(group => group.patches),
-      'Reduce the rates so each announce URL stays under the limit.'
+      t('Reduce the rates so each announce URL stays under the limit.')
     );
 
   const fixLabels = {
-    history: 'Align client and port with the majority of each announce URL.',
-    rates: 'Reduce the rates so each announce URL stays under the limit.',
-    randomize: 'Enable rate randomization.',
-    progressive: 'Enable progressive rates (starting at half of the configured rate).',
-    round: 'Shift the round rates by a few KB/s.',
-    completion: 'Mark the torrents as complete (100%).',
-    overdo: () => `Stop at ratio ${settings.maxStopRatio}.`,
+    history: t('Align client and port with the majority of each announce URL.'),
+    rates: t('Reduce the rates so each announce URL stays under the limit.'),
+    randomize: t('Enable rate randomization.'),
+    progressive: t('Enable progressive rates (starting at half of the configured rate).'),
+    round: t('Shift the round rates by a few KB/s.'),
+    completion: t('Mark the torrents as complete (100%).'),
+    overdo: () => t('Stop at ratio {maxStopRatio}.', { maxStopRatio: settings.maxStopRatio }),
   };
   const fixDetection = check => {
     const label = fixLabels[check.id];
@@ -173,7 +185,7 @@
   const fixEverything = () =>
     applyProposals(
       proposeAllFixes(statsInstances, detectionContext),
-      'Apply every fix of the detection tips.'
+      t('Apply every fix of the detection tips.')
     );
 
   const toneClass = {
@@ -216,10 +228,12 @@
     <h1
       class="flex items-center gap-2 text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      <ChartColumnBig size={14} /> Statistics
+      <ChartColumnBig size={14} />
+      {t('Statistics')}
     </h1>
     <Button variant="outline" size="sm" onclick={load} disabled={loading || applying}>
-      <RefreshCw size={12} class={cn(loading && 'animate-spin')} /> Refresh
+      <RefreshCw size={12} class={cn(loading && 'animate-spin')} />
+      {t('Refresh')}
     </Button>
   </div>
 
@@ -235,7 +249,7 @@
 
   <!-- Key figures -->
   <div class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-    {#each [{ label: 'Torrents', value: overview.totals.count, hint: `${overview.totals.active} active`, tone: 'text-foreground' }, { label: 'Uploaded', value: formatBytes(overview.totals.uploaded), tone: 'text-stat-upload' }, { label: 'Downloaded', value: formatBytes(overview.totals.downloaded), tone: 'text-stat-leecher' }, { label: 'Ratio', value: overview.totals.ratio.toFixed(2), hint: 'uploaded / total size', tone: ratioTone(overview.totals.ratio) }, { label: 'Upload now', value: formatRate(overview.totals.currentUp), hint: mbps(overview.totals.currentUp), tone: 'text-stat-upload' }, { label: 'Download now', value: formatRate(overview.totals.currentDown), hint: mbps(overview.totals.currentDown), tone: 'text-stat-leecher' }] as tile (tile.label)}
+    {#each [{ label: t('Torrents'), value: overview.totals.count, hint: t( '{active} active', { active: overview.totals.active } ), tone: 'text-foreground' }, { label: t('Uploaded'), value: formatBytes(overview.totals.uploaded), tone: 'text-stat-upload' }, { label: t('Downloaded'), value: formatBytes(overview.totals.downloaded), tone: 'text-stat-leecher' }, { label: t('Ratio'), value: overview.totals.ratio.toFixed(2), hint: t('uploaded / total size'), tone: ratioTone(overview.totals.ratio) }, { label: t('Upload now'), value: formatRate(overview.totals.currentUp), hint: mbps(overview.totals.currentUp), tone: 'text-stat-upload' }, { label: t('Download now'), value: formatRate(overview.totals.currentDown), hint: mbps(overview.totals.currentDown), tone: 'text-stat-leecher' }] as tile (tile.label)}
       <div class={cn(cardClass, 'px-3 py-2')}>
         <div class="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
           {tile.label}
@@ -251,14 +265,14 @@
   <!-- Limits -->
   <section class={cardClass}>
     <div class={headClass}>
-      <h2 class={titleClass}>Line limits</h2>
+      <h2 class={titleClass}>{t('Line limits')}</h2>
       <span class="text-[0.625rem] text-muted-foreground">
-        Applied to each announce URL. 1 Gbps = 1000 Mbps.
+        {t('Applied to each announce URL. 1 Gbps = 1000 Mbps.')}
       </span>
     </div>
     <div class="flex flex-wrap items-end gap-4 px-3 py-2 text-xs">
       <label class="space-y-1">
-        <span class="block text-muted-foreground">Max upload (Mbps)</span>
+        <span class="block text-muted-foreground">{t('Max upload (Mbps)')}</span>
         <input
           type="number"
           min="1"
@@ -269,7 +283,7 @@
         />
       </label>
       <label class="space-y-1">
-        <span class="block text-muted-foreground">Max download (Mbps)</span>
+        <span class="block text-muted-foreground">{t('Max download (Mbps)')}</span>
         <input
           type="number"
           min="1"
@@ -280,18 +294,18 @@
         />
       </label>
       <label class="space-y-1">
-        <span class="block text-muted-foreground">Same announce URL means</span>
+        <span class="block text-muted-foreground">{t('Same announce URL means')}</span>
         <Select
           class="w-56"
           value={settings.groupBy}
           onchange={event => updateSetting('groupBy', event.currentTarget.value)}
         >
-          <option value="announce">Same announce URL (without passkey)</option>
-          <option value="host">Same tracker host</option>
+          <option value="announce">{t('Same announce URL (without passkey)')}</option>
+          <option value="host">{t('Same tracker host')}</option>
         </Select>
       </label>
       <label class="space-y-1">
-        <span class="block text-muted-foreground">Stop ratio proposed by the fixes</span>
+        <span class="block text-muted-foreground">{t('Stop ratio proposed by the fixes')}</span>
         <input
           type="number"
           min="0.5"
@@ -310,7 +324,7 @@
           checked={settings.includeRandomMargin}
           onchange={event => updateSetting('includeRandomMargin', event.currentTarget.checked)}
         />
-        <span>Count the random rate margin</span>
+        <span>{t('Count the random rate margin')}</span>
       </label>
     </div>
   </section>
@@ -318,11 +332,12 @@
   <!-- Detection tips -->
   <section class={cardClass}>
     <div class={headClass}>
-      <h2 class={titleClass}>Detection tips</h2>
+      <h2 class={titleClass}>{t('Detection tips')}</h2>
       <div class="flex flex-wrap items-center gap-2 text-xs">
         {#if detectionSummary.failing === 0}
           <span class="flex items-center gap-1.5 text-stat-upload">
-            <CircleCheck size={14} /> Everything checked follows the tips
+            <CircleCheck size={14} />
+            {t('Everything checked follows the tips')}
           </span>
         {:else}
           {#each ['critical', 'high', 'medium'] as level (level)}
@@ -338,7 +353,8 @@
         {/if}
         {#if detectionSummary.fixable > 0}
           <Button size="sm" onclick={fixEverything} disabled={applying}>
-            <Wrench size={12} /> Fix all ({detectionSummary.fixable})
+            <Wrench size={12} />
+            {t('Fix all ({fixable})', { fixable: detectionSummary.fixable })}
           </Button>
         {/if}
       </div>
@@ -367,9 +383,9 @@
               )}
             >
               {#if check.manual}
-                Not verifiable
+                {t('Not verifiable')}
               {:else if check.findings.length > 0}
-                {check.findings.length} torrent(s) concerned
+                {t('{length} torrent(s) concerned', { length: check.findings.length })}
               {:else}
                 OK
               {/if}
@@ -384,7 +400,8 @@
                 }}
                 disabled={applying}
               >
-                <Wrench size={12} /> Fix {check.fixable.length}
+                <Wrench size={12} />
+                {t('Fix {length}', { length: check.fixable.length })}
               </Button>
             {/if}
           </summary>
@@ -398,9 +415,9 @@
             <table class="mt-1.5 w-full">
               <thead>
                 <tr class="text-[0.625rem] uppercase tracking-wider">
-                  <th class={cn(thClass, 'w-2/5')}>Torrent</th>
-                  <th class={thClass}>Problem</th>
-                  <th class={thClass}>Fix</th>
+                  <th class={cn(thClass, 'w-2/5')}>{t('Torrent')}</th>
+                  <th class={thClass}>{t('Problem')}</th>
+                  <th class={thClass}>{t('Fix')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -429,17 +446,20 @@
   <section class={cardClass}>
     <div class={headClass}>
       <h2 class={cn(titleClass, 'flex items-center gap-2')}>
-        Consistency check <ImportanceBadge importance="high" />
+        {t('Consistency check')}
+        <ImportanceBadge importance="high" />
       </h2>
       {#if consistency.length > 0}
         <Button size="sm" onclick={() => fixConsistency(consistency)} disabled={applying}>
-          <Wrench size={12} /> Fix all ({issueCount})
+          <Wrench size={12} />
+          {t('Fix all ({issueCount})', { issueCount })}
         </Button>
       {/if}
     </div>
     {#if consistency.length === 0}
       <div class="flex items-center gap-2 px-3 py-3 text-xs text-stat-upload">
-        <CircleCheck size={14} /> Every announce URL uses a single client and a single port.
+        <CircleCheck size={14} />
+        {t('Every announce URL uses a single client and a single port.')}
       </div>
     {:else}
       <div class="divide-y divide-border">
@@ -452,15 +472,17 @@
                   <span class="truncate" title={group.key}>{group.key}</span>
                 </div>
                 <div class="text-muted-foreground">
-                  {group.count} torrents · majority:
+                  {t('{count} torrents · majority:', { count: group.count })}
                   {#if group.client}
                     {describeClient(group.client.value, group.client.version)}
-                    ({group.client.count}/{group.count}){group.client.tie ? ' (tie)' : ''}
+                    ({group.client.count}/{group.count}){group.client.tie ? t(' (tie)') : ''}
                   {/if}
                   {#if group.port}
-                    · port {group.port.value} ({group.port.count}/{group.count}){group.port.tie
-                      ? ' (tie)'
-                      : ''}
+                    {t('· port {port} ({count}/{total})', {
+                      port: group.port.value,
+                      count: group.port.count,
+                      total: group.count,
+                    })}{group.port.tie ? t(' (tie)') : ''}
                   {/if}
                 </div>
               </div>
@@ -470,15 +492,16 @@
                 onclick={() => fixConsistency([group])}
                 disabled={applying}
               >
-                <Wrench size={12} /> Fix {group.issues.length}
+                <Wrench size={12} />
+                {t('Fix {length}', { length: group.issues.length })}
               </Button>
             </div>
             <table class="mt-1.5 w-full">
               <thead>
                 <tr class="text-[0.625rem] uppercase tracking-wider">
-                  <th class={thClass}>Torrent</th>
-                  <th class={thClass}>Client</th>
-                  <th class={thClass}>Port</th>
+                  <th class={thClass}>{t('Torrent')}</th>
+                  <th class={thClass}>{t('Client')}</th>
+                  <th class={thClass}>{t('Port')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -522,25 +545,29 @@
   <section class={cardClass}>
     <div class={headClass}>
       <h2 class={cn(titleClass, 'flex items-center gap-2')}>
-        Bandwidth per announce URL <ImportanceBadge importance="high" />
+        {t('Bandwidth per announce URL')}
+        <ImportanceBadge importance="high" />
       </h2>
       {#if overBandwidth.length > 0}
         <Button size="sm" onclick={() => fixBandwidth(overBandwidth)} disabled={applying}>
-          <Wrench size={12} /> Reduce rates ({overBandwidth.length})
+          <Wrench size={12} />
+          {t('Reduce rates ({length})', { length: overBandwidth.length })}
         </Button>
       {/if}
     </div>
     {#if bandwidth.groups.length === 0}
-      <div class="px-3 py-3 text-xs text-muted-foreground">No torrent with an announce URL.</div>
+      <div class="px-3 py-3 text-xs text-muted-foreground">
+        {t('No torrent with an announce URL.')}
+      </div>
     {:else}
       <div class="overflow-x-auto">
         <table class="w-full text-xs">
           <thead>
             <tr class="text-[0.625rem] uppercase tracking-wider">
-              <th class={thClass}>Announce</th>
-              <th class={thClass}>Active</th>
-              <th class={thClass}>Upload (configured)</th>
-              <th class={thClass}>Download (configured)</th>
+              <th class={thClass}>{t('Announce')}</th>
+              <th class={thClass}>{t('Active')}</th>
+              <th class={thClass}>{t('Upload (configured)')}</th>
+              <th class={thClass}>{t('Download (configured)')}</th>
               <th class={thClass}></th>
             </tr>
           </thead>
@@ -589,7 +616,7 @@
                       onclick={() => fixBandwidth([group])}
                       disabled={applying}
                     >
-                      Reduce
+                      {t('Reduce')}
                     </Button>
                   {/if}
                 </td>
@@ -598,7 +625,7 @@
           </tbody>
           <tfoot>
             <tr class="border-t border-border font-medium">
-              <td class={tdClass}>Total (one line)</td>
+              <td class={tdClass}>{t('Total (one line)')}</td>
               <td class={tdClass}></td>
               <td
                 class={cn(
@@ -622,9 +649,9 @@
         </table>
       </div>
       <p class="px-3 py-2 text-[0.625rem] text-muted-foreground">
-        Only active torrents count. A reduction lowers every active torrent of the announce URL by
-        the same percentage so the sum lands on the limit. The total is informative: all announce
-        URLs share the same line.
+        {t(
+          'Only active torrents count. A reduction lowers every active torrent of the announce URL by the same percentage so the sum lands on the limit. The total is informative: all announce URLs share the same line.'
+        )}
       </p>
     {/if}
   </section>
@@ -632,16 +659,16 @@
   <div class="grid gap-3 xl:grid-cols-2">
     <!-- Trackers -->
     <section class={cardClass}>
-      <div class={headClass}><h2 class={titleClass}>Trackers</h2></div>
+      <div class={headClass}><h2 class={titleClass}>{t('Trackers')}</h2></div>
       <div class="max-h-96 overflow-auto">
         <table class="w-full text-xs">
           <thead>
             <tr class="text-[0.625rem] uppercase tracking-wider">
-              <th class={thClass}>Tracker</th>
-              <th class={thClass}>Torrents</th>
-              <th class={thClass}>Uploaded</th>
-              <th class={thClass}>Downloaded</th>
-              <th class={thClass}>Up now</th>
+              <th class={thClass}>{t('Tracker')}</th>
+              <th class={thClass}>{t('Torrents')}</th>
+              <th class={thClass}>{t('Uploaded')}</th>
+              <th class={thClass}>{t('Downloaded')}</th>
+              <th class={thClass}>{t('Up now')}</th>
             </tr>
           </thead>
           <tbody>
@@ -679,11 +706,11 @@
 
     <!-- Clients / states / tags -->
     <section class={cardClass}>
-      <div class={headClass}><h2 class={titleClass}>Clients, states and tags</h2></div>
+      <div class={headClass}><h2 class={titleClass}>{t('Clients, states and tags')}</h2></div>
       <div class="space-y-3 px-3 py-2 text-xs">
         <div>
           <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            States
+            {t('States')}
           </div>
           <div class="flex flex-wrap gap-1.5">
             {#each stateEntries as [state, count] (state)}
@@ -696,7 +723,7 @@
         </div>
         <div>
           <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            Clients (active/total)
+            {t('Clients (active/total)')}
           </div>
           <div class="flex flex-wrap gap-1.5">
             {#each overview.clients as client (client.key)}
@@ -711,7 +738,7 @@
         {#if overview.tags.length > 0}
           <div>
             <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-              Tags
+              {t('Tags')}
             </div>
             <div class="flex flex-wrap gap-1.5">
               {#each overview.tags as tag (tag.key)}
@@ -730,19 +757,19 @@
 
   <!-- Top torrents -->
   <section class={cardClass}>
-    <div class={headClass}><h2 class={titleClass}>Top uploaded torrents</h2></div>
+    <div class={headClass}><h2 class={titleClass}>{t('Top uploaded torrents')}</h2></div>
     {#if overview.topUploaded.length === 0}
-      <div class="px-3 py-3 text-xs text-muted-foreground">Nothing uploaded yet.</div>
+      <div class="px-3 py-3 text-xs text-muted-foreground">{t('Nothing uploaded yet.')}</div>
     {:else}
       <div class="overflow-x-auto">
         <table class="w-full text-xs">
           <thead>
             <tr class="text-[0.625rem] uppercase tracking-wider">
-              <th class={thClass}>Torrent</th>
-              <th class={thClass}>Tracker</th>
-              <th class={thClass}>Uploaded</th>
-              <th class={thClass}>Ratio</th>
-              <th class={thClass}>Up now</th>
+              <th class={thClass}>{t('Torrent')}</th>
+              <th class={thClass}>{t('Tracker')}</th>
+              <th class={thClass}>{t('Uploaded')}</th>
+              <th class={thClass}>{t('Ratio')}</th>
+              <th class={thClass}>{t('Up now')}</th>
             </tr>
           </thead>
           <tbody>

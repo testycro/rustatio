@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Button from '$lib/components/ui/button.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import TagBadge from './TagBadge.svelte';
@@ -66,8 +67,8 @@
     size="icon"
     variant="outline"
     class="h-7 w-7"
-    title="Manage tags"
-    aria-label="Manage tags"
+    title={t('Manage tags')}
+    aria-label={t('Manage tags')}
   >
     {#snippet children()}
       <Tag size={12} />
@@ -81,7 +82,7 @@
       onkeydown={e => e.key === 'Escape' && (open = false)}
       role="dialog"
       tabindex="-1"
-      aria-label="Manage tags"
+      aria-label={t('Manage tags')}
     >
       <!-- Current tags on selected instances -->
       {#if selectedTags.length > 0}
@@ -89,7 +90,7 @@
           <div
             class="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground"
           >
-            Current tags
+            {t('Current tags')}
           </div>
           <div class="flex flex-wrap gap-1">
             {#each selectedTags as { tag, count: _count } (tag)}
@@ -103,13 +104,13 @@
       <div class="flex items-center gap-1">
         <Input
           bind:value={newTag}
-          placeholder="Add tag…"
+          placeholder={t('Add tag…')}
           class="h-7 flex-1 text-[0.6875rem]"
           onkeydown={e => e.key === 'Enter' && addTag()}
         />
         <Button onclick={addTag} size="sm" variant="secondary" class="h-7 px-2 text-[0.6875rem]">
           {#snippet children()}
-            Add
+            {t('Add')}
           {/snippet}
         </Button>
       </div>

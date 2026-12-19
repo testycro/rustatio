@@ -1,10 +1,11 @@
+import { t } from '../i18n/index.js';
 // Client definition helpers shared by the settings screen.
 // Pure functions only so they can be unit tested with node:test.
 
 export const VERSION_SCHEMES = [
-  { id: 'major_minor_patch', label: 'Major.minor.patch (5.2.0 → 520)' },
-  { id: 'major_minor_pad2', label: 'Major + minor on 2 digits (4.1.3 → 410)' },
-  { id: 'digits', label: 'All digits (3.5.5 → 355)' },
+  { id: 'major_minor_patch', label: t('Major.minor.patch (5.2.0 → 520)') },
+  { id: 'major_minor_pad2', label: t('Major + minor on 2 digits (4.1.3 → 410)') },
+  { id: 'digits', label: t('All digits (3.5.5 → 355)') },
 ];
 
 export const HTTP_VERSIONS = [
@@ -109,33 +110,34 @@ function isIntegerInRange(value, min, max) {
 // Returns an error message, or '' when the form can be saved.
 export function validateClientForm(form, { existingIds = [], isNew = true } = {}) {
   const id = String(form.id ?? '').trim();
-  if (!id) return 'Client ID is required';
+  if (!id) return t('Client ID is required');
   if (!ID_PATTERN.test(id)) {
-    return 'Client ID can only contain lowercase letters, digits, "-" and "_"';
+    return t('Client ID can only contain lowercase letters, digits, "-" and "_"');
   }
-  if (isNew && existingIds.includes(id)) return `A client with ID "${id}" already exists`;
+  if (isNew && existingIds.includes(id)) return t('A client with ID "{id}" already exists', { id });
 
-  if (!String(form.name ?? '').trim()) return 'Name is required';
+  if (!String(form.name ?? '').trim()) return t('Name is required');
 
   const versions = parseVersionList(form.versions);
-  if (versions.length === 0) return 'Add at least one version';
+  if (versions.length === 0) return t('Add at least one version');
 
   const defaultVersion = String(form.defaultVersion ?? '').trim();
   if (defaultVersion && !versions.includes(defaultVersion)) {
-    return 'Default version must be one of the listed versions';
+    return t('Default version must be one of the listed versions');
   }
 
   if (!PEER_ID_CODE_PATTERN.test(String(form.peerIdCode ?? '').trim())) {
-    return 'Peer ID code must be exactly 2 letters or digits (e.g. "qB")';
+    return t('Peer ID code must be exactly 2 letters or digits (e.g. "qB")');
   }
-  if (!String(form.userAgent ?? '').trim()) return 'User-Agent is required';
+  if (!String(form.userAgent ?? '').trim()) return t('User-Agent is required');
   if (
     String(form.defaultPort ?? '').trim() !== '' &&
     !isIntegerInRange(form.defaultPort, 1, 65535)
   ) {
-    return 'Port must be between 1 and 65535 (or empty to use the preset port)';
+    return t('Port must be between 1 and 65535 (or empty to use the preset port)');
   }
-  if (!isIntegerInRange(form.numWant, 0, 1000)) return 'Peers requested must be between 0 and 1000';
+  if (!isIntegerInRange(form.numWant, 0, 1000))
+    return t('Peers requested must be between 0 and 1000');
 
   return '';
 }

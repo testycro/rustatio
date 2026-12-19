@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { cn } from '$lib/core/utils.js';
   import Input from '$lib/components/ui/input.svelte';
   import Label from '$lib/components/ui/label.svelte';
@@ -20,10 +21,10 @@
     showVersion = true,
     portDisabled = false,
     portInputClass = '',
-    uploadLabel = 'Upload',
-    downloadLabel = 'Download',
-    refreshLabel = 'Refresh Interval',
-    scrapeLabel = 'Scrape Interval',
+    uploadLabel = t('Upload'),
+    downloadLabel = t('Download'),
+    refreshLabel = t('Refresh Interval'),
+    scrapeLabel = t('Scrape Interval'),
     labelClass = 'mb-1.5 block text-xs text-muted-foreground',
     inputClass = '',
     inputStep = '0.1',
@@ -47,20 +48,20 @@
 {#if mode === 'client'}
   <div class={cn('grid gap-3 md:grid-cols-3', className)}>
     <div>
-      <Label class="mb-1.5 block text-xs text-muted-foreground">Type</Label>
+      <Label class="mb-1.5 block text-xs text-muted-foreground">{t('Type')}</Label>
       <ClientSelect {clients} bind:value={selectedClient} onchange={onClientChange} />
     </div>
 
     {#if showVersion}
       <div>
-        <Label class="mb-1.5 block text-xs text-muted-foreground">Version</Label>
+        <Label class="mb-1.5 block text-xs text-muted-foreground">{t('Version')}</Label>
         <VersionSelect {versions} bind:value={selectedVersion} onchange={onVersionChange} />
       </div>
     {/if}
 
     <div>
       <div class="mb-1.5 flex items-center justify-between gap-2">
-        <Label class="text-xs text-muted-foreground">Port</Label>
+        <Label class="text-xs text-muted-foreground">{t('Port')}</Label>
         {@render portHeaderExtra?.()}
       </div>
       <Input

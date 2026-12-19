@@ -1,4 +1,5 @@
 <script>
+  import { t, tn } from '$lib/i18n/index.js';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import Label from '$lib/components/ui/label.svelte';
@@ -32,7 +33,7 @@
       class="flex cursor-pointer items-center gap-1.5 text-[0.6875rem] font-medium"
     >
       <TrendingUp size={13} class="text-muted-foreground" />
-      Progressive rate adjustment
+      {t('Progressive rate adjustment')}
     </Label>
   </div>
 
@@ -41,7 +42,7 @@
       <div class="flex items-center gap-3 p-2.5">
         <span
           class="whitespace-nowrap text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-          >Duration</span
+          >{t('Duration')}</span
         >
         <input
           id="progressiveDuration"
@@ -62,19 +63,19 @@
           <span class="text-[0.6875rem] font-semibold tabular-nums text-foreground"
             >{durationHours}</span
           >
-          <span class="text-[0.625rem] text-muted-foreground">hrs</span>
+          <span class="text-[0.625rem] text-muted-foreground">{t('hrs')}</span>
         </div>
       </div>
 
       <div class="grid grid-cols-2 border-t border-border">
         <div class="border-r border-border p-2">
           <div class="mb-1.5 text-[0.5625rem] uppercase tracking-wider text-stat-upload">
-            ↑ Upload
+            {t('↑ Upload')}
           </div>
           <div class="flex items-center gap-2">
             <div class="text-center">
               <div class="mb-0.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-                Start
+                {t('Start')}
               </div>
               <div class="text-[0.6875rem] tabular-nums text-muted-foreground">{uploadRate}</div>
             </div>
@@ -85,7 +86,7 @@
             </div>
             <div class="text-center">
               <div class="mb-0.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-                Target
+                {t('Target')}
               </div>
               <Input
                 id="targetUpload"
@@ -103,12 +104,12 @@
 
         <div class="p-2">
           <div class="mb-1.5 text-[0.5625rem] uppercase tracking-wider text-stat-download">
-            ↓ Download
+            {t('↓ Download')}
           </div>
           <div class="flex items-center gap-2">
             <div class="text-center">
               <div class="mb-0.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-                Start
+                {t('Start')}
               </div>
               <div class="text-[0.6875rem] tabular-nums text-muted-foreground">{downloadRate}</div>
             </div>
@@ -119,7 +120,7 @@
             </div>
             <div class="text-center">
               <div class="mb-0.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-                Target
+                {t('Target')}
               </div>
               <Input
                 id="targetDownload"
@@ -139,8 +140,11 @@
       <div
         class="border-t border-border bg-muted/30 px-3 py-1.5 text-center text-[0.625rem] text-muted-foreground"
       >
-        Rates gradually adjust from starting values to targets over {durationHours}
-        hour{durationHours !== 1 ? 's' : ''}
+        {tn(
+          'Rates gradually adjust from starting values to targets over {durationHours} hour|Rates gradually adjust from starting values to targets over {durationHours} hours',
+          durationHours,
+          { durationHours }
+        )}
       </div>
     </div>
   {/if}

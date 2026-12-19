@@ -1,3 +1,4 @@
+import { t } from './i18n/index.js';
 // Proxy settings helpers shared by the settings dialog.
 // Pure functions only so they can be unit tested with node:test.
 
@@ -103,16 +104,16 @@ export function formatProxyUrl(form) {
 export function validateProxyForm(form) {
   if (!form.enabled) return null;
   if (!String(form.host ?? '').trim()) {
-    return 'Host is required when the proxy is enabled';
+    return t('Host is required when the proxy is enabled');
   }
 
   const port = Number(form.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    return 'Port must be a number between 1 and 65535';
+    return t('Port must be a number between 1 and 65535');
   }
 
   if (form.authentication && !String(form.username ?? '').trim()) {
-    return 'Username is required when authentication is enabled';
+    return t('Username is required when authentication is enabled');
   }
 
   return null;
@@ -130,6 +131,6 @@ export function settingsFromForm(form) {
 // Tauri rejects commands with plain string errors, while server/browser code
 // throws Error objects. Normalize both so dialogs never show "undefined".
 export function errorText(error) {
-  if (typeof error === 'string') return error || 'Unknown error';
-  return error?.message || 'Unknown error';
+  if (typeof error === 'string') return error || t('Unknown error');
+  return error?.message || t('Unknown error');
 }

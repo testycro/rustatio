@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { cn, sameId } from '$lib/core/utils.js';
   import { getGridLivePeers, getGridLiveRate } from '$lib/grid/gridMetrics.js';
   import { getTrackerIssue } from '$lib/core/status.js';
@@ -85,33 +86,33 @@
     const items = [];
 
     if (state === 'stopped') {
-      items.push({ id: 'start', label: 'Start', icon: Play, color: 'text-stat-upload' });
+      items.push({ id: 'start', label: t('Start'), icon: Play, color: 'text-stat-upload' });
     }
     if (state === 'running' || state === 'idle') {
-      items.push({ id: 'pause', label: 'Pause', icon: Pause, color: 'text-stat-ratio' });
+      items.push({ id: 'pause', label: t('Pause'), icon: Pause, color: 'text-stat-ratio' });
     }
     if (state === 'paused') {
-      items.push({ id: 'resume', label: 'Resume', icon: Play, color: 'text-stat-upload' });
+      items.push({ id: 'resume', label: t('Resume'), icon: Play, color: 'text-stat-upload' });
     }
     if (state === 'running' || state === 'idle' || state === 'paused' || state === 'starting') {
-      items.push({ id: 'stop', label: 'Stop', icon: Square, color: 'text-stat-danger' });
+      items.push({ id: 'stop', label: t('Stop'), icon: Square, color: 'text-stat-danger' });
     }
 
     items.push(null); // separator
     items.push({
       id: 'edit',
-      label: 'Open detail',
+      label: t('Open detail'),
       icon: Pencil,
       color: 'text-foreground',
     });
     items.push({
       id: 'copy_hash',
-      label: 'Copy info hash',
+      label: t('Copy info hash'),
       icon: Copy,
       color: 'text-muted-foreground',
     });
     items.push(null); // separator
-    items.push({ id: 'delete', label: 'Delete', icon: Trash2, color: 'text-stat-danger' });
+    items.push({ id: 'delete', label: t('Delete'), icon: Trash2, color: 'text-stat-danger' });
 
     return items;
   }
@@ -182,14 +183,14 @@
   function getPrimaryAction(state) {
     switch (state?.toLowerCase()) {
       case 'stopped':
-        return { id: 'start', icon: Play, title: 'Start', color: 'text-stat-upload' };
+        return { id: 'start', icon: Play, title: t('Start'), color: 'text-stat-upload' };
       case 'running':
       case 'idle':
-        return { id: 'pause', icon: Pause, title: 'Pause', color: 'text-stat-ratio' };
+        return { id: 'pause', icon: Pause, title: t('Pause'), color: 'text-stat-ratio' };
       case 'paused':
-        return { id: 'resume', icon: Play, title: 'Resume', color: 'text-stat-upload' };
+        return { id: 'resume', icon: Play, title: t('Resume'), color: 'text-stat-upload' };
       case 'starting':
-        return { id: 'stop', icon: Square, title: 'Stop', color: 'text-stat-danger' };
+        return { id: 'stop', icon: Square, title: t('Stop'), color: 'text-stat-danger' };
       default:
         return null;
     }
@@ -197,17 +198,17 @@
 
   const columns = [
     { id: 'select', header: '', width: 1.5, sortable: false },
-    { id: 'name', header: 'Name', width: 14, sortable: true },
-    { id: 'state', header: 'State', width: 5, sortable: true },
-    { id: 'progress', header: 'Progress', width: 5.75, sortable: true },
-    { id: 'totalSize', header: 'Size', width: 4.25, sortable: true },
+    { id: 'name', header: t('Name'), width: 14, sortable: true },
+    { id: 'state', header: t('State'), width: 5, sortable: true },
+    { id: 'progress', header: t('Progress'), width: 5.75, sortable: true },
+    { id: 'totalSize', header: t('Size'), width: 4.25, sortable: true },
     { id: 'uploaded', header: 'UL', width: 4.25, sortable: true },
     { id: 'downloaded', header: 'DL', width: 4.25, sortable: true },
-    { id: 'ratio', header: 'Ratio', width: 3, sortable: true },
-    { id: 'currentUploadRate', header: 'UL Rate', width: 4.75, sortable: true },
-    { id: 'currentDownloadRate', header: 'DL Rate', width: 4.75, sortable: true },
+    { id: 'ratio', header: t('Ratio'), width: 3, sortable: true },
+    { id: 'currentUploadRate', header: t('UL Rate'), width: 4.75, sortable: true },
+    { id: 'currentDownloadRate', header: t('DL Rate'), width: 4.75, sortable: true },
     { id: 'seeders', header: 'S/L', width: 3.5, sortable: true },
-    { id: 'tags', header: 'Tags', width: 4.75, sortable: false },
+    { id: 'tags', header: t('Tags'), width: 4.75, sortable: false },
     { id: 'actions', header: '', width: 3, sortable: false },
   ];
 
@@ -349,7 +350,7 @@
       {#if data.length === 0}
         <tr>
           <td colspan={columns.length} class="px-2 py-12 text-center text-muted-foreground">
-            No instances found. Import torrents to get started.
+            {t('No instances found. Import torrents to get started.')}
           </td>
         </tr>
       {:else}
@@ -529,8 +530,8 @@
                 {/if}
                 <button
                   class="inline-flex h-5 w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
-                  title="Open detail"
-                  aria-label="Open detail"
+                  title={t('Open detail')}
+                  aria-label={t('Open detail')}
                   onclick={e => {
                     e.stopPropagation();
                     oncontextaction('edit', instance);
@@ -597,9 +598,9 @@
 
 <ConfirmDialog
   bind:open={deleteConfirmVisible}
-  title="Delete Instance"
-  message={`${deleteTarget?.name || ''}\n\nThis action cannot be undone.`}
-  confirmLabel="Delete"
+  title={t('Delete Instance')}
+  message={t('{name} This action cannot be undone.', { name: deleteTarget?.name || '' })}
+  confirmLabel={t('Delete')}
   kind="danger"
   titleId="delete-confirm-title"
   onCancel={cancelDelete}

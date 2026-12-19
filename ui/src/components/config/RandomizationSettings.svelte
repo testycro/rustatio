@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Label from '$lib/components/ui/label.svelte';
   import { Shuffle } from '@lucide/svelte';
@@ -29,7 +30,7 @@
       class="flex cursor-pointer items-center gap-1.5 text-[0.6875rem] font-medium"
     >
       <Shuffle size={13} class="text-muted-foreground" />
-      Randomize rates for realistic behavior
+      {t('Randomize rates for realistic behavior')}
     </Label>
   </div>
 
@@ -38,7 +39,7 @@
       <div class="flex items-center gap-3 p-2.5">
         <span
           class="whitespace-nowrap text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-          >Variance</span
+          >{t('Variance')}</span
         >
         <input
           id="randomRange"
@@ -63,7 +64,7 @@
       <div class="grid grid-cols-2 border-t border-border">
         <div class="border-r border-border p-2">
           <div class="mb-0.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-            ↑ Upload range
+            {t('↑ Upload range')}
           </div>
           <div class="text-[0.6875rem] tabular-nums">
             <span class="text-stat-upload"
@@ -78,7 +79,7 @@
         </div>
         <div class="p-2">
           <div class="mb-0.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-            ↓ Download range
+            {t('↓ Download range')}
           </div>
           <div class="text-[0.6875rem] tabular-nums">
             <span class="text-stat-download"

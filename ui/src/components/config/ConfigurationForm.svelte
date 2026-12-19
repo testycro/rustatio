@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import Label from '$lib/components/ui/label.svelte';
   import Input from '$lib/components/ui/input.svelte';
@@ -250,7 +251,7 @@
     <span
       class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      Configuration
+      {t('Configuration')}
     </span>
   </div>
 
@@ -261,7 +262,7 @@
         class="mb-2 flex items-center gap-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
       >
         <ClientIcon clientId={localSelectedClient} size={14} />
-        <span>Client</span>
+        <span>{t('Client')}</span>
       </div>
       <div class="border border-border bg-background p-2.5">
         <div class="grid grid-cols-3 gap-3">
@@ -269,7 +270,7 @@
             <Label
               for="client"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >Type</Label
+              >{t('Type')}</Label
             >
             <ClientSelect
               {clients}
@@ -282,7 +283,7 @@
             <Label
               for="clientVersion"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >Version</Label
+              >{t('Version')}</Label
             >
             <VersionSelect
               versions={clientVersions[localSelectedClient] || []}
@@ -293,7 +294,7 @@
           </div>
           <div>
             <div class="mb-1.5 flex items-center justify-between gap-2">
-              <Label for="port" class="text-xs text-muted-foreground">Port</Label>
+              <Label for="port" class="text-xs text-muted-foreground">{t('Port')}</Label>
               {#if vpnPortSyncVisible}
                 <div class="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
                   <Checkbox
@@ -303,9 +304,10 @@
                     onchange={handleVpnPortSyncChange}
                   />
                   <Label for="vpn-port-sync" class="cursor-pointer flex items-center gap-1">
-                    <Lock size={11} /> VPN sync
+                    <Lock size={11} />
+                    {t('VPN sync')}
                   </Label>
-                  <InlineHelp text="Use Gluetun's current forwarded port when available." />
+                  <InlineHelp text={t("Use Gluetun's current forwarded port when available.")} />
                 </div>
               {/if}
             </div>
@@ -329,34 +331,34 @@
               oninput={handlePortInput}
             />
             {#if vpnPortSyncVisible && !networkStatusConfigured}
-              <p class="mt-1 text-[0.6875rem] text-amber-400">No VPN configured.</p>
+              <p class="mt-1 text-[0.6875rem] text-amber-400">{t('No VPN configured.')}</p>
             {:else if vpnPortSyncVisible && useSyncedPort && currentForwardedPort}
               <p class="mt-1 text-[0.6875rem] text-foreground/80">
-                Current forwarded port: <span class="font-mono">{currentForwardedPort}</span>
+                {t('Current forwarded port:')} <span class="font-mono">{currentForwardedPort}</span>
               </p>
             {:else if vpnPortSyncVisible && !vpnPortSyncEnabled && localVpnPortSync}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
-                VPN sync is disabled on the server. Uncheck it for this instance or set
-                <span class="font-mono">VPN_PORT_SYNC=on</span> and restart Rustatio.
+                {t('VPN sync is disabled on the server. Uncheck it for this instance or set')}
+                <span class="font-mono">{t('VPN_PORT_SYNC=on')}</span>
+                {t('and restart Rustatio.')}
               </p>
             {:else if vpnPortSyncVisible && !vpnPortSyncEnabled}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
-                VPN sync is disabled on the server. Set <span class="font-mono"
-                  >VPN_PORT_SYNC=on</span
-                >
-                and restart Rustatio to enable it.
+                {t('VPN sync is disabled on the server. Set')}
+                <span class="font-mono">{t('VPN_PORT_SYNC=on')}</span>
+                {t('and restart Rustatio to enable it.')}
               </p>
             {:else if vpnPortSyncVisible && networkStatusUnavailable}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
-                Gluetun status is unavailable. Check that Gluetun is running with port forwarding
-                enabled.
+                {t(
+                  'Gluetun status is unavailable. Check that Gluetun is running with port forwarding enabled.'
+                )}
               </p>
             {:else if vpnPortSyncVisible && useSyncedPort && !currentForwardedPort}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
-                Waiting for a forwarded port from Gluetun. Make sure <span class="font-mono"
-                  >VPN_PORT_FORWARDING=on</span
-                >
-                is enabled and the VPN provider supports it.
+                {t('Waiting for a forwarded port from Gluetun. Make sure')}
+                <span class="font-mono">{t('VPN_PORT_FORWARDING=on')}</span>
+                {t('is enabled and the VPN provider supports it.')}
               </p>
             {/if}
           </div>
@@ -370,14 +372,14 @@
         class="mb-2 flex items-center gap-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
       >
         <ArrowUpDown size={14} />
-        <span>Transfer rates</span>
+        <span>{t('Transfer rates')}</span>
       </div>
       <div class="overflow-hidden border border-border bg-background">
         <div class="grid grid-cols-2">
           <div class="p-3 border-r border-border">
             <div class="flex items-center gap-2 mb-2">
               <Upload size={14} class="text-stat-upload" />
-              <span class="text-xs text-muted-foreground">Upload</span>
+              <span class="text-xs text-muted-foreground">{t('Upload')}</span>
             </div>
             <div class="flex items-center gap-2">
               <Input
@@ -398,7 +400,7 @@
           <div class="p-3">
             <div class="flex items-center gap-2 mb-2">
               <Download size={14} class="text-stat-download" />
-              <span class="text-xs text-muted-foreground">Download</span>
+              <span class="text-xs text-muted-foreground">{t('Download')}</span>
             </div>
             <div class="flex items-center gap-2">
               <Input
@@ -416,7 +418,9 @@
               <span class="text-[0.625rem] text-muted-foreground">KB/s</span>
             </div>
             {#if localDownloadRate > 0 && localCompletionPercent >= 100}
-              <p class="text-[0.625rem] text-orange-500 mt-1">No effect at 100% completion</p>
+              <p class="text-[0.625rem] text-orange-500 mt-1">
+                {t('No effect at 100% completion')}
+              </p>
             {/if}
           </div>
         </div>
@@ -429,7 +433,7 @@
         class="mb-2 flex items-center gap-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
       >
         <Clock size={14} />
-        <span>Initial state</span>
+        <span>{t('Initial state')}</span>
       </div>
       <div class="border border-border bg-background p-2.5">
         <div class="grid grid-cols-2 gap-3">
@@ -437,7 +441,7 @@
             <Label
               for="completion"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >Completion</Label
+              >{t('Completion')}</Label
             >
             <div class="flex items-center gap-2">
               <Input
@@ -459,7 +463,7 @@
             <Label
               for="initialUp"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >Already uploaded</Label
+              >{t('Already uploaded')}</Label
             >
             <div class="flex items-center gap-2">
               <Input
@@ -488,7 +492,7 @@
         class="mb-2 flex items-center gap-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
       >
         <Timer size={14} />
-        <span>Timing</span>
+        <span>{t('Timing')}</span>
       </div>
       <div class="border border-border bg-background p-2.5">
         <div class="grid grid-cols-2 gap-3">
@@ -496,7 +500,7 @@
             <Label
               for="updateInterval"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >Refresh interval</Label
+              >{t('Refresh interval')}</Label
             >
             <div class="flex items-center gap-2">
               <Input
@@ -512,14 +516,14 @@
                 onblur={handleBlur}
                 oninput={() => updateValue('updateIntervalSeconds', localUpdateIntervalSeconds)}
               />
-              <span class="text-[0.625rem] text-muted-foreground">sec</span>
+              <span class="text-[0.625rem] text-muted-foreground">{t('sec')}</span>
             </div>
           </div>
           <div>
             <Label
               for="scrapeInterval"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >Scrape interval</Label
+              >{t('Scrape interval')}</Label
             >
             <div class="flex items-center gap-2">
               <Input
@@ -535,7 +539,7 @@
                 onblur={handleScrapeIntervalBlur}
                 oninput={handleScrapeIntervalInput}
               />
-              <span class="text-[0.625rem] text-muted-foreground">sec</span>
+              <span class="text-[0.625rem] text-muted-foreground">{t('sec')}</span>
             </div>
           </div>
         </div>

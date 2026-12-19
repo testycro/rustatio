@@ -1,4 +1,5 @@
 <script>
+  import { t, tn } from '$lib/i18n/index.js';
   import { api } from '$lib/api.js';
   import BaseModal from '../common/BaseModal.svelte';
   import Button from '$lib/components/ui/button.svelte';
@@ -294,7 +295,7 @@
       hydratedInstances = selectedIds.map(id => resolveHydratedInstance(id, new Map()));
       applyState(createBulkEditState(hydratedInstances));
       if (hydratedInstances.length === 0) {
-        loadError = error.message || 'Failed to load selected instances.';
+        loadError = error.message || t('Failed to load selected instances.');
       }
     } finally {
       loading = false;
@@ -346,7 +347,7 @@
       await onApply(entries, mergedInstances);
       close();
     } catch (error) {
-      saveError = error.message || 'Failed to apply changes.';
+      saveError = error.message || t('Failed to apply changes.');
     } finally {
       saving = false;
     }
@@ -373,18 +374,19 @@
           id="grid-bulk-edit-title"
           class="text-xs font-semibold uppercase tracking-wider text-foreground"
         >
-          Edit Selected
+          {t('Edit Selected')}
         </h2>
         <p class="text-xs text-muted-foreground">
-          Apply checked sections to {selectedCount} selected instance{selectedCount !== 1
-            ? 's'
-            : ''}.
+          {tn(
+            'Apply checked sections to {count} selected instance.|Apply checked sections to {count} selected instances.',
+            selectedCount
+          )}
         </p>
       </div>
       <button
         onclick={close}
         class="rounded p-1 hover:bg-muted bg-transparent border-0 cursor-pointer"
-        aria-label="Close"
+        aria-label={t('Close')}
       >
         <X size={18} class="text-muted-foreground" />
       </button>
@@ -412,19 +414,21 @@
           class="flex items-center gap-2 rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground"
         >
           <LoaderCircle size={16} class="animate-spin" />
-          Loading selected instance configs...
+          {t('Loading selected instance configs...')}
         </div>
       {:else if hydratedInstances.length > 0}
         <div class="rounded-lg border border-border bg-muted/20 p-4 space-y-2">
-          <Label for="bulk-preset" class="text-sm font-medium">Preset</Label>
+          <Label for="bulk-preset" class="text-sm font-medium">{t('Preset')}</Label>
           <Select id="bulk-preset" value={selectedPresetId} onchange={handlePresetChange}>
-            <option value="">No preset</option>
+            <option value="">{t('No preset')}</option>
             {#each allPresets as preset (preset.id)}
               <option value={preset.id}>{preset.name}</option>
             {/each}
           </Select>
           <p class="text-xs text-muted-foreground">
-            Presets enable and fill the sections they define. Tags stay in the separate tag action.
+            {t(
+              'Presets enable and fill the sections they define. Tags stay in the separate tag action.'
+            )}
           </p>
         </div>
 
@@ -435,24 +439,24 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 checked={sections.client.apply}
-                aria-label="Override client settings"
+                aria-label={t('Override client settings')}
                 onchange={checked => setSectionApply('client', checked)}
               />
               <div>
                 <div class="flex items-center gap-2 text-sm font-medium">
-                  <span>Override</span>
+                  <span>{t('Override')}</span>
                   <Settings size={16} class="text-muted-foreground" />
-                  Client
+                  {t('Client')}
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {sections.client.mixed
-                    ? 'Mixed current values across selection'
-                    : 'Same current value across selection'}
+                    ? t('Mixed current values across selection')
+                    : t('Same current value across selection')}
                 </div>
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.client.apply ? 'Will apply' : 'Skipped'}</span
+              >{sections.client.apply ? t('Will apply') : t('Skipped')}</span
             >
           </div>
           <div class="p-4">
@@ -491,20 +495,22 @@
                         autoEnable('client', updates);
                       }}
                     />
-                    VPN sync
+                    {t('VPN sync')}
                   </div>
                 {/if}
               {/snippet}
 
               {#snippet portFooter()}
                 {#if vpnPortSyncVisible && !networkStatusConfigured}
-                  <p class="mt-1 text-[0.6875rem] text-amber-400">No VPN configured.</p>
+                  <p class="mt-1 text-[0.6875rem] text-amber-400">{t('No VPN configured.')}</p>
                 {:else if vpnPortSyncVisible && !vpnPortSyncEnabled}
                   <p class="mt-1 text-[0.6875rem] text-amber-400">
-                    VPN sync is disabled on the server.
+                    {t('VPN sync is disabled on the server.')}
                   </p>
                 {:else if vpnPortSyncVisible && networkStatusUnavailable}
-                  <p class="mt-1 text-[0.6875rem] text-amber-400">Gluetun status is unavailable.</p>
+                  <p class="mt-1 text-[0.6875rem] text-amber-400">
+                    {t('Gluetun status is unavailable.')}
+                  </p>
                 {/if}
               {/snippet}
             </GridClientConfigFields>
@@ -518,24 +524,24 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 checked={sections.rates.apply}
-                aria-label="Override transfer rates"
+                aria-label={t('Override transfer rates')}
                 onchange={checked => setSectionApply('rates', checked)}
               />
               <div>
                 <div class="flex items-center gap-2 text-sm font-medium">
-                  <span>Override</span>
+                  <span>{t('Override')}</span>
                   <ArrowUpDown size={16} class="text-muted-foreground" />
-                  Transfer Rates
+                  {t('Transfer Rates')}
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {sections.rates.mixed
-                    ? 'Mixed current values across selection'
-                    : 'Same current value across selection'}
+                    ? t('Mixed current values across selection')
+                    : t('Same current value across selection')}
                 </div>
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.rates.apply ? 'Will apply' : 'Skipped'}</span
+              >{sections.rates.apply ? t('Will apply') : t('Skipped')}</span
             >
           </div>
           <div class="p-4">
@@ -559,29 +565,29 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 checked={sections.initial.apply}
-                aria-label="Override initial state"
+                aria-label={t('Override initial state')}
                 onchange={checked => setSectionApply('initial', checked)}
               />
               <div>
                 <div class="flex items-center gap-2 text-sm font-medium">
-                  <span>Override</span>
+                  <span>{t('Override')}</span>
                   <Clock size={16} class="text-muted-foreground" />
-                  Initial State
+                  {t('Initial State')}
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {sections.initial.mixed
-                    ? 'Mixed current values across selection'
-                    : 'Same current value across selection'}
+                    ? t('Mixed current values across selection')
+                    : t('Same current value across selection')}
                 </div>
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.initial.apply ? 'Will apply' : 'Skipped'}</span
+              >{sections.initial.apply ? t('Will apply') : t('Skipped')}</span
             >
           </div>
           <div class="grid gap-3 p-4 md:grid-cols-2">
             <div>
-              <Label class="mb-1.5 block text-xs text-muted-foreground">Completion</Label>
+              <Label class="mb-1.5 block text-xs text-muted-foreground">{t('Completion')}</Label>
               <div class="flex items-center gap-2">
                 <Input
                   type="number"
@@ -597,7 +603,9 @@
               </div>
             </div>
             <div>
-              <Label class="mb-1.5 block text-xs text-muted-foreground">Already Uploaded</Label>
+              <Label class="mb-1.5 block text-xs text-muted-foreground"
+                >{t('Already Uploaded')}</Label
+              >
               <div class="flex items-center gap-2">
                 <Input
                   type="number"
@@ -622,24 +630,24 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 checked={sections.timing.apply}
-                aria-label="Override timing"
+                aria-label={t('Override timing')}
                 onchange={checked => setSectionApply('timing', checked)}
               />
               <div>
                 <div class="flex items-center gap-2 text-sm font-medium">
-                  <span>Override</span>
+                  <span>{t('Override')}</span>
                   <Timer size={16} class="text-muted-foreground" />
-                  Timing
+                  {t('Timing')}
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {sections.timing.mixed
-                    ? 'Mixed current values across selection'
-                    : 'Same current value across selection'}
+                    ? t('Mixed current values across selection')
+                    : t('Same current value across selection')}
                 </div>
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.timing.apply ? 'Will apply' : 'Skipped'}</span
+              >{sections.timing.apply ? t('Will apply') : t('Skipped')}</span
             >
           </div>
           <div class="p-4">
@@ -667,23 +675,23 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 checked={sections.randomization.apply}
-                aria-label="Override randomization"
+                aria-label={t('Override randomization')}
                 onchange={checked => setSectionApply('randomization', checked)}
               />
               <div>
                 <div class="flex items-center gap-2 text-sm font-medium">
-                  <span>Override</span>
-                  <span>Randomization</span>
+                  <span>{t('Override')}</span>
+                  <span>{t('Randomization')}</span>
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {sections.randomization.mixed
-                    ? 'Mixed current values across selection'
-                    : 'Same current value across selection'}
+                    ? t('Mixed current values across selection')
+                    : t('Same current value across selection')}
                 </div>
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.randomization.apply ? 'Will apply' : 'Skipped'}</span
+              >{sections.randomization.apply ? t('Will apply') : t('Skipped')}</span
             >
           </div>
           <div class="p-4">
@@ -704,23 +712,23 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 checked={sections.progressive.apply}
-                aria-label="Override progressive rates"
+                aria-label={t('Override progressive rates')}
                 onchange={checked => setSectionApply('progressive', checked)}
               />
               <div>
                 <div class="flex items-center gap-2 text-sm font-medium">
-                  <span>Override</span>
-                  <span>Progressive Rates</span>
+                  <span>{t('Override')}</span>
+                  <span>{t('Progressive Rates')}</span>
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {sections.progressive.mixed
-                    ? 'Mixed current values across selection'
-                    : 'Same current value across selection'}
+                    ? t('Mixed current values across selection')
+                    : t('Same current value across selection')}
                 </div>
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.progressive.apply ? 'Will apply' : 'Skipped'}</span
+              >{sections.progressive.apply ? t('Will apply') : t('Skipped')}</span
             >
           </div>
           <div class="p-4">
@@ -743,24 +751,24 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 checked={sections.stopConditions.apply}
-                aria-label="Override stop conditions"
+                aria-label={t('Override stop conditions')}
                 onchange={checked => setSectionApply('stopConditions', checked)}
               />
               <div>
                 <div class="flex items-center gap-2 text-sm font-medium">
-                  <span>Override</span>
+                  <span>{t('Override')}</span>
                   <Target size={16} class="text-muted-foreground" />
-                  Stop Conditions
+                  {t('Stop Conditions')}
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {sections.stopConditions.mixed
-                    ? 'Mixed current values across selection'
-                    : 'Same current value across selection'}
+                    ? t('Mixed current values across selection')
+                    : t('Same current value across selection')}
                 </div>
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.stopConditions.apply ? 'Will apply' : 'Skipped'}</span
+              >{sections.stopConditions.apply ? t('Will apply') : t('Skipped')}</span
             >
           </div>
           <div class="p-4">
@@ -790,18 +798,18 @@
 
     <div class="flex items-center justify-between gap-3 border-t border-border p-4">
       <p class="text-xs text-muted-foreground">
-        Only checked sections will be merged into each selected instance.
+        {t('Only checked sections will be merged into each selected instance.')}
       </p>
       <div class="flex items-center gap-2">
         <Button onclick={close} size="sm" variant="secondary">
-          {#snippet children()}Cancel{/snippet}
+          {#snippet children()}{t('Cancel')}{/snippet}
         </Button>
         <Button onclick={handleApply} size="sm" disabled={!canSubmit}>
           {#snippet children()}
             {#if saving}
-              Applying...
+              {t('Applying...')}
             {:else}
-              Apply Changes
+              {t('Apply Changes')}
             {/if}
           {/snippet}
         </Button>

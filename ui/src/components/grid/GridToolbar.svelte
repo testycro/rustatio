@@ -1,4 +1,5 @@
 <script>
+  import { t, tn } from '$lib/i18n/index.js';
   import Button from '$lib/components/ui/button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import ArchiveOption from '../common/ArchiveOption.svelte';
@@ -131,7 +132,7 @@
       if (report) alert(report);
     } catch (error) {
       console.error('Grid delete failed:', error);
-      alert(error?.message || 'Grid delete failed');
+      alert(error?.message || t('Grid delete failed'));
     }
   }
 
@@ -221,15 +222,15 @@
     <Input
       value={$gridFilters.search}
       oninput={handleSearchInput}
-      placeholder="Search instances…"
+      placeholder={t('Search instances…')}
       class="h-7 pl-6.5 pr-6 text-[0.6875rem]"
     />
     {#if $gridFilters.search}
       <button
         class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
         onclick={() => gridFilters.update(f => ({ ...f, search: '' }))}
-        title="Clear search"
-        aria-label="Clear search"
+        title={t('Clear search')}
+        aria-label={t('Clear search')}
       >
         <X size={11} />
       </button>
@@ -242,8 +243,8 @@
     size="icon"
     variant="outline"
     class="hidden h-7 w-7 lg:inline-flex"
-    title={filtersVisible ? 'Hide filters' : 'Show filters'}
-    aria-label={filtersVisible ? 'Hide filters' : 'Show filters'}
+    title={filtersVisible ? t('Hide filters') : t('Show filters')}
+    aria-label={filtersVisible ? t('Hide filters') : t('Show filters')}
   >
     {#snippet children()}
       {#if filtersVisible}
@@ -260,8 +261,8 @@
     size="icon"
     variant="outline"
     class="h-7 w-7 lg:hidden"
-    title="Open filters"
-    aria-label="Open filters"
+    title={t('Open filters')}
+    aria-label={t('Open filters')}
   >
     {#snippet children()}
       <Funnel size={12} />
@@ -274,7 +275,7 @@
       <span
         class="mr-1 hidden whitespace-nowrap tabular-nums text-[0.625rem] text-muted-foreground sm:inline"
       >
-        {selectionCount} selected
+        {t('{selectionCount} selected', { selectionCount })}
       </span>
     {/if}
 
@@ -286,8 +287,8 @@
         size="icon"
         variant="outline"
         class="h-7 w-7 text-stat-upload"
-        title="Start selected"
-        aria-label="Start selected"
+        title={t('Start selected')}
+        aria-label={t('Start selected')}
       >
         {#snippet children()}
           <Play size={12} fill="currentColor" />
@@ -300,8 +301,8 @@
         size="icon"
         variant="outline"
         class="h-7 w-7 text-stat-ratio"
-        title="Pause selected"
-        aria-label="Pause selected"
+        title={t('Pause selected')}
+        aria-label={t('Pause selected')}
       >
         {#snippet children()}
           <Pause size={12} fill="currentColor" />
@@ -314,8 +315,8 @@
         size="icon"
         variant="outline"
         class="h-7 w-7 text-stat-upload"
-        title="Resume selected"
-        aria-label="Resume selected"
+        title={t('Resume selected')}
+        aria-label={t('Resume selected')}
       >
         {#snippet children()}
           <Play size={12} fill="currentColor" strokeWidth={2.5} />
@@ -328,8 +329,8 @@
         size="icon"
         variant="outline"
         class="h-7 w-7 text-stat-danger"
-        title="Stop selected"
-        aria-label="Stop selected"
+        title={t('Stop selected')}
+        aria-label={t('Stop selected')}
       >
         {#snippet children()}
           <Square size={11} fill="currentColor" />
@@ -350,8 +351,8 @@
         size="icon"
         variant="outline"
         class="h-7 w-7"
-        title="Edit selected"
-        aria-label="Edit selected"
+        title={t('Edit selected')}
+        aria-label={t('Edit selected')}
       >
         {#snippet children()}
           <Pencil size={12} />
@@ -364,8 +365,8 @@
         size="icon"
         variant="outline"
         class="h-7 w-7 text-stat-danger"
-        title="Delete selected"
-        aria-label="Delete selected"
+        title={t('Delete selected')}
+        aria-label={t('Delete selected')}
       >
         {#snippet children()}
           <Trash2 size={12} />
@@ -380,8 +381,8 @@
           size="icon"
           variant="outline"
           class="h-7 w-7"
-          title="Selection tools"
-          aria-label="Selection tools"
+          title={t('Selection tools')}
+          aria-label={t('Selection tools')}
         >
           {#snippet children()}
             <ListChecks size={12} />
@@ -398,21 +399,21 @@
               onclick={() => {
                 gridActions.selectAll();
                 selectMenuOpen = false;
-              }}>Select all</button
+              }}>{t('Select all')}</button
             >
             <button
               class={menuItemClass}
               onclick={() => {
                 gridActions.deselectAll();
                 selectMenuOpen = false;
-              }}>Deselect all</button
+              }}>{t('Deselect all')}</button
             >
             <button
               class={menuItemClass}
               onclick={() => {
                 gridActions.invertSelection();
                 selectMenuOpen = false;
-              }}>Invert selection</button
+              }}>{t('Invert selection')}</button
             >
 
             <div class="mx-2 my-1 h-px bg-border"></div>
@@ -422,21 +423,21 @@
               onclick={() => {
                 gridActions.selectByState('running');
                 selectMenuOpen = false;
-              }}>All running</button
+              }}>{t('All running')}</button
             >
             <button
               class={menuItemClass}
               onclick={() => {
                 gridActions.selectByState('stopped');
                 selectMenuOpen = false;
-              }}>All stopped</button
+              }}>{t('All stopped')}</button
             >
             <button
               class={menuItemClass}
               onclick={() => {
                 gridActions.selectByState('paused');
                 selectMenuOpen = false;
-              }}>All paused</button
+              }}>{t('All paused')}</button
             >
 
             {#if filteredTags.length > 0}
@@ -444,7 +445,7 @@
               <div
                 class="px-2.5 py-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground"
               >
-                By tag
+                {t('By tag')}
               </div>
               <div class="max-h-40 overflow-y-auto">
                 {#each filteredTags as tag (tag)}
@@ -470,8 +471,8 @@
         size="icon"
         variant="outline"
         class="h-7 w-7"
-        title="More actions"
-        aria-label="More actions"
+        title={t('More actions')}
+        aria-label={t('More actions')}
       >
         {#snippet children()}
           <MoreHorizontal size={13} />
@@ -484,56 +485,63 @@
           role="menu"
         >
           <div class="px-2.5 py-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            Selected
+            {t('Selected')}
           </div>
           <button class={menuItemClass} disabled={!canStart} onclick={() => runOverflow('start')}>
-            <Play size={12} class="text-stat-upload" fill="currentColor" /> Start
+            <Play size={12} class="text-stat-upload" fill="currentColor" />
+            {t('Start')}
           </button>
           <button class={menuItemClass} disabled={!canPause} onclick={() => runOverflow('pause')}>
-            <Pause size={12} class="text-stat-ratio" fill="currentColor" /> Pause
+            <Pause size={12} class="text-stat-ratio" fill="currentColor" />
+            {t('Pause')}
           </button>
           <button class={menuItemClass} disabled={!canResume} onclick={() => runOverflow('resume')}>
-            <Play size={12} class="text-stat-upload" fill="currentColor" /> Resume
+            <Play size={12} class="text-stat-upload" fill="currentColor" />
+            {t('Resume')}
           </button>
           <button class={menuItemClass} disabled={!canStop} onclick={() => runOverflow('stop')}>
-            <Square size={11} class="text-stat-danger" fill="currentColor" /> Stop
+            <Square size={11} class="text-stat-danger" fill="currentColor" />
+            {t('Stop')}
           </button>
           <button
             class={menuItemClass}
             disabled={selectionCount === 0}
             onclick={() => runOverflow('edit')}
           >
-            <Pencil size={12} /> Edit selected
+            <Pencil size={12} />
+            {t('Edit selected')}
           </button>
           <button
             class="{menuItemClass} text-stat-danger"
             disabled={selectionCount === 0}
             onclick={() => runOverflow('delete')}
           >
-            <Trash2 size={12} /> Delete selected
+            <Trash2 size={12} />
+            {t('Delete selected')}
           </button>
 
           <div class="mx-2 my-1 h-px bg-border"></div>
 
           <div class="px-2.5 py-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            Select
+            {t('Select')}
           </div>
-          <button class={menuItemClass} onclick={() => runOverflow('select-all')}>Select all</button
+          <button class={menuItemClass} onclick={() => runOverflow('select-all')}
+            >{t('Select all')}</button
           >
           <button class={menuItemClass} onclick={() => runOverflow('deselect-all')}
-            >Deselect all</button
+            >{t('Deselect all')}</button
           >
           <button class={menuItemClass} onclick={() => runOverflow('invert')}
-            >Invert selection</button
+            >{t('Invert selection')}</button
           >
           <button class={menuItemClass} onclick={() => runOverflow('select-running')}
-            >All running</button
+            >{t('All running')}</button
           >
           <button class={menuItemClass} onclick={() => runOverflow('select-stopped')}
-            >All stopped</button
+            >{t('All stopped')}</button
           >
           <button class={menuItemClass} onclick={() => runOverflow('select-paused')}
-            >All paused</button
+            >{t('All paused')}</button
           >
         </div>
       {/if}
@@ -544,11 +552,11 @@
       size="sm"
       variant="default"
       class="h-7 gap-1.5 px-2 text-[0.6875rem]"
-      title="Import torrents"
+      title={t('Import torrents')}
     >
       {#snippet children()}
         <Upload size={12} />
-        <span class="hidden sm:inline">Import</span>
+        <span class="hidden sm:inline">{t('Import')}</span>
       {/snippet}
     </Button>
 
@@ -558,7 +566,7 @@
       {#if isFiltered}
         {visibleCount} / {totalCount}
       {:else}
-        {totalCount} instance{totalCount !== 1 ? 's' : ''}
+        {tn('{count} instance|{count} instances', totalCount)}
       {/if}
     </span>
   </div>
@@ -566,9 +574,12 @@
 
 <ConfirmDialog
   bind:open={deleteConfirmVisible}
-  title={`Delete ${selectionCount} Instance${selectionCount !== 1 ? 's' : ''}`}
-  message={`This will permanently delete the selected instance${selectionCount !== 1 ? 's' : ''}.\n\nThis action cannot be undone.`}
-  confirmLabel="Delete"
+  title={tn('Delete {count} Instance|Delete {count} Instances', selectionCount)}
+  message={tn(
+    'This will permanently delete the selected instance. This action cannot be undone.|This will permanently delete the selected instances. This action cannot be undone.',
+    selectionCount
+  )}
+  confirmLabel={t('Delete')}
   kind="danger"
   titleId="grid-delete-confirm-title"
   onCancel={cancelDelete}

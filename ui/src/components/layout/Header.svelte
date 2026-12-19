@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { Menu, Settings, Github, ChevronDown, Check } from '@lucide/svelte';
   import { cn } from '$lib/core/utils.js';
   import ThemeIcon from '../common/ThemeIcon.svelte';
@@ -24,7 +25,7 @@
   <button
     class="inline-flex h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden cursor-pointer"
     onclick={onToggleSidebar}
-    aria-label="Toggle menu"
+    aria-label={t('Toggle menu')}
   >
     <Menu size={15} />
   </button>
@@ -34,7 +35,7 @@
     <img src="/favicon-32x32.png" alt="Rustatio" width="16" height="16" class="flex-shrink-0" />
     <span class="truncate text-xs font-semibold text-foreground">Rustatio</span>
     <span class="hidden truncate text-[0.625rem] text-muted-foreground md:inline"
-      >BitTorrent ratio faker</span
+      >{t('BitTorrent ratio faker')}</span
     >
   </div>
 
@@ -52,8 +53,8 @@
       target="_blank"
       rel="noopener noreferrer"
       class="inline-flex h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      title="View Rustatio on GitHub"
-      aria-label="GitHub repository"
+      title={t('View Rustatio on GitHub')}
+      aria-label={t('GitHub repository')}
     >
       <Github size={14} />
     </a>
@@ -61,8 +62,8 @@
     <button
       class="inline-flex h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
       onclick={onOpenSettings}
-      title="Settings"
-      aria-label="Open settings"
+      title={t('Settings')}
+      aria-label={t('Open settings')}
     >
       <Settings size={14} />
     </button>
@@ -72,8 +73,8 @@
       <button
         onclick={toggleThemeDropdown}
         class="inline-flex h-6 items-center gap-1 px-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
-        title="Theme: {getThemeName(getTheme())}"
-        aria-label="Toggle theme menu"
+        title={t('Theme: {getThemeName}', { getThemeName: getThemeName(getTheme()) })}
+        aria-label={t('Toggle theme menu')}
       >
         <ThemeIcon theme={getTheme()} />
         <ChevronDown

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import { BarChart3 } from '@lucide/svelte';
 
@@ -29,7 +30,7 @@
     <span
       class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      Progress
+      {t('Progress')}
     </span>
   </div>
 
@@ -37,14 +38,17 @@
     {#if isLeeching}
       <div>
         <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="flex-1 text-[0.6875rem] font-medium text-stat-leecher">Torrent download</span
+          <span class="flex-1 text-[0.6875rem] font-medium text-stat-leecher"
+            >{t('Torrent download')}</span
           >
           <span class="tabular-nums text-[0.625rem] text-muted-foreground"
             >{formatBytes(torrentDownloaded)} / {formatBytes(torrentSize)}</span
           >
           {#if stats.eta_download_completion}
             <span class="tabular-nums text-[0.625rem] italic text-muted-foreground"
-              >ETA {formatDuration(stats.eta_download_completion.secs)}</span
+              >{t('ETA {formatDuration}', {
+                formatDuration: formatDuration(stats.eta_download_completion.secs),
+              })}</span
             >
           {/if}
         </div>
@@ -60,7 +64,9 @@
           >
         </div>
         {#if torrentCompletion >= 100}
-          <p class="mt-1 text-[0.625rem] text-stat-upload">Download complete — now seeding</p>
+          <p class="mt-1 text-[0.625rem] text-stat-upload">
+            {t('Download complete — now seeding')}
+          </p>
         {/if}
       </div>
     {/if}
@@ -68,13 +74,15 @@
     {#if stopAtRatioEnabled && stats.ratio_progress >= 0}
       <div>
         <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="flex-1 text-[0.6875rem] font-medium text-foreground">Ratio</span>
+          <span class="flex-1 text-[0.6875rem] font-medium text-foreground">{t('Ratio')}</span>
           <span class="tabular-nums text-[0.625rem] text-muted-foreground"
             >{(stats.ratio ?? 0).toFixed(2)} / {stopAtRatio}</span
           >
           {#if stats.eta_ratio}
             <span class="tabular-nums text-[0.625rem] italic text-muted-foreground"
-              >ETA {formatDuration(stats.eta_ratio.secs)}</span
+              >{t('ETA {formatDuration}', {
+                formatDuration: formatDuration(stats.eta_ratio.secs),
+              })}</span
             >
           {/if}
         </div>
@@ -95,13 +103,18 @@
     {#if stopAtUploadedEnabled && stats.upload_progress >= 0}
       <div>
         <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="flex-1 text-[0.6875rem] font-medium text-foreground">Uploaded ↑</span>
+          <span class="flex-1 text-[0.6875rem] font-medium text-foreground">{t('Uploaded ↑')}</span>
           <span class="tabular-nums text-[0.625rem] text-muted-foreground"
-            >{formatBytes(stats.session_uploaded)} / {stopAtUploadedGB} GB</span
+            >{t('{formatBytes} / {stopAtUploadedGB} GB', {
+              formatBytes: formatBytes(stats.session_uploaded),
+              stopAtUploadedGB,
+            })}</span
           >
           {#if stats.eta_uploaded}
             <span class="tabular-nums text-[0.625rem] italic text-muted-foreground"
-              >ETA {formatDuration(stats.eta_uploaded.secs)}</span
+              >{t('ETA {formatDuration}', {
+                formatDuration: formatDuration(stats.eta_uploaded.secs),
+              })}</span
             >
           {/if}
         </div>
@@ -122,9 +135,14 @@
     {#if stopAtDownloadedEnabled && stats.download_progress >= 0}
       <div>
         <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="flex-1 text-[0.6875rem] font-medium text-foreground">Downloaded ↓</span>
+          <span class="flex-1 text-[0.6875rem] font-medium text-foreground"
+            >{t('Downloaded ↓')}</span
+          >
           <span class="tabular-nums text-[0.625rem] text-muted-foreground"
-            >{formatBytes(stats.session_downloaded)} / {stopAtDownloadedGB} GB</span
+            >{t('{formatBytes} / {stopAtDownloadedGB} GB', {
+              formatBytes: formatBytes(stats.session_downloaded),
+              stopAtDownloadedGB,
+            })}</span
           >
         </div>
         <div class="flex items-center gap-2">
@@ -144,13 +162,15 @@
     {#if stopAtSeedTimeEnabled && stats.seed_time_progress >= 0}
       <div>
         <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="flex-1 text-[0.6875rem] font-medium text-foreground">Seed time</span>
+          <span class="flex-1 text-[0.6875rem] font-medium text-foreground">{t('Seed time')}</span>
           <span class="tabular-nums text-[0.625rem] text-muted-foreground"
             >{formatDuration(stats.elapsed_time?.secs || 0)} / {stopAtSeedTimeHours}h</span
           >
           {#if stats.eta_seed_time}
             <span class="tabular-nums text-[0.625rem] italic text-muted-foreground"
-              >ETA {formatDuration(stats.eta_seed_time.secs)}</span
+              >{t('ETA {formatDuration}', {
+                formatDuration: formatDuration(stats.eta_seed_time.secs),
+              })}</span
             >
           {/if}
         </div>

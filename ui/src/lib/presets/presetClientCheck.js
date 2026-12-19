@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { defaultClientDefinition, latestVersion } from '../clients/clientCatalog.js';
 
 // Checks the client of a preset against the clients installed, before the preset is imported.
@@ -45,11 +46,17 @@ export function describePresetClientProblem(problem) {
   const replacement = `${problem.fallbackClientName}${problem.fallbackVersion ? ` ${problem.fallbackVersion}` : ''}`;
 
   if (problem.kind === 'missing-version') {
-    return `This preset uses ${problem.clientId} ${problem.version}, a version that is not in your list of clients. Import it with ${replacement} instead?`;
+    return t(
+      'This preset uses {clientId} {version}, a version that is not in your list of clients. Import it with {replacement} instead?',
+      { clientId: problem.clientId, version: problem.version, replacement }
+    );
   }
 
   const used = `${problem.clientId}${problem.version ? ` ${problem.version}` : ''}`;
-  return `This preset uses the client "${used}", which is not installed. Import it with the default client (${replacement}) instead?`;
+  return t(
+    'This preset uses the client "{used}", which is not installed. Import it with the default client ({replacement}) instead?',
+    { used, replacement }
+  );
 }
 
 // The settings of the preset with the replacement client.

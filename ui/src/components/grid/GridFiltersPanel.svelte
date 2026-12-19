@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   let { mobile = false, showHeader = true } = $props();
 
   import { cn } from '$lib/core/utils.js';
@@ -113,15 +114,15 @@
       <div class="flex h-9 shrink-0 items-center gap-2 border-b border-border px-2.5">
         <span
           class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
-          >Filters</span
+          >{t('Filters')}</span
         >
         {#if activeFiltersCount > 0}
           <button
             class="text-[0.625rem] text-primary transition-colors hover:text-primary/80 cursor-pointer"
             onclick={clearAll}
-            title="Clear all filters"
+            title={t('Clear all filters')}
           >
-            Clear ({activeFiltersCount})
+            {t('Clear ({activeFiltersCount})', { activeFiltersCount })}
           </button>
         {/if}
       </div>
@@ -135,13 +136,15 @@
             size={11}
             class={cn('transition-transform', !sections.status && '-rotate-90')}
           />
-          <span class="flex-1">Status</span>
+          <span class="flex-1">{t('Status')}</span>
         </button>
 
         {#if sections.status}
           <div class="pb-1.5">
             {#if $stateFilterEntries.length === 0}
-              <div class="px-2.5 py-1.5 text-[0.6875rem] text-muted-foreground">No states.</div>
+              <div class="px-2.5 py-1.5 text-[0.6875rem] text-muted-foreground">
+                {t('No states.')}
+              </div>
             {:else}
               {#each $stateFilterEntries as entry (entry.value)}
                 {@const option = getStateMeta(entry.value)}
@@ -185,7 +188,7 @@
             size={11}
             class={cn('transition-transform', !sections.tags && '-rotate-90')}
           />
-          <span class="flex-1">Tags</span>
+          <span class="flex-1">{t('Tags')}</span>
           {#if $gridFilters.tagFilter.length > 0}
             <span class="tabular-nums text-primary">{$gridFilters.tagFilter.length}</span>
           {/if}
@@ -201,14 +204,16 @@
               <Input
                 value={$gridFilters.tagSearch}
                 oninput={updateTagSearch}
-                placeholder="Search tags…"
+                placeholder={t('Search tags…')}
                 class="h-7 pl-6 text-[0.6875rem]"
               />
             </div>
 
             <div class={cn('space-y-px', mobile ? '' : 'max-h-56 overflow-y-auto')}>
               {#if $tagFilterEntries.length === 0}
-                <div class="px-1 py-1.5 text-[0.6875rem] text-muted-foreground">No tags found.</div>
+                <div class="px-1 py-1.5 text-[0.6875rem] text-muted-foreground">
+                  {t('No tags found.')}
+                </div>
               {:else}
                 {#each $tagFilterEntries as entry (entry.value)}
                   {@const isActive = selectedTags.has(entry.value)}
@@ -250,7 +255,7 @@
             size={11}
             class={cn('transition-transform', !sections.trackers && '-rotate-90')}
           />
-          <span class="flex-1">Trackers</span>
+          <span class="flex-1">{t('Trackers')}</span>
           {#if $gridFilters.trackerFilter.length > 0}
             <span class="tabular-nums text-primary">{$gridFilters.trackerFilter.length}</span>
           {/if}
@@ -266,7 +271,7 @@
               <Input
                 value={$gridFilters.trackerSearch}
                 oninput={updateTrackerSearch}
-                placeholder="Search trackers…"
+                placeholder={t('Search trackers…')}
                 class="h-7 pl-6 text-[0.6875rem]"
               />
             </div>
@@ -274,7 +279,7 @@
             <div class={cn('space-y-px pr-1', mobile ? '' : 'max-h-64 overflow-y-auto')}>
               {#if $trackerFilterEntries.length === 0}
                 <div class="px-1 py-1.5 text-[0.6875rem] text-muted-foreground">
-                  No trackers found.
+                  {t('No trackers found.')}
                 </div>
               {:else}
                 {#each $trackerFilterEntries as entry (entry.value)}
@@ -318,7 +323,7 @@
       min={FILTERS_MIN_REM}
       max={FILTERS_MAX_REM}
       defaultWidth={FILTERS_DEFAULT_REM}
-      label="Resize filters"
+      label={t('Resize filters')}
       class="hidden lg:block"
       onCommit={value => saveStoredWidth(FILTERS_WIDTH_KEY, value)}
     />

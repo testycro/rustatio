@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { ChevronDown } from '@lucide/svelte';
 
   let {
@@ -75,7 +76,7 @@
       {#if value}
         {value}
       {:else}
-        <span class="text-muted-foreground">Select version...</span>
+        <span class="text-muted-foreground">{t('Select version...')}</span>
       {/if}
     </span>
     <ChevronDown

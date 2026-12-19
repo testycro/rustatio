@@ -1,3 +1,4 @@
+import { t, getLocale } from '../i18n/index.js';
 import { resolvePresetClient } from '../clients/clientCatalog.js';
 
 // Also resolves the client of the preset against the saved client definitions (latest version,
@@ -98,12 +99,12 @@ export function buildCustomPreset(
   { name, description = '', id, now = new Date(), useLatestClientVersion = true } = {}
 ) {
   if (!instance) {
-    throw new Error('Instance not found.');
+    throw new Error(t('Instance not found.'));
   }
 
   const trimmedName = name?.trim();
   if (!trimmedName) {
-    throw new Error('Please enter a preset name.');
+    throw new Error(t('Please enter a preset name.'));
   }
 
   const createdAt =
@@ -113,7 +114,10 @@ export function buildCustomPreset(
     id: id || `custom-${Date.now()}`,
     name: trimmedName,
     description:
-      description.trim() || `Custom preset created on ${new Date(createdAt).toLocaleDateString()}`,
+      description.trim() ||
+      t('Custom preset created on {toLocaleDateString}', {
+        toLocaleDateString: new Date(createdAt).toLocaleDateString(getLocale()),
+      }),
     icon: 'star',
     custom: true,
     created_at: createdAt,

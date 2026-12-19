@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import { Timer, Upload, Download, TrendingUp, TrendingDown, Percent } from '@lucide/svelte';
 
@@ -26,7 +27,7 @@
     <span
       class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      Session
+      {t('Session')}
     </span>
     {#if stats.elapsed_time}
       <span class="tabular-nums text-[0.625rem] text-muted-foreground">
@@ -42,7 +43,7 @@
         class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
       >
         <Upload size={10} class="text-stat-upload" />
-        Uploaded
+        {t('Uploaded')}
       </div>
       <div class="text-sm font-semibold tabular-nums text-stat-upload">
         {formatBytes(stats.session_uploaded)}
@@ -53,7 +54,7 @@
         class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
       >
         <Download size={10} class="text-stat-download" />
-        Downloaded
+        {t('Downloaded')}
       </div>
       <div class="text-sm font-semibold tabular-nums text-stat-download">
         {formatBytes(stats.session_downloaded)}
@@ -68,7 +69,7 @@
         class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
       >
         <TrendingUp size={10} class="text-stat-upload" />
-        Avg upload
+        {t('Avg upload')}
       </div>
       <div class="text-[0.6875rem] tabular-nums text-foreground">
         {(stats.average_upload_rate ?? 0).toFixed(1)}
@@ -80,7 +81,7 @@
         class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
       >
         <TrendingDown size={10} class="text-stat-download" />
-        Avg download
+        {t('Avg download')}
       </div>
       <div class="text-[0.6875rem] tabular-nums text-foreground">
         {(stats.average_download_rate ?? 0).toFixed(1)}
@@ -96,7 +97,7 @@
         class="flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
       >
         <Percent size={10} class="text-stat-ratio" />
-        Session ratio
+        {t('Session ratio')}
       </span>
       <span class="text-sm font-semibold tabular-nums text-stat-ratio">
         {ratioDisplay()}

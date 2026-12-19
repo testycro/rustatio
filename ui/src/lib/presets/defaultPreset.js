@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { api } from '$lib/api.js';
 import { normalizePreset } from '$lib/presets/customPreset.js';
 
@@ -65,7 +66,7 @@ export async function refreshDefaultPreset() {
 
 export async function setDefaultPreset(preset) {
   if (!preset || !preset.id || !preset.settings) {
-    throw new Error('Invalid preset object');
+    throw new Error(t('Invalid preset object'));
   }
 
   const data = normalizePreset({

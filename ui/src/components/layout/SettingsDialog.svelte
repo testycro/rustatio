@@ -1,4 +1,5 @@
 <script>
+  import { t, LANGUAGES, getLanguagePreference, setLanguage } from '$lib/i18n/index.js';
   import { instances, activeInstanceId, instanceActions } from '$lib/core/instanceStore.js';
   import { sameId } from '$lib/core/utils.js';
   import { get } from 'svelte/store';
@@ -156,7 +157,7 @@
       proxyForm = formFromSettings(await api.getProxySettings());
       proxyError = '';
     } catch (e) {
-      proxyError = `Failed to load proxy settings: ${errorText(e)}`;
+      proxyError = t('Failed to load proxy settings: {errorText}', { errorText: errorText(e) });
     }
   }
 
@@ -170,10 +171,10 @@
       const payload = settingsFromForm(proxyForm);
       await api.setProxySettings(payload);
       proxyForm = formFromSettings(payload);
-      proxyMessage = 'Proxy settings saved and applied to instances';
+      proxyMessage = t('Proxy settings saved and applied to instances');
       window.dispatchEvent(new Event('rustatio:refresh-network-status'));
     } catch (e) {
-      proxyError = `Failed to save proxy settings: ${errorText(e)}`;
+      proxyError = t('Failed to save proxy settings: {errorText}', { errorText: errorText(e) });
     } finally {
       proxySaving = false;
     }
@@ -188,10 +189,10 @@
     try {
       const result = await api.testProxy(settingsFromForm(proxyForm));
       proxyMessage = result?.ip
-        ? `Proxy connected - egress IP: ${result.ip}`
-        : 'Proxy connection succeeded';
+        ? t('Proxy connected - egress IP: {ip}', { ip: result.ip })
+        : t('Proxy connection succeeded');
     } catch (e) {
-      proxyError = `Proxy test failed: ${errorText(e)}`;
+      proxyError = t('Proxy test failed: {errorText}', { errorText: errorText(e) });
     } finally {
       proxyTesting = false;
     }
@@ -207,14 +208,14 @@
 
   // Default preset state
   let defaultPresetId = $state(getDefaultPresetId());
-  let defaultPresetName = $state(getDefaultPreset()?.name || 'Rustatio defaults');
+  let defaultPresetName = $state(getDefaultPreset()?.name || t('Rustatio defaults'));
 
   async function loadPresetState() {
     try {
       customPresets = normalizePresets((await api.listCustomPresets()) || []);
       const preset = await refreshDefaultPreset();
       defaultPresetId = preset?.id || null;
-      defaultPresetName = preset?.name || 'Rustatio defaults';
+      defaultPresetName = preset?.name || t('Rustatio defaults');
     } catch (e) {
       console.warn('Failed to load preset state:', e);
     }
@@ -223,13 +224,13 @@
   async function setAsDefault(preset) {
     await setDefaultPreset(preset);
     defaultPresetId = preset.id;
-    defaultPresetName = preset.name || 'Unnamed preset';
+    defaultPresetName = preset.name || t('Unnamed preset');
   }
 
   async function clearDefault() {
     await clearDefaultPreset();
     defaultPresetId = null;
-    defaultPresetName = 'Rustatio defaults';
+    defaultPresetName = t('Rustatio defaults');
   }
 
   $effect(() => {
@@ -302,13 +303,13 @@
   function getActiveInstanceOrThrow() {
     const active = get(activeInstanceId);
     if (active === null) {
-      throw new Error('No active instance. Select an instance first.');
+      throw new Error(t('No active instance. Select an instance first.'));
     }
 
     const currentItems = get(instances);
     const instance = currentItems.find(i => sameId(i.id, active));
     if (!instance) {
-      throw new Error('Instance not found.');
+      throw new Error(t('Instance not found.'));
     }
 
     return instance;
@@ -364,8 +365,8 @@
       }
 
       exportSuccess = setDefault
-        ? `Preset "${preset.name}" saved and set as default`
-        : `Preset "${preset.name}" saved successfully`;
+        ? t('Preset "{name}" saved and set as default', { name: preset.name })
+        : t('Preset "{name}" saved successfully', { name: preset.name });
       showSaveDialog = false;
     } catch (err) {
       exportError = err.message;
@@ -409,13 +410,13 @@
         if (filePath) {
           const { invoke } = await import('@tauri-apps/api/core');
           await invoke('write_file', { path: filePath, contents: jsonString });
-          exportSuccess = 'Config exported successfully';
+          exportSuccess = t('Config exported successfully');
           showExportDialog = false;
         }
       } catch (err) {
         console.error('Export failed:', err);
         // Tauri commands reject with a plain string, not an Error
-        exportError = `Export failed: ${err?.message ?? err}`;
+        exportError = t('Export failed: {value}', { value: err?.message ?? err });
       }
     } else {
       // Browser: use download with suggested filename
@@ -431,11 +432,11 @@
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
 
-        exportSuccess = 'Config exported successfully';
+        exportSuccess = t('Config exported successfully');
         showExportDialog = false;
       } catch (err) {
         console.error('Export failed:', err);
-        exportError = `Export failed: ${err?.message ?? err}`;
+        exportError = t('Export failed: {value}', { value: err?.message ?? err });
       }
     }
   }
@@ -497,7 +498,7 @@
         typeof data.settings !== 'object' ||
         Array.isArray(data.settings)
       ) {
-        throw new Error('Invalid preset file format');
+        throw new Error(t('Invalid preset file format'));
       }
 
       // Only the known settings: the file may come from anyone
@@ -507,7 +508,7 @@
       if (problem) {
         const accepted = await askClientFallback(problem);
         if (!accepted) {
-          importError = 'Import cancelled: the client of the preset is not available.';
+          importError = t('Import cancelled: the client of the preset is not available.');
           return;
         }
         presetSettings = applyPresetClientFallback(presetSettings, problem);
@@ -516,9 +517,9 @@
       // Create custom preset object
       const newPreset = normalizePreset({
         id: `custom-${Date.now()}`,
-        name: (typeof data.name === 'string' && data.name.trim()) || 'Imported Preset',
+        name: (typeof data.name === 'string' && data.name.trim()) || t('Imported Preset'),
         description:
-          (typeof data.description === 'string' && data.description) || 'Imported custom preset',
+          (typeof data.description === 'string' && data.description) || t('Imported custom preset'),
         icon: (typeof data.icon === 'string' && data.icon) || 'folder',
         custom: true,
         created_at: data.created_at || data.createdAt || new Date().toISOString(),
@@ -532,10 +533,10 @@
       const usedClient =
         `${newPreset.settings.selectedClient} ${newPreset.settings.selectedClientVersion ?? ''}`.trim();
       importSuccess = problem
-        ? `Preset "${newPreset.name}" imported with ${usedClient}`
-        : `Preset "${newPreset.name}" imported successfully`;
+        ? t('Preset "{name}" imported with {usedClient}', { name: newPreset.name, usedClient })
+        : t('Preset "{name}" imported successfully', { name: newPreset.name });
     } catch (err) {
-      importError = `Failed to import: ${err.message}`;
+      importError = t('Failed to import: {message}', { message: err.message });
     } finally {
       // Reset file input
       if (fileInput) fileInput.value = '';
@@ -568,7 +569,7 @@
       openEditPreset(copy);
     } catch (err) {
       console.error('Failed to duplicate preset:', err);
-      alert(err?.message || 'Failed to duplicate preset');
+      alert(err?.message || t('Failed to duplicate preset'));
     }
   }
 
@@ -611,15 +612,15 @@
             id="settings-title"
             class="text-xs font-semibold uppercase tracking-wider text-foreground"
           >
-            Settings
+            {t('Settings')}
           </h2>
-          <p class="text-[0.625rem] text-muted-foreground">Presets and configuration</p>
+          <p class="text-[0.625rem] text-muted-foreground">{t('Presets and configuration')}</p>
         </div>
       </div>
       <button
         onclick={close}
         class="flex h-6 w-6 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        aria-label="Close dialog"
+        aria-label={t('Close dialog')}
       >
         <X size={14} />
       </button>
@@ -634,7 +635,7 @@
           : 'text-muted-foreground hover:text-foreground'}"
         onclick={() => (activeTab = 'general')}
       >
-        General
+        {t('General')}
       </button>
       {#if proxySupported}
         <button
@@ -644,7 +645,7 @@
             : 'text-muted-foreground hover:text-foreground'}"
           onclick={() => (activeTab = 'connection')}
         >
-          Connection
+          {t('Connection')}
         </button>
       {/if}
       {#if clientsSupported}
@@ -655,7 +656,7 @@
             : 'text-muted-foreground hover:text-foreground'}"
           onclick={() => (activeTab = 'clients')}
         >
-          Clients
+          {t('Clients')}
         </button>
       {/if}
       <button
@@ -665,7 +666,7 @@
           : 'text-muted-foreground hover:text-foreground'}"
         onclick={() => (activeTab = 'presets')}
       >
-        Presets
+        {t('Presets')}
       </button>
       <button
         class="flex-1 cursor-pointer px-3 py-1.5 text-[0.6875rem] font-medium transition-colors {activeTab ===
@@ -674,7 +675,7 @@
           : 'text-muted-foreground hover:text-foreground'}"
         onclick={() => (activeTab = 'tips')}
       >
-        Detection tips
+        {t('Detection tips')}
       </button>
     </div>
 
@@ -684,7 +685,7 @@
         <!-- General Settings Tab -->
         <div class="space-y-3">
           <p class="text-[0.6875rem] text-muted-foreground">
-            Configure general application settings.
+            {t('Configure general application settings.')}
           </p>
 
           <!-- Log Level Section -->
@@ -692,15 +693,16 @@
             <h3
               class="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
             >
-              Log level
+              {t('Log level')}
             </h3>
             <p class="mb-2.5 text-[0.6875rem] text-muted-foreground">
-              Set the verbosity of logs displayed in the console. Higher levels show more detailed
-              information for debugging.
+              {t(
+                'Set the verbosity of logs displayed in the console. Higher levels show more detailed information for debugging.'
+              )}
             </p>
             <div class="flex items-center gap-4">
               <label for="logLevel" class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground"
-                >Level</label
+                >{t('Level')}</label
               >
               <select
                 id="logLevel"
@@ -708,22 +710,25 @@
                 onchange={e => saveLogLevel(e.target.value)}
                 class="h-8 w-40 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none"
               >
-                <option value="error">Error</option>
-                <option value="warn">Warning</option>
-                <option value="info">Info</option>
-                <option value="debug">Debug</option>
-                <option value="trace">Trace</option>
+                <option value="error">{t('Error')}</option>
+                <option value="warn">{t('Warning')}</option>
+                <option value="info">{t('Info')}</option>
+                <option value="debug">{t('Debug')}</option>
+                <option value="trace">{t('Trace')}</option>
               </select>
             </div>
             <div class="mt-3 text-xs text-muted-foreground space-y-1">
-              <p><strong>Error:</strong> Only critical errors</p>
-              <p><strong>Warning:</strong> Errors and warnings</p>
-              <p><strong>Info:</strong> General information (default)</p>
-              <p><strong>Debug:</strong> Detailed debugging information</p>
-              <p><strong>Trace:</strong> Very verbose, includes all internal operations</p>
+              <p><strong>{t('Error:')}</strong> {t('Only critical errors')}</p>
+              <p><strong>{t('Warning:')}</strong> {t('Errors and warnings')}</p>
+              <p><strong>{t('Info:')}</strong> {t('General information (default)')}</p>
+              <p><strong>{t('Debug:')}</strong> {t('Detailed debugging information')}</p>
+              <p>
+                <strong>{t('Trace:')}</strong>
+                {t('Very verbose, includes all internal operations')}
+              </p>
             </div>
             <p class="mt-3 text-xs text-muted-foreground italic">
-              Note: Log level changes apply to the backend.
+              {t('Note: Log level changes apply to the backend.')}
             </p>
           </div>
 
@@ -733,15 +738,16 @@
               <h3
                 class="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
               >
-                Window Behavior
+                {t('Window Behavior')}
               </h3>
               <p class="mb-2.5 text-[0.6875rem] text-muted-foreground">
-                Choose the action that occurs when you click the window close button.
+                {t('Choose the action that occurs when you click the window close button.')}
               </p>
               <div class="flex items-center gap-4">
                 <label
                   for="closeBehavior"
-                  class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">On Close</label
+                  class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground"
+                  >{t('On Close')}</label
                 >
                 <select
                   id="closeBehavior"
@@ -749,33 +755,69 @@
                   onchange={e => saveCloseBehavior(e.target.value)}
                   class="h-8 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none w-56"
                 >
-                  <option value="prompt">Ask every time</option>
-                  <option value="tray">Minimize to tray</option>
-                  <option value="quit">Quit application</option>
+                  <option value="prompt">{t('Ask every time')}</option>
+                  <option value="tray">{t('Minimize to tray')}</option>
+                  <option value="quit">{t('Quit application')}</option>
                 </select>
               </div>
               <div class="mt-3 text-xs text-muted-foreground space-y-1">
-                <p><strong>Ask every time:</strong> Show a prompt to choose action</p>
-                <p><strong>Minimize to tray:</strong> Keep app running in background</p>
-                <p><strong>Quit application:</strong> Completely close the application</p>
+                <p><strong>{t('Ask every time:')}</strong> {t('Show a prompt to choose action')}</p>
+                <p>
+                  <strong>{t('Minimize to tray:')}</strong>
+                  {t('Keep app running in background')}
+                </p>
+                <p>
+                  <strong>{t('Quit application:')}</strong>
+                  {t('Completely close the application')}
+                </p>
               </div>
             </div>
           {/if}
+
+          <!-- Language Section -->
+          <div class="border border-border p-3">
+            <h3
+              class="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+            >
+              {t('Language')}
+            </h3>
+            <p class="mb-2.5 text-[0.6875rem] text-muted-foreground">
+              {t('Interface language. The page reloads when you change it.')}
+            </p>
+            <div class="flex items-center gap-4">
+              <label
+                for="languageSelect"
+                class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground"
+                >{t('Language')}</label
+              >
+              <select
+                id="languageSelect"
+                value={getLanguagePreference()}
+                onchange={e => setLanguage(e.target.value)}
+                class="h-8 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none w-56"
+              >
+                <option value="auto">{t('Automatic (browser language)')}</option>
+                {#each LANGUAGES as language (language.code)}
+                  <option value={language.code}>{language.name}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
 
           <!-- Theme Section -->
           <div class="border border-border p-3">
             <h3
               class="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
             >
-              Theme
+              {t('Theme')}
             </h3>
             <p class="mb-2.5 text-[0.6875rem] text-muted-foreground">
-              Choose your preferred color theme.
+              {t('Choose your preferred color theme.')}
             </p>
             <div class="flex items-center gap-4">
               <label
                 for="themeSelect"
-                class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">Theme</label
+                class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">{t('Theme')}</label
               >
               <ThemeSelect
                 id="themeSelect"
@@ -789,19 +831,19 @@
               {THEMES[getTheme()]?.description || ''}
             </p>
             <p class="mt-3 mb-2 text-[0.6875rem] text-muted-foreground">
-              Automatic light and dark pair, applied when Theme is Automatic (follows your OS
-              preference). Changing either one switches Theme to Automatic; picking a theme above
-              updates both to its family counterparts.
+              {t(
+                'Automatic light and dark pair, applied when Theme is Automatic (follows your OS preference). Changing either one switches Theme to Automatic; picking a theme above updates both to its family counterparts.'
+              )}
             </p>
             <div class="flex items-center gap-4">
               <label
                 for="lightThemeSelect"
-                class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">Light</label
+                class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">{t('Light')}</label
               >
               <ThemeSelect
                 id="lightThemeSelect"
                 class="w-56"
-                label="Light theme"
+                label={t('Light theme')}
                 value={getLightTheme()}
                 themes={lightThemeIds}
                 onchange={selectLightTheme}
@@ -810,12 +852,12 @@
             <div class="mt-2 flex items-center gap-4">
               <label
                 for="darkThemeSelect"
-                class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">Dark</label
+                class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">{t('Dark')}</label
               >
               <ThemeSelect
                 id="darkThemeSelect"
                 class="w-56"
-                label="Dark theme"
+                label={t('Dark theme')}
                 value={getDarkTheme()}
                 themes={darkThemeIds}
                 onchange={selectDarkTheme}
@@ -828,17 +870,17 @@
             <h3
               class="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
             >
-              Interface
+              {t('Interface')}
             </h3>
             <p class="mb-2.5 text-[0.6875rem] text-muted-foreground">
-              Scale the whole interface up or down.
+              {t('Scale the whole interface up or down.')}
             </p>
             <div class="flex items-center gap-4">
               <span
                 class="flex min-w-[3.75rem] items-center gap-1.5 text-[0.6875rem] text-muted-foreground"
               >
                 <Monitor size={12} />
-                Zoom
+                {t('Zoom')}
               </span>
               <div class="flex items-center gap-1">
                 <button
@@ -846,14 +888,14 @@
                   class="flex h-6 w-6 cursor-pointer items-center justify-center border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                   onclick={zoomOut}
                   disabled={zoomValue <= ZOOM_MIN}
-                  title="Zoom out"
-                  aria-label="Zoom out"
+                  title={t('Zoom out')}
+                  aria-label={t('Zoom out')}
                 >
                   <ZoomOut size={12} />
                 </button>
                 <span
                   class="w-10 text-center text-xs font-semibold tabular-nums text-foreground"
-                  title="Interface zoom"
+                  title={t('Interface zoom')}
                 >
                   {zoomPct}%
                 </span>
@@ -862,8 +904,8 @@
                   class="flex h-6 w-6 cursor-pointer items-center justify-center border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                   onclick={zoomIn}
                   disabled={zoomValue >= ZOOM_MAX}
-                  title="Zoom in"
-                  aria-label="Zoom in"
+                  title={t('Zoom in')}
+                  aria-label={t('Zoom in')}
                 >
                   <ZoomIn size={12} />
                 </button>
@@ -872,15 +914,22 @@
                   class="ml-1 h-6 cursor-pointer border border-border px-2 text-[0.625rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                   onclick={resetZoom}
                   disabled={zoomPct === 100}
-                  title="Reset zoom to 100%"
+                  title={t('Reset zoom to 100%')}
                 >
-                  Reset
+                  {t('Reset')}
                 </button>
               </div>
             </div>
             <p class="mt-2 text-[0.625rem] leading-4 text-muted-foreground">
-              Shortcuts: {modifierLabel} + / {modifierLabel} − · {modifierLabel} + wheel ·
-              {modifierLabel} 0 resets.
+              {t(
+                'Shortcuts: {modifierLabel} + / {modifierLabel2} − · {modifierLabel3} + wheel · {modifierLabel4} 0 resets.',
+                {
+                  modifierLabel,
+                  modifierLabel2: modifierLabel,
+                  modifierLabel3: modifierLabel,
+                  modifierLabel4: modifierLabel,
+                }
+              )}
             </p>
           </div>
         </div>
@@ -888,8 +937,9 @@
         <!-- Connection Settings Tab -->
         <div class="space-y-3">
           <p class="text-[0.6875rem] text-muted-foreground">
-            Route tracker traffic through a proxy instead of a full VPN. Changes apply to new and
-            running instances.
+            {t(
+              'Route tracker traffic through a proxy instead of a full VPN. Changes apply to new and running instances.'
+            )}
           </p>
 
           <label class="flex cursor-pointer items-center gap-2 text-xs text-foreground">
@@ -898,18 +948,20 @@
               bind:checked={proxyForm.enabled}
               class="h-3.5 w-3.5 cursor-pointer accent-foreground"
             />
-            Use a proxy for tracker traffic
+            {t('Use a proxy for tracker traffic')}
           </label>
 
           <fieldset class="border border-border p-3" disabled={!proxyForm.enabled}>
             <legend
               class="px-1 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
             >
-              Proxy Server
+              {t('Proxy Server')}
             </legend>
 
             <div class="flex flex-wrap items-center gap-2">
-              <label for="proxyType" class="text-[0.6875rem] text-muted-foreground">Type</label>
+              <label for="proxyType" class="text-[0.6875rem] text-muted-foreground"
+                >{t('Type')}</label
+              >
               <select
                 id="proxyType"
                 value={proxyForm.type}
@@ -921,7 +973,8 @@
                 {/each}
               </select>
 
-              <label for="proxyHost" class="ml-1 text-[0.6875rem] text-muted-foreground">Host</label
+              <label for="proxyHost" class="ml-1 text-[0.6875rem] text-muted-foreground"
+                >{t('Host')}</label
               >
               <input
                 id="proxyHost"
@@ -931,7 +984,9 @@
                 class="h-8 min-w-[8rem] flex-1 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none"
               />
 
-              <label for="proxyPort" class="text-[0.6875rem] text-muted-foreground">Port</label>
+              <label for="proxyPort" class="text-[0.6875rem] text-muted-foreground"
+                >{t('Port')}</label
+              >
               <input
                 id="proxyPort"
                 type="text"
@@ -952,7 +1007,7 @@
                 disabled={!socksLookupAvailable}
                 class="h-3.5 w-3.5 accent-foreground"
               />
-              Perform hostname lookup via proxy
+              {t('Perform hostname lookup via proxy')}
             </label>
 
             <fieldset class="mt-3 border border-border p-3">
@@ -965,14 +1020,14 @@
                     bind:checked={proxyForm.authentication}
                     class="h-3.5 w-3.5 cursor-pointer accent-foreground"
                   />
-                  Authentication
+                  {t('Authentication')}
                 </label>
               </legend>
 
               <div class="space-y-1.5">
                 <div class="flex items-center gap-2">
                   <label for="proxyUsername" class="w-20 text-[0.6875rem] text-muted-foreground"
-                    >Username</label
+                    >{t('Username')}</label
                   >
                   <input
                     id="proxyUsername"
@@ -984,7 +1039,7 @@
                 </div>
                 <div class="flex items-center gap-2">
                   <label for="proxyPassword" class="w-20 text-[0.6875rem] text-muted-foreground"
-                    >Password</label
+                    >{t('Password')}</label
                   >
                   <input
                     id="proxyPassword"
@@ -997,7 +1052,7 @@
               </div>
 
               <p class="mt-2 text-[0.625rem] text-muted-foreground">
-                Note: the password is saved unencrypted.
+                {t('Note: the password is saved unencrypted.')}
               </p>
             </fieldset>
           </fieldset>
@@ -1005,7 +1060,7 @@
           <div class="flex items-center gap-2">
             <Button size="sm" onclick={saveProxySettings} disabled={proxySaving}>
               <Save size={12} />
-              {proxySaving ? 'Saving...' : 'Save'}
+              {proxySaving ? 'Saving...' : t('Save')}
             </Button>
             <Button
               size="sm"
@@ -1013,7 +1068,7 @@
               onclick={testProxySettings}
               disabled={proxyTesting || !proxyForm.enabled || !proxyForm.host}
             >
-              {proxyTesting ? 'Testing...' : 'Test connection'}
+              {proxyTesting ? 'Testing...' : t('Test connection')}
             </Button>
           </div>
 
@@ -1024,8 +1079,9 @@
           {/if}
 
           <p class="text-xs text-muted-foreground">
-            SOCKS5/SOCKS4 with hostname lookup resolve DNS through the proxy (recommended). In
-            Docker, use the host address (e.g. host.docker.internal) instead of localhost.
+            {t(
+              'SOCKS5/SOCKS4 with hostname lookup resolve DNS through the proxy (recommended). In Docker, use the host address (e.g. host.docker.internal) instead of localhost.'
+            )}
           </p>
         </div>
       {:else if activeTab === 'clients'}
@@ -1037,13 +1093,13 @@
           <!-- Info box about Apply vs Default -->
           <div class="border border-border bg-background p-3">
             <p class="text-[0.6875rem] text-muted-foreground">
-              <span class="font-semibold text-foreground">Apply</span> applies a preset to the
-              current instance only.
-              <span class="font-semibold text-foreground">Set Default</span> makes new instances/torrents
-              use this preset's settings automatically.
+              <span class="font-semibold text-foreground">{t('Apply')}</span>
+              {t('applies a preset to the current instance only.')}
+              <span class="font-semibold text-foreground">{t('Set Default')}</span>
+              {t("makes new instances/torrents use this preset's settings automatically.")}
             </p>
             <p class="text-xs text-muted-foreground mt-2">
-              Default used for watch-folder imports:
+              {t('Default used for watch-folder imports:')}
               <span class="text-foreground font-medium">{defaultPresetName}</span>
             </p>
           </div>
@@ -1053,7 +1109,7 @@
             <h3
               class="mb-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
             >
-              Built-in Presets
+              {t('Built-in Presets')}
             </h3>
             <div class="space-y-3">
               {#each builtInPresets as preset (preset.id)}
@@ -1071,7 +1127,7 @@
                         <span
                           class="border border-primary/40 bg-primary/10 px-1.5 py-px text-[0.5625rem] font-semibold uppercase tracking-wider text-primary"
                         >
-                          Recommended
+                          {t('Recommended')}
                         </span>
                       {/if}
                     </div>
@@ -1082,33 +1138,33 @@
                           class="inline-flex items-center gap-1 border border-stat-upload/40 bg-stat-upload/10 px-1.5 py-0.5 text-[0.625rem] font-semibold text-stat-upload"
                         >
                           <Check size={14} strokeWidth={2.5} />
-                          Applied
+                          {t('Applied')}
                         </span>
                       {:else}
-                        <Button size="sm" onclick={() => applyPreset(preset)}>Apply</Button>
+                        <Button size="sm" onclick={() => applyPreset(preset)}>{t('Apply')}</Button>
                       {/if}
                       {#if defaultPresetId === preset.id}
                         <button
                           onclick={() => clearDefault()}
                           class="ml-1 cursor-pointer border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[0.625rem] font-medium text-primary transition-colors hover:bg-primary/20"
-                          title="Click to clear default"
+                          title={t('Click to clear default')}
                         >
-                          ★ Default
+                          {t('★ Default')}
                         </button>
                       {:else}
                         <button
                           onclick={() => setAsDefault(preset)}
                           class="ml-1 cursor-pointer border border-border px-1.5 py-0.5 text-[0.625rem] font-medium transition-colors hover:bg-muted"
-                          title="Set as default for new instances"
+                          title={t('Set as default for new instances')}
                         >
-                          Set Default
+                          {t('Set Default')}
                         </button>
                       {/if}
                       <button
                         onclick={() => duplicatePreset(preset)}
                         class="p-2 rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        aria-label="Duplicate preset"
-                        title="Duplicate as a custom preset"
+                        aria-label={t('Duplicate preset')}
+                        title={t('Duplicate as a custom preset')}
                       >
                         <Copy size={16} />
                       </button>
@@ -1120,10 +1176,12 @@
                   <!-- Settings preview -->
                   <div class="flex flex-wrap gap-2 text-xs mb-2">
                     <span class="px-2 py-1 bg-muted rounded"
-                      >↑ {preset.settings.uploadRate} KB/s</span
+                      >{t('↑ {uploadRate} KB/s', { uploadRate: preset.settings.uploadRate })}</span
                     >
                     <span class="px-2 py-1 bg-muted rounded"
-                      >↓ {preset.settings.downloadRate} KB/s</span
+                      >{t('↓ {downloadRate} KB/s', {
+                        downloadRate: preset.settings.downloadRate,
+                      })}</span
                     >
                     {#if preset.settings.randomizeRates}
                       <span class="px-2 py-1 bg-muted rounded"
@@ -1132,7 +1190,7 @@
                     {/if}
                     {#if preset.settings.progressiveRatesEnabled}
                       <span class="px-2 py-1 bg-stat-upload/20 text-stat-upload rounded"
-                        >Progressive</span
+                        >{t('Progressive')}</span
                       >
                     {/if}
                     {#if preset.settings.selectedClient}
@@ -1143,32 +1201,40 @@
                     <!-- Stop conditions -->
                     {#if preset.settings.stopAtRatioEnabled}
                       <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                        >Stop @ {preset.settings.stopAtRatio}x</span
+                        >{t('Stop @ {stopAtRatio}x', {
+                          stopAtRatio: preset.settings.stopAtRatio,
+                        })}</span
                       >
                     {/if}
                     {#if preset.settings.stopAtUploadedEnabled}
                       <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                        >Stop @ {preset.settings.stopAtUploadedGB} GB ↑</span
+                        >{t('Stop @ {stopAtUploadedGB} GB ↑', {
+                          stopAtUploadedGB: preset.settings.stopAtUploadedGB,
+                        })}</span
                       >
                     {/if}
                     {#if preset.settings.stopAtDownloadedEnabled}
                       <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                        >Stop @ {preset.settings.stopAtDownloadedGB} GB ↓</span
+                        >{t('Stop @ {stopAtDownloadedGB} GB ↓', {
+                          stopAtDownloadedGB: preset.settings.stopAtDownloadedGB,
+                        })}</span
                       >
                     {/if}
                     {#if preset.settings.stopAtSeedTimeEnabled}
                       <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                        >Stop @ {preset.settings.stopAtSeedTimeHours}h</span
+                        >{t('Stop @ {stopAtSeedTimeHours}h', {
+                          stopAtSeedTimeHours: preset.settings.stopAtSeedTimeHours,
+                        })}</span
                       >
                     {/if}
                     {#if preset.settings.idleWhenNoLeechers}
                       <span class="px-2 py-1 bg-purple-500/20 text-purple-500 rounded"
-                        >Idle: No Leechers</span
+                        >{t('Idle: No Leechers')}</span
                       >
                     {/if}
                     {#if preset.settings.idleWhenNoSeeders}
                       <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                        >Idle: No Seeders</span
+                        >{t('Idle: No Seeders')}</span
                       >
                     {/if}
                   </div>
@@ -1178,7 +1244,7 @@
                     <summary
                       class="cursor-pointer text-muted-foreground hover:text-foreground transition-colors"
                     >
-                      Why these settings?
+                      {t('Why these settings?')}
                     </summary>
                     <ul class="mt-2 space-y-1 text-muted-foreground pl-4">
                       {#each preset.tips as tip, tipIndex (tipIndex)}
@@ -1196,7 +1262,7 @@
             <h3
               class="mb-2 text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
             >
-              Custom Presets
+              {t('Custom Presets')}
             </h3>
 
             {#if customPresets.length > 0}
@@ -1215,7 +1281,7 @@
                         <span
                           class="border border-border bg-muted px-1.5 py-px text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
                         >
-                          Custom
+                          {t('Custom')}
                         </span>
                       </div>
                       <!-- Action buttons in header -->
@@ -1225,48 +1291,49 @@
                             class="inline-flex items-center gap-1 border border-stat-upload/40 bg-stat-upload/10 px-1.5 py-0.5 text-[0.625rem] font-semibold text-stat-upload"
                           >
                             <Check size={14} strokeWidth={2.5} />
-                            Applied
+                            {t('Applied')}
                           </span>
                         {:else}
-                          <Button size="sm" onclick={() => applyPreset(preset)}>Apply</Button>
+                          <Button size="sm" onclick={() => applyPreset(preset)}>{t('Apply')}</Button
+                          >
                         {/if}
                         {#if defaultPresetId === preset.id}
                           <button
                             onclick={() => clearDefault()}
                             class="cursor-pointer border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[0.625rem] font-medium text-primary transition-colors hover:bg-primary/20"
-                            title="Click to clear default"
+                            title={t('Click to clear default')}
                           >
-                            ★ Default
+                            {t('★ Default')}
                           </button>
                         {:else}
                           <button
                             onclick={() => setAsDefault(preset)}
                             class="cursor-pointer border border-border px-1.5 py-0.5 text-[0.625rem] font-medium transition-colors hover:bg-muted"
-                            title="Set as default for new instances"
+                            title={t('Set as default for new instances')}
                           >
-                            Set Default
+                            {t('Set Default')}
                           </button>
                         {/if}
                         <button
                           onclick={() => duplicatePreset(preset)}
                           class="p-2 rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                          aria-label="Duplicate preset"
-                          title="Duplicate preset"
+                          aria-label={t('Duplicate preset')}
+                          title={t('Duplicate preset')}
                         >
                           <Copy size={16} />
                         </button>
                         <button
                           onclick={() => openEditPreset(preset)}
                           class="p-2 rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                          aria-label="Edit preset"
-                          title="Edit preset"
+                          aria-label={t('Edit preset')}
+                          title={t('Edit preset')}
                         >
                           <Pencil size={16} />
                         </button>
                         <button
                           onclick={() => deleteCustomPreset(preset.id)}
                           class="p-2 rounded hover:bg-stat-leecher/10 text-muted-foreground hover:text-stat-leecher transition-colors"
-                          aria-label="Delete preset"
+                          aria-label={t('Delete preset')}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -1278,10 +1345,14 @@
                     <!-- Settings preview -->
                     <div class="flex flex-wrap gap-2 text-xs">
                       <span class="px-2 py-1 bg-muted rounded"
-                        >↑ {preset.settings.uploadRate} KB/s</span
+                        >{t('↑ {uploadRate} KB/s', {
+                          uploadRate: preset.settings.uploadRate,
+                        })}</span
                       >
                       <span class="px-2 py-1 bg-muted rounded"
-                        >↓ {preset.settings.downloadRate} KB/s</span
+                        >{t('↓ {downloadRate} KB/s', {
+                          downloadRate: preset.settings.downloadRate,
+                        })}</span
                       >
                       {#if preset.settings.randomizeRates}
                         <span class="px-2 py-1 bg-muted rounded"
@@ -1290,7 +1361,7 @@
                       {/if}
                       {#if preset.settings.progressiveRatesEnabled}
                         <span class="px-2 py-1 bg-stat-upload/20 text-stat-upload rounded"
-                          >Progressive</span
+                          >{t('Progressive')}</span
                         >
                       {/if}
                       {#if preset.settings.selectedClient}
@@ -1301,32 +1372,40 @@
                       <!-- Stop conditions -->
                       {#if preset.settings.stopAtRatioEnabled}
                         <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                          >Stop @ {preset.settings.stopAtRatio}x</span
+                          >{t('Stop @ {stopAtRatio}x', {
+                            stopAtRatio: preset.settings.stopAtRatio,
+                          })}</span
                         >
                       {/if}
                       {#if preset.settings.stopAtUploadedEnabled}
                         <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                          >Stop @ {preset.settings.stopAtUploadedGB} GB ↑</span
+                          >{t('Stop @ {stopAtUploadedGB} GB ↑', {
+                            stopAtUploadedGB: preset.settings.stopAtUploadedGB,
+                          })}</span
                         >
                       {/if}
                       {#if preset.settings.stopAtDownloadedEnabled}
                         <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                          >Stop @ {preset.settings.stopAtDownloadedGB} GB ↓</span
+                          >{t('Stop @ {stopAtDownloadedGB} GB ↓', {
+                            stopAtDownloadedGB: preset.settings.stopAtDownloadedGB,
+                          })}</span
                         >
                       {/if}
                       {#if preset.settings.stopAtSeedTimeEnabled}
                         <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                          >Stop @ {preset.settings.stopAtSeedTimeHours}h</span
+                          >{t('Stop @ {stopAtSeedTimeHours}h', {
+                            stopAtSeedTimeHours: preset.settings.stopAtSeedTimeHours,
+                          })}</span
                         >
                       {/if}
                       {#if preset.settings.idleWhenNoLeechers}
                         <span class="px-2 py-1 bg-purple-500/20 text-purple-500 rounded"
-                          >Idle: No Leechers</span
+                          >{t('Idle: No Leechers')}</span
                         >
                       {/if}
                       {#if preset.settings.idleWhenNoSeeders}
                         <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded"
-                          >Idle: No Seeders</span
+                          >{t('Idle: No Seeders')}</span
                         >
                       {/if}
                     </div>
@@ -1335,8 +1414,9 @@
               </div>
             {:else}
               <p class="mb-2.5 text-[0.6875rem] text-muted-foreground">
-                No custom presets yet. Save the current instance as a preset or import a preset
-                file.
+                {t(
+                  'No custom presets yet. Save the current instance as a preset or import a preset file.'
+                )}
               </p>
             {/if}
 
@@ -1344,9 +1424,9 @@
             <div class="space-y-3 border border-dashed border-border p-3">
               <!-- Save current config -->
               <div>
-                <h4 class="font-medium text-foreground mb-2">Save Current as Preset</h4>
+                <h4 class="font-medium text-foreground mb-2">{t('Save Current as Preset')}</h4>
                 <p class="mb-2 text-[0.6875rem] text-muted-foreground">
-                  Save the active instance configuration directly into your custom presets.
+                  {t('Save the active instance configuration directly into your custom presets.')}
                 </p>
                 <button
                   type="button"
@@ -1354,7 +1434,7 @@
                   class="cursor-pointer bg-primary px-2.5 py-1 text-[0.6875rem] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   <Save size={16} />
-                  Save Preset
+                  {t('Save Preset')}
                 </button>
                 {#if exportSuccess}
                   <p class="text-[0.6875rem] text-stat-upload">{exportSuccess}</p>
@@ -1363,9 +1443,11 @@
 
               <!-- Export current config -->
               <div class="border-t border-border pt-4">
-                <h4 class="font-medium text-foreground mb-2">Export Current Config</h4>
+                <h4 class="font-medium text-foreground mb-2">{t('Export Current Config')}</h4>
                 <p class="mb-2 text-[0.6875rem] text-muted-foreground">
-                  Save your current configuration as a JSON file that can be shared and imported.
+                  {t(
+                    'Save your current configuration as a JSON file that can be shared and imported.'
+                  )}
                 </p>
                 <button
                   type="button"
@@ -1373,13 +1455,13 @@
                   class="cursor-pointer bg-primary px-2.5 py-1 text-[0.6875rem] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   <Download size={16} />
-                  Export Config
+                  {t('Export Config')}
                 </button>
               </div>
 
               <!-- Import preset -->
               <div class="border-t border-border pt-4">
-                <h4 class="font-medium text-foreground mb-2">Import Preset File</h4>
+                <h4 class="font-medium text-foreground mb-2">{t('Import Preset File')}</h4>
                 <input
                   bind:this={fileInput}
                   type="file"
@@ -1393,7 +1475,7 @@
                   class="cursor-pointer border border-border px-2.5 py-1 text-[0.6875rem] font-medium transition-colors hover:bg-muted"
                 >
                   <Upload size={16} />
-                  Import Preset
+                  {t('Import Preset')}
                 </button>
                 {#if importError}
                   <p class="text-[0.6875rem] text-stat-leecher">{importError}</p>
@@ -1409,7 +1491,7 @@
         <!-- Detection Tips Tab -->
         <div class="space-y-4">
           <p class="mb-2.5 text-[0.6875rem] text-muted-foreground">
-            Follow these guidelines to minimize the risk of detection by private trackers.
+            {t('Follow these guidelines to minimize the risk of detection by private trackers.')}
           </p>
 
           {#each DETECTION_TIPS as tip (tip.id)}
@@ -1443,12 +1525,12 @@
         id="save-dialog-title"
         class="text-xs font-semibold uppercase tracking-wider text-foreground"
       >
-        Save preset
+        {t('Save preset')}
       </h3>
       <button
         onclick={() => (showSaveDialog = false)}
         class="p-1 flex h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        aria-label="Close dialog"
+        aria-label={t('Close dialog')}
       >
         <X size={18} />
       </button>
@@ -1460,13 +1542,13 @@
           for="save-preset-name"
           class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
         >
-          Preset Name <span class="text-stat-leecher">*</span>
+          {t('Preset Name')} <span class="text-stat-leecher">*</span>
         </label>
         <input
           id="save-preset-name"
           type="text"
           bind:value={exportPresetName}
-          placeholder="e.g., My Tracker Config"
+          placeholder={t('e.g., My Tracker Config')}
           class="w-full h-8 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none"
         />
       </div>
@@ -1476,12 +1558,12 @@
           for="save-preset-description"
           class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
         >
-          Description <span class="text-muted-foreground text-xs">(optional)</span>
+          {t('Description')} <span class="text-muted-foreground text-xs">{t('(optional)')}</span>
         </label>
         <textarea
           id="save-preset-description"
           bind:value={exportPresetDescription}
-          placeholder="Describe what this preset is for..."
+          placeholder={t('Describe what this preset is for...')}
           rows="2"
           class="w-full h-8 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none resize-none"
         ></textarea>
@@ -1494,9 +1576,9 @@
           bind:checked={exportUseLatestVersion}
         />
         <span>
-          Always use the latest version of the client
+          {t('Always use the latest version of the client')}
           <span class="block text-[0.6875rem] text-muted-foreground">
-            Newest saved version when applied, or the default client if this one was deleted.
+            {t('Newest saved version when applied, or the default client if this one was deleted.')}
           </span>
         </span>
       </label>
@@ -1512,21 +1594,21 @@
         onclick={() => (showSaveDialog = false)}
         class="cursor-pointer border border-border px-2.5 py-1 text-[0.6875rem] font-medium transition-colors hover:bg-muted"
       >
-        Cancel
+        {t('Cancel')}
       </button>
       <button
         type="button"
         onclick={() => savePreset(false)}
         class="cursor-pointer border border-border px-2.5 py-1 text-[0.6875rem] font-medium transition-colors hover:bg-muted"
       >
-        Save
+        {t('Save')}
       </button>
       <button
         type="button"
         onclick={() => savePreset(true)}
         class="cursor-pointer bg-primary px-2.5 py-1 text-[0.6875rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
       >
-        Save and Set Default
+        {t('Save and Set Default')}
       </button>
     </div>
   </BaseModal>
@@ -1534,13 +1616,13 @@
 
 <ConfirmDialog
   bind:open={clientFallbackOpen}
-  title="Client not available"
+  title={t('Client not available')}
   message={clientFallbackProblem ? describePresetClientProblem(clientFallbackProblem) : ''}
   kind="warning"
-  cancelLabel="Cancel import"
+  cancelLabel={t('Cancel import')}
   confirmLabel={clientFallbackProblem?.kind === 'missing-version'
-    ? 'Use latest version'
-    : 'Use default client'}
+    ? t('Use latest version')
+    : t('Use default client')}
   onCancel={() => answerClientFallback(false)}
   onConfirm={() => answerClientFallback(true)}
 />
@@ -1567,12 +1649,12 @@
         id="export-dialog-title"
         class="text-xs font-semibold uppercase tracking-wider text-foreground"
       >
-        Export preset
+        {t('Export preset')}
       </h3>
       <button
         onclick={() => (showExportDialog = false)}
         class="p-1 flex h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        aria-label="Close dialog"
+        aria-label={t('Close dialog')}
       >
         <X size={18} />
       </button>
@@ -1585,13 +1667,13 @@
           for="preset-name"
           class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
         >
-          Preset Name <span class="text-stat-leecher">*</span>
+          {t('Preset Name')} <span class="text-stat-leecher">*</span>
         </label>
         <input
           id="preset-name"
           type="text"
           bind:value={exportPresetName}
-          placeholder="e.g., My Tracker Config"
+          placeholder={t('e.g., My Tracker Config')}
           class="w-full h-8 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none"
         />
       </div>
@@ -1601,12 +1683,12 @@
           for="preset-description"
           class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
         >
-          Description <span class="text-muted-foreground text-xs">(optional)</span>
+          {t('Description')} <span class="text-muted-foreground text-xs">{t('(optional)')}</span>
         </label>
         <textarea
           id="preset-description"
           bind:value={exportPresetDescription}
-          placeholder="Describe what this preset is for..."
+          placeholder={t('Describe what this preset is for...')}
           rows="2"
           class="w-full h-8 border border-input bg-background px-2.5 text-xs text-foreground focus:border-ring focus:outline-none resize-none"
         ></textarea>
@@ -1619,9 +1701,9 @@
           bind:checked={exportUseLatestVersion}
         />
         <span>
-          Always use the latest version of the client
+          {t('Always use the latest version of the client')}
           <span class="block text-[0.6875rem] text-muted-foreground">
-            Newest saved version when applied, or the default client if this one was deleted.
+            {t('Newest saved version when applied, or the default client if this one was deleted.')}
           </span>
         </span>
       </label>
@@ -1638,14 +1720,14 @@
         onclick={() => (showExportDialog = false)}
         class="cursor-pointer border border-border px-2.5 py-1 text-[0.6875rem] font-medium transition-colors hover:bg-muted"
       >
-        Cancel
+        {t('Cancel')}
       </button>
       <button
         type="button"
         onclick={exportPreset}
         class="cursor-pointer bg-primary px-2.5 py-1 text-[0.6875rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
       >
-        Export
+        {t('Export')}
       </button>
     </div>
   </BaseModal>

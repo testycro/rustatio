@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { writable, get } from 'svelte/store';
 import { api } from '$lib/api';
 import { getDefaultPreset } from '$lib/presets/defaultPreset.js';
@@ -138,7 +139,7 @@ function createDefaultInstance(id, defaults = {}) {
       defaults.progressiveDurationHours !== undefined ? defaults.progressiveDurationHours : 1,
 
     // Status
-    statusMessage: 'Select a torrent file to begin',
+    statusMessage: t('Select a torrent file to begin'),
     statusType: 'warning',
   };
 }
@@ -378,20 +379,20 @@ function buildRestoredInstance(serverInst, statusMessage = 'restored from server
     instance.statusType = trackerIssue.statusType;
     instance.statusIcon = trackerIssue.statusIcon;
   } else if (instance.isPaused) {
-    instance.statusMessage = `Paused - ${statusMessage}`;
+    instance.statusMessage = t('Paused - {statusMessage}', { statusMessage });
     instance.statusType = 'paused';
     instance.statusIcon = 'pause';
   } else if (flags.isIdling) {
     const derived = getStatusFromStats(serverInst.stats);
-    instance.statusMessage = derived.statusMessage || 'Idling';
+    instance.statusMessage = derived.statusMessage || t('Idling');
     instance.statusType = derived.statusType || 'idle';
     instance.statusIcon = derived.statusIcon || null;
   } else if (instance.isRunning) {
-    instance.statusMessage = `Running - ${statusMessage}`;
+    instance.statusMessage = t('Running - {statusMessage}', { statusMessage });
     instance.statusType = 'running';
     instance.statusIcon = 'rocket';
   } else {
-    instance.statusMessage = 'Ready to start faking';
+    instance.statusMessage = t('Ready to start faking');
     instance.statusType = 'idle';
     instance.statusIcon = null;
   }
@@ -415,7 +416,7 @@ function buildMergedInstance(serverInst) {
   instance.isPaused = flags.isPaused;
 
   if (instance.isPaused) {
-    instance.statusMessage = 'Paused - added from watch folder';
+    instance.statusMessage = t('Paused - added from watch folder');
     instance.statusType = 'paused';
     instance.statusIcon = 'pause';
   } else if (flags.isIdling) {
@@ -426,11 +427,11 @@ function buildMergedInstance(serverInst) {
     instance.statusType = status.statusType;
     instance.statusIcon = status.statusIcon;
   } else if (instance.isRunning) {
-    instance.statusMessage = 'Running - added from watch folder';
+    instance.statusMessage = t('Running - added from watch folder');
     instance.statusType = 'running';
     instance.statusIcon = 'rocket';
   } else {
-    instance.statusMessage = 'Ready to start - added from watch folder';
+    instance.statusMessage = t('Ready to start - added from watch folder');
     instance.statusType = 'idle';
     instance.statusIcon = null;
   }
@@ -546,10 +547,10 @@ export const instanceActions = {
                 const torrent = await api.loadInstanceTorrent(instanceId, savedInst.torrentPath);
                 instance.torrent = torrent;
                 instance.torrentPath = savedInst.torrentPath;
-                instance.statusMessage = 'Ready to start faking';
+                instance.statusMessage = t('Ready to start faking');
                 instance.statusType = 'idle';
               } catch {
-                instance.statusMessage = 'Torrent file not found - please select again';
+                instance.statusMessage = t('Torrent file not found - please select again');
                 instance.statusType = 'warning';
               }
             } else {
@@ -557,10 +558,10 @@ export const instanceActions = {
               if (savedInst.torrent) {
                 instance.torrent = savedInst.torrent;
                 instance.torrentPath = savedInst.torrentPath;
-                instance.statusMessage = 'Ready to start faking';
+                instance.statusMessage = t('Ready to start faking');
                 instance.statusType = 'idle';
               } else {
-                instance.statusMessage = 'Please re-upload your torrent file';
+                instance.statusMessage = t('Please re-upload your torrent file');
                 instance.statusType = 'warning';
               }
             }
@@ -627,7 +628,9 @@ export const instanceActions = {
     const instanceToRemove = currentInstances.find(inst => sameId(inst.id, id));
     if (!force && instanceToRemove && instanceToRemove.source === 'watch_folder') {
       throw new Error(
-        'Cannot delete watch folder instance. Delete the torrent file from the watch folder instead.'
+        t(
+          'Cannot delete watch folder instance. Delete the torrent file from the watch folder instead.'
+        )
       );
     }
 
@@ -1023,23 +1026,23 @@ export const instanceActions = {
         instance.statusType = trackerIssue.statusType;
         instance.statusIcon = trackerIssue.statusIcon;
       } else if (instance.isPaused) {
-        instance.statusMessage = 'Paused';
+        instance.statusMessage = t('Paused');
         instance.statusType = 'paused';
         instance.statusIcon = 'pause';
       } else if (summaryState === 'idle') {
         const status = gridSummary?.isIdling ? getStatusFromStats(gridSummary) : getIdlingStatus();
         Object.assign(instance, status);
       } else if (instance.isRunning) {
-        instance.statusMessage = 'Actively faking ratio...';
+        instance.statusMessage = t('Actively faking ratio...');
         instance.statusType = 'running';
         instance.statusIcon = 'rocket';
       } else if (instance.torrent) {
-        instance.statusMessage = 'Ready to start faking';
+        instance.statusMessage = t('Ready to start faking');
         instance.statusType = 'idle';
       } else {
         instance.statusMessage = gridSummary.name
           ? 'Loaded from grid view'
-          : 'Select a torrent file to begin';
+          : t('Select a torrent file to begin');
         instance.statusType = gridSummary.name ? 'idle' : 'warning';
       }
 
@@ -1082,20 +1085,20 @@ export const instanceActions = {
           instance.statusType = trackerIssue.statusType;
           instance.statusIcon = trackerIssue.statusIcon;
         } else {
-          instance.statusMessage = 'Ready to start faking';
+          instance.statusMessage = t('Ready to start faking');
           instance.statusType = 'idle';
         }
       }
     } catch {
       instance.torrentPath = name || '';
-      instance.statusMessage = name ? 'Loaded from grid view' : 'Select a torrent file to begin';
+      instance.statusMessage = name ? 'Loaded from grid view' : t('Select a torrent file to begin');
       instance.statusType = name ? 'idle' : 'warning';
     }
 
     // If the import auto-started the instance, reflect that in the standard view
     if (importDefaults.autoStart) {
       instance.isRunning = true;
-      instance.statusMessage = 'Actively faking ratio...';
+      instance.statusMessage = t('Actively faking ratio...');
       instance.statusType = 'running';
     }
 
@@ -1121,15 +1124,15 @@ export const instanceActions = {
       updates.statusType = trackerIssue.statusType;
       updates.statusIcon = trackerIssue.statusIcon;
     } else if (isPaused) {
-      updates.statusMessage = 'Paused';
+      updates.statusMessage = t('Paused');
       updates.statusType = 'paused';
       updates.statusIcon = 'pause';
     } else if (isRunning) {
-      updates.statusMessage = 'Actively faking ratio...';
+      updates.statusMessage = t('Actively faking ratio...');
       updates.statusType = 'running';
       updates.statusIcon = 'rocket';
     } else if (isRunning === false) {
-      updates.statusMessage = 'Ready to start faking';
+      updates.statusMessage = t('Ready to start faking');
       updates.statusType = 'idle';
       updates.statusIcon = null;
     }

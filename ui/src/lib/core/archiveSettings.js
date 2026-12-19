@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { writable } from 'svelte/store';
 
 // "Archive the torrent file when deleting" settings, persisted between restarts.
@@ -54,6 +55,9 @@ archiveSettings.subscribe(value => {
 export function describeDeleteFailures(result) {
   const failed = Array.isArray(result?.failed) ? result.failed : [];
   if (failed.length === 0) return '';
-  const reasons = [...new Set(failed.map(entry => String(entry?.error ?? 'Unknown error')))];
-  return `${failed.length} instance(s) were not deleted:\n${reasons.join('\n')}`;
+  const reasons = [...new Set(failed.map(entry => String(entry?.error ?? t('Unknown error'))))];
+  return t('{count} instance(s) were not deleted:\n{join}', {
+    count: failed.length,
+    join: reasons.join('\n'),
+  });
 }

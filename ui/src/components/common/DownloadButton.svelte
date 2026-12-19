@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { onMount } from 'svelte';
   import Button from '$lib/components/ui/button.svelte';
   import { detectOS, getDownloadType } from '$lib/core/utils.js';
@@ -160,7 +161,7 @@
           toggleDropdown();
         }}
         class="ml-1 hover:bg-white/20 rounded px-1 transition-colors"
-        aria-label="Show download options"
+        aria-label={t('Show download options')}
       >
         <ChevronDown size={12} />
       </button>
@@ -196,7 +197,7 @@
           }}
         >
           <Github size={18} class="opacity-80" />
-          <span class="flex-1 text-left text-sm font-medium">View on GitHub</span>
+          <span class="flex-1 text-left text-sm font-medium">{t('View on GitHub')}</span>
           <ExternalLink size={14} />
         </a>
       </div>

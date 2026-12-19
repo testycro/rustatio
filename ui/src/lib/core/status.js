@@ -1,20 +1,21 @@
+import { t } from '../i18n/index.js';
 export function getIdlingReasonText(reason) {
   if (reason === 'stop_condition_met' || reason === 'stopConditionMet') {
-    return 'Stop condition met';
+    return t('Stop condition met');
   }
 
   if (reason === 'no_leechers' || reason === 'noLeechers') {
-    return 'No leechers available';
+    return t('No leechers available');
   }
 
   if (reason === 'no_seeders' || reason === 'noSeeders') {
-    return 'No seeders available';
+    return t('No seeders available');
   }
 
   return null;
 }
 
-export function getRunningStatus(message = 'Actively faking ratio...') {
+export function getRunningStatus(message = t('Actively faking ratio...')) {
   return {
     statusMessage: message,
     statusType: 'running',
@@ -22,7 +23,7 @@ export function getRunningStatus(message = 'Actively faking ratio...') {
   };
 }
 
-export function getPausedStatus(message = 'Paused') {
+export function getPausedStatus(message = t('Paused')) {
   return {
     statusMessage: message,
     statusType: 'paused',
@@ -50,15 +51,15 @@ export function getTrackerIssue(stats) {
   const statusMessage =
     message === 'Tracker unavailable' && retrySecs != null
       ? retrySecs > 0
-        ? `Tracker unavailable, retrying in ${retrySecs}s`
-        : 'Tracker unavailable, retrying now'
+        ? t('Tracker unavailable, retrying in {retrySecs}s', { retrySecs })
+        : t('Tracker unavailable, retrying now')
       : message;
 
   return {
     statusMessage,
     statusType: 'warning',
     statusIcon: null,
-    issueLabel: 'Tracker issue',
+    issueLabel: t('Tracker issue'),
   };
 }
 
@@ -66,7 +67,7 @@ export function getIdlingStatus(reason) {
   const text = getIdlingReasonText(reason);
 
   return {
-    statusMessage: text ? `Idling - ${text}` : 'Idling',
+    statusMessage: text ? t('Idling - {text}', { text }) : t('Idling'),
     statusType: 'idling',
     statusIcon: 'moon',
   };

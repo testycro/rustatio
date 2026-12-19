@@ -1,4 +1,5 @@
 <script>
+  import { t, getLocale } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Label from '$lib/components/ui/label.svelte';
@@ -45,7 +46,7 @@
 
   function formatTimestamp(timestamp) {
     const date = new Date(timestamp);
-    return date.toLocaleTimeString('en-US', { hour12: false });
+    return date.toLocaleTimeString(getLocale(), { hour12: false });
   }
 
   function getLogColors(level) {
@@ -101,7 +102,7 @@
       class="flex cursor-pointer items-center gap-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
       <Terminal size={12} />
-      Logs
+      {t('Logs')}
     </Label>
 
     {#if logs.length > 0}
@@ -131,7 +132,7 @@
           class="flex cursor-pointer items-center gap-1 border border-stat-danger/40 px-1.5 py-0.5 text-[0.625rem] text-stat-danger transition-colors hover:bg-stat-danger/10"
         >
           <Trash2 size={11} />
-          Clear
+          {t('Clear')}
         </button>
       {/if}
 
@@ -143,8 +144,8 @@
           }
         }}
         class="flex h-6 w-6 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        title={showLogs ? 'Collapse logs' : 'Expand logs'}
-        aria-label={showLogs ? 'Collapse logs' : 'Expand logs'}
+        title={showLogs ? t('Collapse logs') : t('Expand logs')}
+        aria-label={showLogs ? t('Collapse logs') : t('Expand logs')}
       >
         {#if showLogs}
           <ChevronDown size={13} />
@@ -161,9 +162,9 @@
       {#if logs.length === 0}
         <div class="p-6 text-center">
           <Terminal size={20} class="mx-auto mb-1.5 text-muted-foreground opacity-30" />
-          <p class="text-[0.6875rem] text-muted-foreground">No logs yet</p>
+          <p class="text-[0.6875rem] text-muted-foreground">{t('No logs yet')}</p>
           <p class="mt-0.5 text-[0.625rem] text-muted-foreground/60">
-            Application events will appear here
+            {t('Application events will appear here')}
           </p>
         </div>
       {:else}

@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { resolvePresetClient } from '../clients/clientCatalog.js';
 import { PRESET_INSTANCE_KEYS } from './customPreset.js';
 
@@ -39,14 +40,14 @@ export const PRESET_DEFAULTS = Object.freeze({
 });
 
 const POST_STOP_OPTIONS = [
-  { value: 'idle', label: 'Continue (idle)' },
-  { value: 'stop_seeding', label: 'Stop' },
-  { value: 'delete_instance', label: 'Delete instance' },
+  { value: 'idle', label: t('Continue (idle)') },
+  { value: 'stop_seeding', label: t('Stop') },
+  { value: 'delete_instance', label: t('Delete instance') },
 ];
 
 const TRACKER_ERROR_OPTIONS = [
-  { value: 'retry', label: 'Keep running, retry every 30s' },
-  { value: 'stop', label: 'Stop' },
+  { value: 'retry', label: t('Keep running, retry every 30s') },
+  { value: 'stop', label: t('Stop') },
 ];
 
 // Fields of the editor, by group. `showWhen` hides a field until a checkbox is ticked.
@@ -54,39 +55,39 @@ const TRACKER_ERROR_OPTIONS = [
 export const PRESET_FIELD_GROUPS = Object.freeze([
   {
     id: 'rates',
-    title: 'Rates',
+    title: t('Rates'),
     fields: [
-      { key: 'uploadRate', label: 'Upload rate', type: 'number', unit: 'KB/s', min: 0 },
-      { key: 'downloadRate', label: 'Download rate', type: 'number', unit: 'KB/s', min: 0 },
+      { key: 'uploadRate', label: t('Upload rate'), type: 'number', unit: 'KB/s', min: 0 },
+      { key: 'downloadRate', label: t('Download rate'), type: 'number', unit: 'KB/s', min: 0 },
       {
         key: 'completionPercent',
-        label: 'Initial completion',
+        label: t('Initial completion'),
         type: 'number',
         unit: '%',
         min: 0,
         max: 100,
       },
-      { key: 'port', label: 'Port', type: 'number', min: 1, max: 65535, integer: true },
-      { key: 'vpnPortSync', label: 'Sync the port with the VPN', type: 'boolean' },
+      { key: 'port', label: t('Port'), type: 'number', min: 1, max: 65535, integer: true },
+      { key: 'vpnPortSync', label: t('Sync the port with the VPN'), type: 'boolean' },
       {
         key: 'updateIntervalSeconds',
-        label: 'Update interval',
+        label: t('Update interval'),
         type: 'number',
         unit: 's',
         min: 1,
         integer: true,
       },
-      { key: 'scrapeInterval', label: 'Scrape interval', type: 'number', unit: 's', min: 1 },
+      { key: 'scrapeInterval', label: t('Scrape interval'), type: 'number', unit: 's', min: 1 },
     ],
   },
   {
     id: 'randomization',
-    title: 'Randomization',
+    title: t('Randomization'),
     fields: [
-      { key: 'randomizeRates', label: 'Randomize rates', type: 'boolean' },
+      { key: 'randomizeRates', label: t('Randomize rates'), type: 'boolean' },
       {
         key: 'randomRangePercent',
-        label: 'Range',
+        label: t('Range'),
         type: 'number',
         unit: '%',
         min: 0,
@@ -97,12 +98,12 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
   },
   {
     id: 'progressive',
-    title: 'Progressive rates',
+    title: t('Progressive rates'),
     fields: [
-      { key: 'progressiveRatesEnabled', label: 'Ramp the rates up', type: 'boolean' },
+      { key: 'progressiveRatesEnabled', label: t('Ramp the rates up'), type: 'boolean' },
       {
         key: 'targetUploadRate',
-        label: 'Target upload rate',
+        label: t('Target upload rate'),
         type: 'number',
         unit: 'KB/s',
         min: 0,
@@ -110,7 +111,7 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
       },
       {
         key: 'targetDownloadRate',
-        label: 'Target download rate',
+        label: t('Target download rate'),
         type: 'number',
         unit: 'KB/s',
         min: 0,
@@ -118,7 +119,7 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
       },
       {
         key: 'progressiveDurationHours',
-        label: 'Duration',
+        label: t('Duration'),
         type: 'number',
         unit: 'h',
         min: 0,
@@ -128,25 +129,25 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
   },
   {
     id: 'stop',
-    title: 'Stop conditions',
+    title: t('Stop conditions'),
     fields: [
-      { key: 'stopAtRatioEnabled', label: 'Stop at ratio', type: 'boolean' },
+      { key: 'stopAtRatioEnabled', label: t('Stop at ratio'), type: 'boolean' },
       {
         key: 'stopAtRatio',
-        label: 'Ratio',
+        label: t('Ratio'),
         type: 'number',
         min: 0,
         showWhen: 'stopAtRatioEnabled',
       },
       {
         key: 'randomizeRatio',
-        label: 'Randomize the ratio',
+        label: t('Randomize the ratio'),
         type: 'boolean',
         showWhen: 'stopAtRatioEnabled',
       },
       {
         key: 'randomRatioRangePercent',
-        label: 'Ratio range',
+        label: t('Ratio range'),
         type: 'number',
         unit: '%',
         min: 0,
@@ -154,44 +155,44 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
         showWhen: 'randomizeRatio',
         andShowWhen: 'stopAtRatioEnabled',
       },
-      { key: 'stopAtUploadedEnabled', label: 'Stop at uploaded', type: 'boolean' },
+      { key: 'stopAtUploadedEnabled', label: t('Stop at uploaded'), type: 'boolean' },
       {
         key: 'stopAtUploadedGB',
-        label: 'Uploaded',
+        label: t('Uploaded'),
         type: 'number',
         unit: 'GB',
         min: 0,
         showWhen: 'stopAtUploadedEnabled',
       },
-      { key: 'stopAtDownloadedEnabled', label: 'Stop at downloaded', type: 'boolean' },
+      { key: 'stopAtDownloadedEnabled', label: t('Stop at downloaded'), type: 'boolean' },
       {
         key: 'stopAtDownloadedGB',
-        label: 'Downloaded',
+        label: t('Downloaded'),
         type: 'number',
         unit: 'GB',
         min: 0,
         showWhen: 'stopAtDownloadedEnabled',
       },
-      { key: 'stopAtSeedTimeEnabled', label: 'Stop at seed time', type: 'boolean' },
+      { key: 'stopAtSeedTimeEnabled', label: t('Stop at seed time'), type: 'boolean' },
       {
         key: 'stopAtSeedTimeHours',
-        label: 'Seed time',
+        label: t('Seed time'),
         type: 'number',
         unit: 'h',
         min: 0,
         showWhen: 'stopAtSeedTimeEnabled',
       },
-      { key: 'idleWhenNoLeechers', label: 'Idle when there are no leechers', type: 'boolean' },
-      { key: 'idleWhenNoSeeders', label: 'Idle when there are no seeders', type: 'boolean' },
+      { key: 'idleWhenNoLeechers', label: t('Idle when there are no leechers'), type: 'boolean' },
+      { key: 'idleWhenNoSeeders', label: t('Idle when there are no seeders'), type: 'boolean' },
       {
         key: 'postStopAction',
-        label: 'When conditions are met',
+        label: t('When conditions are met'),
         type: 'select',
         options: POST_STOP_OPTIONS,
       },
       {
         key: 'trackerErrorAction',
-        label: 'On tracker error',
+        label: t('On tracker error'),
         type: 'select',
         options: TRACKER_ERROR_OPTIONS,
       },
@@ -238,26 +239,26 @@ export function createPresetDraft(preset, definitions = []) {
 
 function checkNumber(field, value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return `${field.label} must be a number.`;
+    return t('{label} must be a number.', { label: field.label });
   }
   if (field.integer && !Number.isInteger(value)) {
-    return `${field.label} must be a whole number.`;
+    return t('{label} must be a whole number.', { label: field.label });
   }
   if (field.min !== undefined && value < field.min) {
-    return `${field.label} must be at least ${field.min}.`;
+    return t('{label} must be at least {min}.', { label: field.label, min: field.min });
   }
   if (field.max !== undefined && value > field.max) {
-    return `${field.label} must be at most ${field.max}.`;
+    return t('{label} must be at most {max}.', { label: field.label, max: field.max });
   }
   return '';
 }
 
 // First problem of a draft, or '' when it can be saved. Hidden fields are not checked.
 export function validatePresetDraft(draft) {
-  if (!draft?.name?.trim()) return 'Please enter a preset name.';
+  if (!draft?.name?.trim()) return t('Please enter a preset name.');
 
   const settings = draft.settings || {};
-  if (!settings.selectedClient) return 'Please choose a client.';
+  if (!settings.selectedClient) return t('Please choose a client.');
 
   for (const field of ALL_FIELDS) {
     if (field.type !== 'number' || !isFieldVisible(field, settings)) continue;
@@ -290,7 +291,7 @@ export function buildEditedPreset(preset, draft, definitions = []) {
 // Name of a copy that no other preset uses: "Name (copy)", then "Name (copy 2)", ...
 export function uniqueCopyName(name, existingNames = []) {
   const taken = new Set(existingNames.map(item => String(item).trim().toLowerCase()));
-  const base = String(name ?? '').trim() || 'Preset';
+  const base = String(name ?? '').trim() || t('Preset');
 
   let candidate = `${base} (copy)`;
   for (let counter = 2; taken.has(candidate.toLowerCase()); counter += 1) {
@@ -304,7 +305,7 @@ export function uniqueCopyName(name, existingNames = []) {
 // the built-in presets (tips, "recommended") is not copied.
 export function buildDuplicatedPreset(preset, { id, now = new Date(), existingNames = [] } = {}) {
   if (!preset?.settings) {
-    throw new Error('Preset not found.');
+    throw new Error(t('Preset not found.'));
   }
 
   // eslint-disable-next-line no-unused-vars

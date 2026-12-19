@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 /**
  * Theme registry: pure data describing every theme Rustatio can render.
  *
@@ -57,11 +58,11 @@ export const DEFAULT_DARK_THEME = 'dark';
 // Available themes organized by category
 export const THEME_CATEGORIES = {
   default: {
-    name: 'Default',
+    name: t('Default'),
     themes: ['system', 'light', 'dark'],
   },
   old: {
-    name: 'Old',
+    name: t('Old'),
     themes: ['old-dark', 'old-light'],
   },
   catppuccin: {
@@ -87,16 +88,16 @@ export const THEMES = {
   // Default themes
   system: {
     id: 'system',
-    name: 'Automatic',
-    description: 'Follow the OS light/dark preference',
+    name: t('Automatic'),
+    description: t('Follow the OS light/dark preference'),
     isDark: null, // Determined by system
     category: 'default',
     icon: 'monitor',
   },
   light: {
     id: 'light',
-    name: 'Light',
-    description: 'Default light theme',
+    name: t('Light'),
+    description: t('Default light theme'),
     isDark: false,
     category: 'default',
     icon: 'sun',
@@ -104,8 +105,8 @@ export const THEMES = {
   },
   dark: {
     id: 'dark',
-    name: 'Dark',
-    description: 'Default dark theme',
+    name: t('Dark'),
+    description: t('Default dark theme'),
     isDark: true,
     category: 'default',
     icon: 'moon',
@@ -114,8 +115,8 @@ export const THEMES = {
   // Old themes (palette and geometry of the previous UI)
   'old-dark': {
     id: 'old-dark',
-    name: 'Old Dark',
-    description: 'Previous UI dark theme',
+    name: t('Old Dark'),
+    description: t('Previous UI dark theme'),
     isDark: true,
     category: 'old',
     icon: 'moon',
@@ -124,8 +125,8 @@ export const THEMES = {
   },
   'old-light': {
     id: 'old-light',
-    name: 'Old Light',
-    description: 'Previous UI light theme',
+    name: t('Old Light'),
+    description: t('Previous UI light theme'),
     isDark: false,
     category: 'old',
     icon: 'sun',
@@ -136,7 +137,7 @@ export const THEMES = {
   latte: {
     id: 'latte',
     name: 'Catppuccin Latte',
-    description: 'Light with warm tones',
+    description: t('Light with warm tones'),
     isDark: false,
     category: 'catppuccin',
     icon: 'sun',
@@ -146,7 +147,7 @@ export const THEMES = {
   frappe: {
     id: 'frappe',
     name: 'Catppuccin Frappé',
-    description: 'Muted dark theme',
+    description: t('Muted dark theme'),
     isDark: true,
     category: 'catppuccin',
     icon: 'coffee',
@@ -156,7 +157,7 @@ export const THEMES = {
   macchiato: {
     id: 'macchiato',
     name: 'Catppuccin Macchiato',
-    description: 'Medium contrast dark',
+    description: t('Medium contrast dark'),
     isDark: true,
     category: 'catppuccin',
     icon: 'droplet',
@@ -166,7 +167,7 @@ export const THEMES = {
   mocha: {
     id: 'mocha',
     name: 'Catppuccin Mocha',
-    description: 'The original dark',
+    description: t('The original dark'),
     isDark: true,
     category: 'catppuccin',
     icon: 'moon',
@@ -177,7 +178,7 @@ export const THEMES = {
   'tokyo-night': {
     id: 'tokyo-night',
     name: 'Tokyo Night',
-    description: 'Deep navy nights',
+    description: t('Deep navy nights'),
     isDark: true,
     category: 'tokyo-night',
     icon: 'moon-star',
@@ -187,7 +188,7 @@ export const THEMES = {
   'tokyo-storm': {
     id: 'tokyo-storm',
     name: 'Tokyo Night Storm',
-    description: 'Muted navy storm',
+    description: t('Muted navy storm'),
     isDark: true,
     category: 'tokyo-night',
     icon: 'cloud-moon',
@@ -197,7 +198,7 @@ export const THEMES = {
   'tokyo-moon': {
     id: 'tokyo-moon',
     name: 'Tokyo Night Moon',
-    description: 'Soft indigo nights',
+    description: t('Soft indigo nights'),
     isDark: true,
     category: 'tokyo-night',
     icon: 'sparkles',
@@ -207,7 +208,7 @@ export const THEMES = {
   'tokyo-light': {
     id: 'tokyo-light',
     name: 'Tokyo Night Light',
-    description: 'Daylight blue',
+    description: t('Daylight blue'),
     isDark: false,
     category: 'tokyo-night',
     icon: 'sun',
@@ -218,7 +219,7 @@ export const THEMES = {
   dracula: {
     id: 'dracula',
     name: 'Dracula',
-    description: 'Classic vivid dark',
+    description: t('Classic vivid dark'),
     isDark: true,
     category: 'dracula',
     icon: 'castle',
@@ -228,7 +229,7 @@ export const THEMES = {
   alucard: {
     id: 'alucard',
     name: 'Alucard',
-    description: 'Warm parchment light',
+    description: t('Warm parchment light'),
     isDark: false,
     category: 'dracula',
     icon: 'sun',
@@ -239,7 +240,7 @@ export const THEMES = {
   'gruvbox-dark': {
     id: 'gruvbox-dark',
     name: 'Gruvbox Dark',
-    description: 'Warm retro groove',
+    description: t('Warm retro groove'),
     isDark: true,
     category: 'gruvbox',
     icon: 'flame',
@@ -249,7 +250,7 @@ export const THEMES = {
   'gruvbox-light': {
     id: 'gruvbox-light',
     name: 'Gruvbox Light',
-    description: 'Retro cream light',
+    description: t('Retro cream light'),
     isDark: false,
     category: 'gruvbox',
     icon: 'sunrise',

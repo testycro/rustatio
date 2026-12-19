@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { getIdlingStatus, getStatusFromStats, getTrackerIssue } from './status.js';
 
 const STAT_KEYS = [
@@ -60,7 +61,7 @@ export function mergeSummary(instance, summary) {
     next.statusType = trackerIssue.statusType;
     next.statusIcon = trackerIssue.statusIcon;
   } else if (isPaused) {
-    next.statusMessage = 'Paused';
+    next.statusMessage = t('Paused');
     next.statusType = 'paused';
     next.statusIcon = 'pause';
   } else if (state === 'idle') {
@@ -72,11 +73,11 @@ export function mergeSummary(instance, summary) {
     next.statusType = status.statusType;
     next.statusIcon = status.statusIcon;
   } else if (isRunning) {
-    next.statusMessage = 'Actively faking ratio...';
+    next.statusMessage = t('Actively faking ratio...');
     next.statusType = 'running';
     next.statusIcon = 'rocket';
   } else {
-    next.statusMessage = 'Ready to start faking';
+    next.statusMessage = t('Ready to start faking');
     next.statusType = 'idle';
     next.statusIcon = null;
   }

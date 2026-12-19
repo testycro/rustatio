@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { cn } from '$lib/core/utils.js';
   import Button from '$lib/components/ui/button.svelte';
   import Input from '$lib/components/ui/input.svelte';
@@ -387,19 +388,19 @@
 
       if (importMode === 'files') {
         if (selectedFiles.length === 0) {
-          importResult = { error: 'No files selected' };
+          importResult = { error: t('No files selected') };
           return;
         }
         result = await gridActions.import(selectedFiles, config);
       } else if (useLocalFolderPicker) {
         if (localFolderFiles.length === 0) {
-          importResult = { error: 'No .torrent files found in selected folder' };
+          importResult = { error: t('No .torrent files found in selected folder') };
           return;
         }
         result = await gridActions.import(localFolderFiles, config);
       } else {
         if (!folderPath.trim()) {
-          importResult = { error: 'No folder path specified' };
+          importResult = { error: t('No folder path specified') };
           return;
         }
         result = await gridActions.importFolder(folderPath.trim(), config);
@@ -504,12 +505,12 @@
     <!-- Header -->
     <div class="flex items-center justify-between p-4 border-b border-border">
       <h2 class="text-xs font-semibold uppercase tracking-wider text-foreground">
-        Import torrents
+        {t('Import torrents')}
       </h2>
       <button
         onclick={close}
         class="p-1 rounded hover:bg-muted bg-transparent border-0 cursor-pointer"
-        aria-label="Close"
+        aria-label={t('Close')}
       >
         <X size={18} class="text-muted-foreground" />
       </button>
@@ -529,7 +530,7 @@
           onclick={() => (importMode = 'files')}
         >
           <Upload size={14} />
-          Files
+          {t('Files')}
         </button>
         <button
           class={cn(
@@ -541,7 +542,7 @@
           onclick={() => (importMode = 'folder')}
         >
           <FolderOpen size={14} />
-          Folder
+          {t('Folder')}
         </button>
       </div>
 
@@ -549,7 +550,7 @@
       {#if importMode === 'files'}
         <div
           role="region"
-          aria-label="Drop zone for torrent files"
+          aria-label={t('Drop zone for torrent files')}
           class="border border-dashed border-border p-4 text-center transition-colors hover:border-primary/40"
           ondrop={handleDrop}
           ondragover={handleDragOver}
@@ -557,8 +558,8 @@
           <Upload size={24} class="mx-auto mb-2 text-muted-foreground" />
           <p class="text-sm text-muted-foreground mb-2">
             {isTauri
-              ? 'Click to browse for .torrent files'
-              : 'Drag & drop .torrent files here, or click to browse'}
+              ? t('Click to browse for .torrent files')
+              : t('Drag & drop .torrent files here, or click to browse')}
           </p>
           {#if !isTauri}
             <input
@@ -579,7 +580,7 @@
               : () => document.getElementById('grid-file-input')?.click()}
           >
             {#snippet children()}
-              Browse Files
+              {t('Browse Files')}
             {/snippet}
           </Button>
         </div>
@@ -600,7 +601,9 @@
                 </button>
               </div>
             {/each}
-            <p class="text-xs text-muted-foreground">{selectedFiles.length} file(s) selected</p>
+            <p class="text-xs text-muted-foreground">
+              {t('{length} file(s) selected', { length: selectedFiles.length })}
+            </p>
           </div>
         {/if}
       {:else}
@@ -616,7 +619,7 @@
               )}
               onclick={() => (folderSource = 'local')}
             >
-              Local Computer
+              {t('Local Computer')}
             </button>
             <button
               class={cn(
@@ -627,7 +630,7 @@
               )}
               onclick={() => (folderSource = 'server')}
             >
-              Server Folder
+              {t('Server Folder')}
             </button>
           </div>
         {/if}
@@ -636,11 +639,13 @@
           <!-- Local folder: use webkitdirectory to select from the user's machine -->
           <div
             role="region"
-            aria-label="Select a folder from your computer"
+            aria-label={t('Select a folder from your computer')}
             class="border border-dashed border-border p-4 text-center transition-colors hover:border-primary/40"
           >
             <FolderOpen size={24} class="mx-auto mb-2 text-muted-foreground" />
-            <p class="text-sm text-muted-foreground mb-2">Select a folder from your computer</p>
+            <p class="text-sm text-muted-foreground mb-2">
+              {t('Select a folder from your computer')}
+            </p>
             <input
               type="file"
               webkitdirectory
@@ -656,7 +661,7 @@
               onclick={() => document.getElementById('grid-local-folder-input')?.click()}
             >
               {#snippet children()}
-                Browse Folder
+                {t('Browse Folder')}
               {/snippet}
             </Button>
           </div>
@@ -670,26 +675,28 @@
                 </div>
               {/each}
               <p class="text-xs text-muted-foreground">
-                {localFolderFiles.length} .torrent file(s) found
+                {t('{length} .torrent file(s) found', { length: localFolderFiles.length })}
               </p>
             </div>
           {/if}
         {:else}
           <!-- Server folder or Tauri: path-based folder import -->
           <div>
-            <Label>Folder Path</Label>
+            <Label>{t('Folder Path')}</Label>
             <div class="flex gap-2 mt-1">
-              <Input bind:value={folderPath} placeholder="/path/to/torrents" class="flex-1" />
+              <Input bind:value={folderPath} placeholder={t('/path/to/torrents')} class="flex-1" />
               {#if isTauri || isServer}
                 <Button size="sm" variant="secondary" onclick={handleBrowseFolder}>
                   {#snippet children()}
-                    Browse
+                    {t('Browse')}
                   {/snippet}
                 </Button>
               {/if}
             </div>
             <p class="text-xs text-muted-foreground mt-1">
-              All .torrent files in this {isServer ? 'server ' : ''}directory will be imported
+              {isServer
+                ? t('All .torrent files in this server directory will be imported')
+                : t('All .torrent files in this directory will be imported')}
             </p>
           </div>
         {/if}
@@ -698,7 +705,7 @@
       <!-- Preset Selection -->
       {#if allPresets.length > 0}
         <div>
-          <Label>Preset</Label>
+          <Label>{t('Preset')}</Label>
           <div class="relative mt-1" bind:this={presetDropdownRef}>
             <button
               type="button"
@@ -713,7 +720,7 @@
                     <span>{preset.name}</span>
                   {/if}
                 {:else}
-                  <span class="text-muted-foreground">None (manual config)</span>
+                  <span class="text-muted-foreground">{t('None (manual config)')}</span>
                 {/if}
               </span>
               <ChevronDown
@@ -735,7 +742,7 @@
                     ? 'bg-muted'
                     : ''}"
                 >
-                  <span class="text-muted-foreground">None (manual config)</span>
+                  <span class="text-muted-foreground">{t('None (manual config)')}</span>
                 </button>
                 {#each allPresets as preset (preset.id)}
                   <button
@@ -764,17 +771,17 @@
 
       <!-- Mode Selection -->
       <div>
-        <Label>Mode</Label>
+        <Label>{t('Mode')}</Label>
         <Select bind:value={mode} class="mt-1">
           {#snippet children()}
-            <option value="seed">Seed (100% complete)</option>
-            <option value="leech">Leech (0% complete)</option>
-            <option value="custom">Custom</option>
+            <option value="seed">{t('Seed (100% complete)')}</option>
+            <option value="leech">{t('Leech (0% complete)')}</option>
+            <option value="custom">{t('Custom')}</option>
           {/snippet}
         </Select>
         {#if mode === 'custom'}
           <div class="mt-2">
-            <Label>Completion %</Label>
+            <Label>{t('Completion %')}</Label>
             <Input type="number" bind:value={customPercent} min="0" max="100" class="mt-1" />
           </div>
         {/if}
@@ -786,8 +793,8 @@
         class="grid-cols-2"
         bind:uploadRate
         bind:downloadRate
-        uploadLabel="Upload Rate (KB/s)"
-        downloadLabel="Download Rate (KB/s)"
+        uploadLabel={t('Upload Rate (KB/s)')}
+        downloadLabel={t('Download Rate (KB/s)')}
         labelClass=""
         inputClass="mt-1 text-xs"
         inputStep="1"
@@ -799,8 +806,8 @@
         class="grid-cols-2"
         bind:updateIntervalSeconds
         bind:scrapeInterval
-        refreshLabel="Refresh Interval (sec)"
-        scrapeLabel="Scrape Interval (sec)"
+        refreshLabel={t('Refresh Interval (sec)')}
+        scrapeLabel={t('Scrape Interval (sec)')}
         labelClass=""
         inputClass="mt-1 text-xs"
         onRefreshBlur={handleRefreshIntervalBlur}
@@ -812,7 +819,7 @@
         <div class="mb-2 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             <ClientIcon clientId={selectedClient} size={16} />
-            <Label>Client</Label>
+            <Label>{t('Client')}</Label>
           </div>
           {#if vpnPortSyncVisible}
             <div class="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
@@ -822,8 +829,10 @@
                 id="grid-vpn-port-sync"
                 onchange={handleVpnPortSyncChange}
               />
-              <Label for="grid-vpn-port-sync" class="cursor-pointer">VPN sync</Label>
-              <InlineHelp text="Imported instances will sync their announce port from Gluetun." />
+              <Label for="grid-vpn-port-sync" class="cursor-pointer">{t('VPN sync')}</Label>
+              <InlineHelp
+                text={t('Imported instances will sync their announce port from Gluetun.')}
+              />
             </div>
           {/if}
         </div>
@@ -840,40 +849,39 @@
         >
           {#snippet portFooter()}
             {#if vpnPortSyncVisible && !networkStatusConfigured}
-              <p class="mt-1 text-[0.6875rem] text-amber-400">No VPN configured.</p>
+              <p class="mt-1 text-[0.6875rem] text-amber-400">{t('No VPN configured.')}</p>
             {:else if vpnPortSyncVisible && !vpnPortSyncEnabled && vpnPortSync}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
-                VPN sync is disabled on the server. Uncheck it or enable
-                <span class="font-mono">VPN_PORT_SYNC=on</span> and restart Rustatio.
+                {t('VPN sync is disabled on the server. Uncheck it or enable')}
+                <span class="font-mono">{t('VPN_PORT_SYNC=on')}</span>
+                {t('and restart Rustatio.')}
               </p>
             {:else if vpnPortSyncVisible && !vpnPortSyncEnabled}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
-                VPN sync is disabled on the server. Set <span class="font-mono"
-                  >VPN_PORT_SYNC=on</span
-                >
-                and restart Rustatio.
+                {t('VPN sync is disabled on the server. Set')}
+                <span class="font-mono">{t('VPN_PORT_SYNC=on')}</span>
+                {t('and restart Rustatio.')}
               </p>
             {:else if vpnPortSyncVisible && networkStatusUnavailable}
               <div class="mt-1 flex items-center gap-2 text-[0.6875rem] text-amber-400">
-                <span>Gluetun status is unavailable.</span>
+                <span>{t('Gluetun status is unavailable.')}</span>
                 <button
                   type="button"
                   class="underline underline-offset-2 hover:text-amber-300"
                   onclick={onRefreshNetworkStatus}
                 >
-                  Retry
+                  {t('Retry')}
                 </button>
               </div>
             {:else if vpnPortSyncVisible && useSyncedPort && !currentForwardedPort}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
-                Waiting for a forwarded port from Gluetun. Make sure <span class="font-mono"
-                  >VPN_PORT_FORWARDING=on</span
-                >
-                is enabled and the VPN provider supports it.
+                {t('Waiting for a forwarded port from Gluetun. Make sure')}
+                <span class="font-mono">{t('VPN_PORT_FORWARDING=on')}</span>
+                {t('is enabled and the VPN provider supports it.')}
               </p>
             {:else if vpnPortSyncVisible && useSyncedPort && currentForwardedPort}
               <p class="mt-1 text-[0.6875rem] text-foreground/80">
-                Current forwarded port: <span class="font-mono">{currentForwardedPort}</span>
+                {t('Current forwarded port:')} <span class="font-mono">{currentForwardedPort}</span>
               </p>
             {/if}
           {/snippet}
@@ -882,19 +890,19 @@
 
       <!-- Tags -->
       <div>
-        <Label>Tags (comma-separated)</Label>
-        <Input bind:value={tagsInput} placeholder="tag1, tag2, tag3" class="mt-1" />
+        <Label>{t('Tags (comma-separated)')}</Label>
+        <Input bind:value={tagsInput} placeholder={t('tag1, tag2, tag3')} class="mt-1" />
       </div>
 
       <!-- Auto Start -->
       <div class="flex items-center gap-3">
         <div class="flex items-center gap-2">
           <Checkbox bind:checked={autoStart} id="grid-auto-start" />
-          <Label for="grid-auto-start" class="cursor-pointer">Auto-start after import</Label>
+          <Label for="grid-auto-start" class="cursor-pointer">{t('Auto-start after import')}</Label>
         </div>
         {#if autoStart}
           <div class="flex items-center gap-2">
-            <Label>Stagger (sec)</Label>
+            <Label>{t('Stagger (sec)')}</Label>
             <Input
               type="number"
               bind:value={staggerSecs}
@@ -914,10 +922,10 @@
         >
           <span class="flex items-center gap-2 text-sm font-medium">
             <Settings size={16} class="text-muted-foreground" />
-            Advanced Settings
+            {t('Advanced Settings')}
             {#if advancedActiveCount > 0}
               <span class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">
-                {advancedActiveCount} active
+                {t('{advancedActiveCount} active', { advancedActiveCount })}
               </span>
             {/if}
           </span>
@@ -946,7 +954,7 @@
             />
 
             <div>
-              <span class="text-sm font-medium mb-2 block">Stop & Idle Conditions</span>
+              <span class="text-sm font-medium mb-2 block">{t('Stop & Idle Conditions')}</span>
               <StopConditionSettings
                 bind:stopAtRatioEnabled
                 bind:stopAtRatio
@@ -980,26 +988,30 @@
           {#if importResult.error}
             {importResult.error}
           {:else}
-            {importResult.imported?.length || 0} torrent(s) imported successfully
+            {t('{count} torrent(s) imported successfully', {
+              count: importResult.imported?.length || 0,
+            })}
             {#if importResult.duplicates?.length > 0}
               <div class="mt-1 text-xs text-warning">
-                {importResult.duplicates.length} duplicate(s) skipped:
+                {t('{length} duplicate(s) skipped:', { length: importResult.duplicates.length })}
                 {#each importResult.duplicates.slice(0, 3) as duplicate, idx (idx)}
                   <div>{duplicate}</div>
                 {/each}
                 {#if importResult.duplicates.length > 3}
-                  <div>...and {importResult.duplicates.length - 3} more</div>
+                  <div>
+                    {t('...and {count} more', { count: importResult.duplicates.length - 3 })}
+                  </div>
                 {/if}
               </div>
             {/if}
             {#if importResult.errors?.length > 0}
               <div class="mt-1 text-xs text-stat-ratio">
-                {importResult.errors.length} error(s):
+                {t('{length} error(s):', { length: importResult.errors.length })}
                 {#each importResult.errors.slice(0, 3) as err, idx (idx)}
                   <div>{err}</div>
                 {/each}
                 {#if importResult.errors.length > 3}
-                  <div>...and {importResult.errors.length - 3} more</div>
+                  <div>{t('...and {count} more', { count: importResult.errors.length - 3 })}</div>
                 {/if}
               </div>
             {/if}
@@ -1012,7 +1024,7 @@
     <div class="flex items-center justify-end gap-2 p-4 border-t border-border">
       <Button onclick={close} size="sm" variant="secondary">
         {#snippet children()}
-          Cancel
+          {t('Cancel')}
         {/snippet}
       </Button>
       <Button
@@ -1025,13 +1037,13 @@
       >
         {#snippet children()}
           {#if importing}
-            Importing...
+            {t('Importing...')}
           {:else if importMode === 'files'}
-            Import {selectedFiles.length} File(s)
+            {t('Import {length} File(s)', { length: selectedFiles.length })}
           {:else if useLocalFolderPicker}
-            Import {localFolderFiles.length} File(s)
+            {t('Import {length} File(s)', { length: localFolderFiles.length })}
           {:else}
-            Import from Folder
+            {t('Import from Folder')}
           {/if}
         {/snippet}
       </Button>

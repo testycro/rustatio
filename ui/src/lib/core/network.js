@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 export function getForwardedPort(status) {
   return status?.forwarded_port ?? status?.forwardedPort ?? null;
 }
@@ -32,12 +33,12 @@ export function maskIp(ip) {
 export function getNetworkLabel(status) {
   if (!status) return null;
   if (!isNetworkConfigured(status)) {
-    return { label: 'No VPN configured', tone: 'ratio' };
+    return { label: t('No VPN configured'), tone: 'ratio' };
   }
   if (status.is_vpn) {
-    return { label: status.organization || 'VPN active', tone: 'upload' };
+    return { label: status.organization || t('VPN active'), tone: 'upload' };
   }
-  return { label: 'No VPN', tone: 'ratio' };
+  return { label: t('No VPN'), tone: 'ratio' };
 }
 
 /**

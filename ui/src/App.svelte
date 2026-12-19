@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { onMount, onDestroy } from 'svelte';
   import { get } from 'svelte/store';
   import { FolderOpen } from '@lucide/svelte';
@@ -203,7 +204,7 @@
         networkStatusError = 'unavailable';
       }
     } catch (error) {
-      networkStatusError = error.message || 'Failed to fetch';
+      networkStatusError = error.message || t('Failed to fetch');
     } finally {
       networkStatusLoading = false;
     }
@@ -727,7 +728,7 @@
   // Select torrent file (called from TorrentSelector with File object)
   async function selectTorrent(file) {
     if (!$activeInstance) {
-      alert('No active instance');
+      alert(t('No active instance'));
       return;
     }
 
@@ -735,13 +736,13 @@
       // User cancelled - only update status if no torrent is loaded
       if (!$activeInstance.torrent) {
         instanceActions.updateInstance($activeInstance.id, {
-          statusMessage: 'Select a torrent file to begin',
+          statusMessage: t('Select a torrent file to begin'),
           statusType: 'warning',
         });
       } else {
         // Keep existing status (torrent still loaded)
         instanceActions.updateInstance($activeInstance.id, {
-          statusMessage: 'Ready to start faking',
+          statusMessage: t('Ready to start faking'),
           statusType: 'idle',
         });
       }
@@ -750,7 +751,7 @@
 
     try {
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Loading torrent...',
+        statusMessage: t('Loading torrent...'),
         statusType: 'running',
       });
 
@@ -769,7 +770,7 @@
       instanceActions.updateInstance($activeInstance.id, {
         torrent: summary || torrent,
         torrentPath,
-        statusMessage: 'Torrent loaded successfully',
+        statusMessage: t('Torrent loaded successfully'),
         statusType: 'success',
       });
 
@@ -779,19 +780,19 @@
         const instance = $instances.find(i => sameId(i.id, instanceId));
         if (instance && !instance.isRunning) {
           instanceActions.updateInstance(instanceId, {
-            statusMessage: 'Ready to start faking',
+            statusMessage: t('Ready to start faking'),
             statusType: 'idle',
             statusIcon: null,
           });
         }
       }, 2000);
     } catch (error) {
-      const message = 'Failed to load torrent: ' + error;
+      const message = t('Failed to load torrent: ') + error;
       instanceActions.updateInstance($activeInstance.id, {
         statusMessage: message,
         statusType: 'error',
       });
-      showErrorDialog('Torrent Load Failed', message);
+      showErrorDialog(t('Torrent Load Failed'), message);
     }
   }
 
@@ -852,7 +853,7 @@
     instanceActions.updateInstance(instanceId, {
       isRunning: false,
       updateInterval: null,
-      statusMessage: 'Stopped automatically - condition met',
+      statusMessage: t('Stopped automatically - condition met'),
       statusType: 'success',
       statusIcon: null,
       cumulativeUploaded,
@@ -897,7 +898,7 @@
     instanceActions.updateInstance(instanceId, {
       isRunning: false,
       updateInterval: null,
-      statusMessage: 'Error: ' + error,
+      statusMessage: t('Error: ') + error,
       statusType: 'error',
       statusIcon: null,
     });
@@ -1143,16 +1144,16 @@
   // Start faking
   async function startFaking() {
     if (!$activeInstance) {
-      alert('No active instance');
+      alert(t('No active instance'));
       return;
     }
 
     if (!$activeInstance.torrent) {
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Please select a torrent file first',
+        statusMessage: t('Please select a torrent file first'),
         statusType: 'error',
       });
-      alert('Please select a torrent file first');
+      alert(t('Please select a torrent file first'));
       return;
     }
 
@@ -1224,7 +1225,7 @@
 
       instanceActions.updateInstance($activeInstance.id, {
         stats: placeholderStats,
-        statusMessage: 'Starting ratio faker...',
+        statusMessage: t('Starting ratio faker...'),
         statusType: 'running',
       });
 
@@ -1239,7 +1240,7 @@
       instanceActions.updateInstance($activeInstance.id, {
         isRunning: true,
         isPaused: false,
-        statusMessage: 'Actively faking ratio...',
+        statusMessage: t('Actively faking ratio...'),
         statusType: 'running',
         statusIcon: 'rocket',
       });
@@ -1258,23 +1259,23 @@
       instanceActions.updateInstance($activeInstance.id, initialUpdates);
     } catch (error) {
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Failed to start: ' + error,
+        statusMessage: t('Failed to start: ') + error,
         statusType: 'error',
       });
-      alert('Failed to start faker: ' + error);
+      alert(t('Failed to start faker: ') + error);
     }
   }
 
   // Stop faking
   async function stopFaking() {
     if (!$activeInstance) {
-      alert('No active instance');
+      alert(t('No active instance'));
       return;
     }
 
     try {
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Stopping faker...',
+        statusMessage: t('Stopping faker...'),
         statusType: 'running',
       });
 
@@ -1302,7 +1303,7 @@
       const updates = {
         isRunning: false,
         updateInterval: null,
-        statusMessage: 'Stopped successfully - Stats available for review',
+        statusMessage: t('Stopped successfully - Stats available for review'),
         statusType: 'success',
         statusIcon: null,
       };
@@ -1329,7 +1330,7 @@
         const instance = $instances.find(i => sameId(i.id, instanceId));
         if (instance && !instance.isRunning) {
           instanceActions.updateInstance(instanceId, {
-            statusMessage: 'Ready to start a new session',
+            statusMessage: t('Ready to start a new session'),
             statusType: 'idle',
             statusIcon: null,
           });
@@ -1337,18 +1338,18 @@
       }, 2000);
     } catch (error) {
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Failed to stop: ' + error,
+        statusMessage: t('Failed to stop: ') + error,
         statusType: 'error',
         statusIcon: null,
       });
-      alert('Failed to stop faker: ' + error);
+      alert(t('Failed to stop faker: ') + error);
     }
   }
 
   // Pause faking
   async function pauseFaking() {
     if (!$activeInstance) {
-      alert('No active instance');
+      alert(t('No active instance'));
       return;
     }
 
@@ -1361,7 +1362,7 @@
     } catch (error) {
       devLog('error', 'Pause error:', error);
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Failed to pause: ' + error,
+        statusMessage: t('Failed to pause: ') + error,
         statusType: 'error',
       });
     }
@@ -1370,7 +1371,7 @@
   // Resume faking
   async function resumeFaking() {
     if (!$activeInstance) {
-      alert('No active instance');
+      alert(t('No active instance'));
       return;
     }
 
@@ -1386,7 +1387,7 @@
     } catch (error) {
       devLog('error', 'Resume error:', error);
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Failed to resume: ' + error,
+        statusMessage: t('Failed to resume: ') + error,
         statusType: 'error',
       });
     }
@@ -1426,7 +1427,7 @@
       instanceActions.updateInstance(instance.id, {
         isRunning: true,
         isPaused: false,
-        statusMessage: 'Actively faking ratio...',
+        statusMessage: t('Actively faking ratio...'),
         statusType: 'running',
         statusIcon: 'rocket',
       });
@@ -1461,7 +1462,7 @@
       instanceActions.updateInstance(instance.id, {
         isRunning: false,
         updateInterval: null,
-        statusMessage: 'Stopped successfully',
+        statusMessage: t('Stopped successfully'),
         statusType: 'success',
         statusIcon: null,
       });
@@ -1528,7 +1529,7 @@
       const isPausedBeforeUpdate = $activeInstance.isPaused;
 
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Manually updating stats...',
+        statusMessage: t('Manually updating stats...'),
         statusType: 'running',
       });
 
@@ -1555,7 +1556,7 @@
     } catch (error) {
       devLog('error', 'Manual update error:', error);
       instanceActions.updateInstance($activeInstance.id, {
-        statusMessage: 'Update failed: ' + error,
+        statusMessage: t('Update failed: ') + error,
         statusType: 'error',
       });
 
@@ -1667,7 +1668,7 @@
 {#if !isInitialized}
   <div class="flex flex-col items-center justify-center min-h-screen gap-6 bg-background">
     <div class="w-15 h-15 border-4 border-muted border-t-primary rounded-full animate-spin"></div>
-    <p class="text-xl text-muted-foreground">Loading Rustatio...</p>
+    <p class="text-xl text-muted-foreground">{t('Loading Rustatio...')}</p>
   </div>
 {:else if showAuthDialog}
   <!-- Authentication Page (shown when auth is required but not authenticated) -->
@@ -1728,10 +1729,10 @@
               <div class="mb-2 flex flex-wrap items-center gap-2">
                 <span
                   class="inline-flex items-center gap-1 border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[0.625rem] text-primary"
-                  title="This instance is managed by watch folder"
+                  title={t('This instance is managed by watch folder')}
                 >
                   <FolderOpen size={11} />
-                  Watch folder instance
+                  {t('Watch folder instance')}
                 </span>
                 <button
                   class="inline-flex cursor-pointer items-center gap-1 border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[0.625rem] text-primary transition-colors hover:bg-primary/20"
@@ -1741,10 +1742,10 @@
                     focusWatchQuery(name);
                     viewMode.set('watch');
                   }}
-                  title="Open this torrent in watch explorer"
+                  title={t('Open this torrent in watch explorer')}
                 >
                   <FolderOpen size={11} />
-                  Open in Watch
+                  {t('Open in Watch')}
                 </button>
               </div>
             {/if}
@@ -1954,11 +1955,11 @@
 
 <ConfirmDialog
   bind:open={closePromptVisible}
-  title="Close Rustatio?"
-  message="Do you want to quit Rustatio or close it to the tray?"
-  cancelLabel="Cancel"
-  secondaryLabel="Close to Tray"
-  confirmLabel="Quit"
+  title={t('Close Rustatio?')}
+  message={t('Do you want to quit Rustatio or close it to the tray?')}
+  cancelLabel={t('Cancel')}
+  secondaryLabel={t('Close to Tray')}
+  confirmLabel={t('Quit')}
   kind="danger"
   titleId="app-close-prompt-title"
   showRememberChoice={true}

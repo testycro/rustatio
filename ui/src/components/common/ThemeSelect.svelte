@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { tick } from 'svelte';
   import { Check, ChevronDown } from '@lucide/svelte';
   import { cn } from '$lib/core/utils.js';
@@ -10,7 +11,7 @@
     value,
     themes,
     onchange = () => {},
-    label = 'Theme',
+    label = t('Theme'),
     class: className = '',
   } = $props();
 

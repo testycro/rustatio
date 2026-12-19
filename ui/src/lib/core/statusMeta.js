@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 /**
  * Presentation metadata for instance states and status banner types.
  * Keeps one visual language for state across table, sidebar, and detail views.
@@ -49,23 +50,23 @@ const TONES = {
 };
 
 const STATE_META = {
-  running: { label: 'Running', tone: 'upload', icon: 'circle' },
-  idle: { label: 'Idle', tone: 'idle', icon: 'moon' },
-  paused: { label: 'Paused', tone: 'ratio', icon: 'pause' },
-  stopped: { label: 'Stopped', tone: 'muted', icon: 'square' },
-  starting: { label: 'Starting', tone: 'primary', icon: 'loader', spin: true },
-  stopping: { label: 'Stopping', tone: 'danger', icon: 'loader', spin: true },
-  error: { label: 'Error', tone: 'danger', icon: 'alert' },
+  running: { label: t('Running'), tone: 'upload', icon: 'circle' },
+  idle: { label: t('Idle'), tone: 'idle', icon: 'moon' },
+  paused: { label: t('Paused'), tone: 'ratio', icon: 'pause' },
+  stopped: { label: t('Stopped'), tone: 'muted', icon: 'square' },
+  starting: { label: t('Starting'), tone: 'primary', icon: 'loader', spin: true },
+  stopping: { label: t('Stopping'), tone: 'danger', icon: 'loader', spin: true },
+  error: { label: t('Error'), tone: 'danger', icon: 'alert' },
 };
 
 const TYPE_META = {
-  idle: { label: 'Ready', tone: 'upload', icon: 'circle' },
-  running: { label: 'Running', tone: 'primary', icon: 'rocket' },
-  paused: { label: 'Paused', tone: 'ratio', icon: 'pause' },
-  idling: { label: 'Idling', tone: 'ratio', icon: 'moon' },
-  success: { label: 'Done', tone: 'upload', icon: 'check' },
-  warning: { label: 'Warning', tone: 'ratio', icon: 'alert' },
-  error: { label: 'Error', tone: 'danger', icon: 'alert' },
+  idle: { label: t('Ready'), tone: 'upload', icon: 'circle' },
+  running: { label: t('Running'), tone: 'primary', icon: 'rocket' },
+  paused: { label: t('Paused'), tone: 'ratio', icon: 'pause' },
+  idling: { label: t('Idling'), tone: 'ratio', icon: 'moon' },
+  success: { label: t('Done'), tone: 'upload', icon: 'check' },
+  warning: { label: t('Warning'), tone: 'ratio', icon: 'alert' },
+  error: { label: t('Error'), tone: 'danger', icon: 'alert' },
 };
 
 export const STATUS_TONES = TONES;

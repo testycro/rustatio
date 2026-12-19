@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { onMount } from 'svelte';
   import { getAuthToken, setAuthToken, verifyAuthToken, clearAuthToken } from '$lib/api.js';
   import Button from '$lib/components/ui/button.svelte';
@@ -46,7 +47,7 @@
     event.preventDefault();
 
     if (!token.trim()) {
-      error = 'Please enter an API token';
+      error = t('Please enter an API token');
       return;
     }
 
@@ -69,11 +70,11 @@
       } else {
         // Token is invalid - clear it
         clearAuthToken();
-        error = result.error || 'Invalid token';
+        error = result.error || t('Invalid token');
       }
     } catch (err) {
       clearAuthToken();
-      error = err.message || 'Failed to verify token';
+      error = err.message || t('Failed to verify token');
     } finally {
       isVerifying = false;
     }
@@ -87,8 +88,8 @@
       <button
         onclick={toggleThemeDropdown}
         class="flex h-6 items-center gap-1 px-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
-        title="Theme: {getThemeName(getTheme())}"
-        aria-label="Toggle theme menu"
+        title={t('Theme: {getThemeName}', { getThemeName: getThemeName(getTheme()) })}
+        aria-label={t('Toggle theme menu')}
       >
         <ThemeIcon theme={getTheme()} />
         <ChevronDown
@@ -149,7 +150,7 @@
 
       <h1 class="text-lg font-bold uppercase tracking-[0.18em] text-foreground">Rustatio</h1>
       <p class="mt-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-        BitTorrent ratio faker · self-hosted
+        {t('BitTorrent ratio faker · self-hosted')}
       </p>
     </div>
 
@@ -164,9 +165,11 @@
         </span>
         <div>
           <h2 class="text-xs font-semibold uppercase tracking-wider text-foreground">
-            Authentication required
+            {t('Authentication required')}
           </h2>
-          <p class="text-[0.625rem] text-muted-foreground">Enter your API token to continue</p>
+          <p class="text-[0.625rem] text-muted-foreground">
+            {t('Enter your API token to continue')}
+          </p>
         </div>
       </div>
 
@@ -177,7 +180,7 @@
             for="api-token"
             class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
           >
-            API token
+            {t('API token')}
           </label>
           <div class="relative">
             <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
@@ -187,16 +190,16 @@
               id="api-token"
               type="password"
               bind:value={token}
-              placeholder="Enter your API token"
+              placeholder={t('Enter your API token')}
               autocomplete="current-password"
               class="h-9 w-full border border-input bg-background pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
               disabled={isVerifying}
             />
           </div>
           <p class="mt-1.5 text-[0.625rem] text-muted-foreground">
-            This is the <code class="border border-border bg-muted px-1 py-px text-foreground"
-              >AUTH_TOKEN</code
-            > environment variable set on the server.
+            {t('This is the')}
+            <code class="border border-border bg-muted px-1 py-px text-foreground">AUTH_TOKEN</code>
+            {t('environment variable set on the server.')}
           </p>
         </div>
 
@@ -212,7 +215,7 @@
             for="remember-token"
             class="cursor-pointer select-none text-xs text-muted-foreground"
           >
-            Remember this token
+            {t('Remember this token')}
           </label>
         </div>
 
@@ -228,10 +231,10 @@
         <Button type="submit" class="w-full" disabled={isVerifying}>
           {#if isVerifying}
             <Loader2 size={13} class="animate-spin" />
-            Verifying…
+            {t('Verifying…')}
           {:else}
             <LogIn size={13} />
-            Connect
+            {t('Connect')}
           {/if}
         </Button>
       </form>
@@ -239,7 +242,7 @@
 
     <!-- Footer -->
     <div class="mt-5 text-center">
-      <p class="text-[0.625rem] text-muted-foreground">Running in self-hosted server mode</p>
+      <p class="text-[0.625rem] text-muted-foreground">{t('Running in self-hosted server mode')}</p>
     </div>
   </div>
 </div>

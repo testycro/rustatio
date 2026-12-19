@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import { Trophy, Upload, Download, Users, ArrowUp, ArrowDown } from '@lucide/svelte';
 
@@ -49,7 +50,7 @@
     <span
       class="flex-1 text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
     >
-      Total
+      {t('Total')}
     </span>
     <span class="tabular-nums text-[0.625rem] font-semibold {ratioColor()}">
       {cumulativeRatio().toFixed(2)}x
@@ -59,7 +60,7 @@
   <!-- Main Ratio Display -->
   <div class="border-b border-border p-2.5 text-center">
     <div class="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-      Cumulative ratio
+      {t('Cumulative ratio')}
     </div>
     <div class="mt-0.5 text-2xl font-bold tabular-nums {ratioColor()}">
       {cumulativeRatio().toFixed(2)}
@@ -87,7 +88,7 @@
         class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
       >
         <Upload size={10} class="text-stat-upload" />
-        Uploaded
+        {t('Uploaded')}
       </div>
       <div class="text-sm font-semibold tabular-nums text-stat-upload">
         {formatBytes(totalUploaded())}
@@ -98,7 +99,7 @@
         class="mb-0.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
       >
         <Download size={10} class="text-stat-download" />
-        Downloaded
+        {t('Downloaded')}
       </div>
       <div class="text-sm font-semibold tabular-nums text-stat-download">
         {formatBytes(totalDownloaded())}
@@ -112,7 +113,7 @@
       class="mb-1.5 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
     >
       <Users size={10} />
-      Connected peers
+      {t('Connected peers')}
     </div>
     <div class="grid grid-cols-2 gap-2">
       <div class="flex items-center gap-2">
@@ -123,7 +124,7 @@
         </span>
         <div>
           <div class="text-sm font-semibold tabular-nums text-foreground">{stats.seeders ?? 0}</div>
-          <div class="text-[0.5625rem] text-muted-foreground">Seeders</div>
+          <div class="text-[0.5625rem] text-muted-foreground">{t('Seeders')}</div>
         </div>
       </div>
       <div class="flex items-center gap-2">
@@ -136,7 +137,7 @@
           <div class="text-sm font-semibold tabular-nums text-foreground">
             {stats.leechers ?? 0}
           </div>
-          <div class="text-[0.5625rem] text-muted-foreground">Leechers</div>
+          <div class="text-[0.5625rem] text-muted-foreground">{t('Leechers')}</div>
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@
 > This fork includes:
 > - Admin daemon built into the app (written in Rust, no extra process), with menu integration (demo available on WASM), with default rules and a new preset.
 > - Configurable BitTorrent client definitions.
+> - Interface available in English, French, Spanish, German and Russian (automatic or chosen in Settings > General).
 > - Statistics page: global figures, consistency check, bandwidth caps and detection tips check, with one-click fixes.
 > - Tracker errors no longer stop the torrent: it switches to a degraded mode and retries automatically.
 > - Overall progress shown in the grid view instead of download progress.
@@ -125,6 +126,7 @@ The images follow the light or dark theme of your browser.
 ## Features
 
 - **Modern GUI**: Built with Tauri and Svelte 5
+- **Multilingual**: English, French, Spanish, German and Russian, picked from the browser or system language and changeable in Settings > General (see [Languages](#languages))
 - **Cross-platform**: Linux, Windows, and macOS
 - **Client emulation**: uTorrent, qBittorrent, Transmission, Deluge, BitTorrent, and rTorrent, plus your own client definitions (add, edit, duplicate, import/export)
 - **Multi-instance support**: Run and manage multiple torrents at the same time
@@ -288,6 +290,12 @@ The **Statistics** entry of the left menu gives a global view of all your torren
 | Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (5 by default) |
 
 **Fix all** applies every fix in one pass, each one on top of the previous ones (so the rates are reduced last, once they are progressive and non-round). Torrents with a problem are also marked in the *Top uploaded torrents* table. The consistency check and the bandwidth table below keep their detailed view, with the same level badge.
+
+## Languages
+
+The whole interface (menus, settings, instances grid, statistics, watch folder, admin daemon) is translated into English, French, Spanish, German and Russian. At the first launch the language follows the browser or system language (English when it is not supported); **Settings > General > Language** lets you choose one explicitly, or go back to *Automatic*. The page reloads when the language changes. Messages written by the backend (logs, tracker errors) stay in English.
+
+To add a language or fix a translation, edit `ui/src/lib/i18n/locales/<code>.js` (the English text is the key; plurals are written `singular|plural`, with three forms for Russian). the UI tests (`node --test "src/lib/**/*.test.js"` in `ui/`, part of the CI) check that every text of the interface is translated and that the `{placeholders}` match.
 
 ## Usage
 

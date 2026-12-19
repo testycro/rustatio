@@ -1,14 +1,15 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { AlertTriangle, CheckCircle2 } from '@lucide/svelte';
   import { cn } from '$lib/core/utils.js';
 
   let {
     open = $bindable(false),
-    title = 'Confirm Action',
+    title = t('Confirm Action'),
     message = '',
-    cancelLabel = 'Cancel',
+    cancelLabel = t('Cancel'),
     secondaryLabel = '',
-    confirmLabel = 'Confirm',
+    confirmLabel = t('Confirm'),
     kind = 'info',
     onCancel = () => {},
     onSecondary = () => {},
@@ -111,7 +112,7 @@
               bind:checked={rememberChoiceChecked}
               class="h-3.5 w-3.5 cursor-pointer rounded-none border-input accent-primary"
             />
-            <span class="text-xs text-foreground">Remember my choice</span>
+            <span class="text-xs text-foreground">{t('Remember my choice')}</span>
           </label>
         </div>
       {/if}

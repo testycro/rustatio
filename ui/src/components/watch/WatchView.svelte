@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { onDestroy, onMount } from 'svelte';
   import { api, getRunMode } from '$lib/api.js';
   import { instanceActions } from '$lib/core/instanceStore.js';
@@ -46,7 +47,7 @@
 
   let watchStatus = $state(null);
   let watchConfig = $state({ max_depth: 1, auto_start: false, watch_dir: '' });
-  let watchDefaultPresetName = $state('Rustatio defaults');
+  let watchDefaultPresetName = $state(t('Rustatio defaults'));
   let watchFiles = $state([]);
   let isLoading = $state(false);
   let isReloading = $state(false);
@@ -65,10 +66,10 @@
   let pendingFocusQuery = $state('');
   let focusAppliedAt = 0;
   let actionConfirmVisible = $state(false);
-  let actionConfirmTitle = $state('Confirm Action');
+  let actionConfirmTitle = $state(t('Confirm Action'));
   let actionConfirmMessage = $state('');
-  let actionConfirmOkLabel = $state('Confirm');
-  let actionConfirmCancelLabel = $state('Cancel');
+  let actionConfirmOkLabel = $state(t('Confirm'));
+  let actionConfirmCancelLabel = $state(t('Cancel'));
   let actionConfirmKind = $state('info');
   let actionConfirmShowArchive = $state(false);
   let actionConfirmResolve = null;
@@ -81,10 +82,10 @@
   let lastSelectedPath = $state('');
 
   const statusTabs = [
-    { key: 'all', label: 'All' },
-    { key: 'pending', label: 'Pending' },
-    { key: 'loaded', label: 'Loaded' },
-    { key: 'invalid', label: 'Invalid' },
+    { key: 'all', label: t('All') },
+    { key: 'pending', label: t('Pending') },
+    { key: 'loaded', label: t('Loaded') },
+    { key: 'invalid', label: t('Invalid') },
   ];
 
   function getStatusBadge(status) {
@@ -131,8 +132,8 @@
   function askActionConfirm({
     title,
     message,
-    okLabel = 'Confirm',
-    cancelLabel = 'Cancel',
+    okLabel = t('Confirm'),
+    cancelLabel = t('Cancel'),
     kind = 'info',
     showArchive = false,
   }) {
@@ -168,10 +169,13 @@
 
   async function confirmFolderDelete(folderPath, count) {
     return askActionConfirm({
-      title: 'Delete Folder Files',
-      message: `Delete ${count} torrent file(s) in "${folderPath || 'Root'}"?`,
-      okLabel: 'Delete All',
-      cancelLabel: 'Cancel',
+      title: t('Delete Folder Files'),
+      message: t('Delete {count} torrent file(s) in "{value}"?', {
+        count,
+        value: folderPath || 'Root',
+      }),
+      okLabel: t('Delete All'),
+      cancelLabel: t('Cancel'),
       kind: 'warning',
       showArchive: true,
     });
@@ -179,10 +183,10 @@
 
   async function confirmSelectedDelete(count) {
     return askActionConfirm({
-      title: 'Delete Selected Files',
-      message: `Delete ${count} selected torrent file(s)?`,
-      okLabel: 'Delete Selected',
-      cancelLabel: 'Cancel',
+      title: t('Delete Selected Files'),
+      message: t('Delete {count} selected torrent file(s)?', { count }),
+      okLabel: t('Delete Selected'),
+      cancelLabel: t('Cancel'),
       kind: 'warning',
       showArchive: true,
     });
@@ -190,10 +194,10 @@
 
   async function confirmFileDelete(filename) {
     return askActionConfirm({
-      title: 'Delete File',
-      message: `Delete "${filename}"?`,
-      okLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('Delete File'),
+      message: t('Delete "{filename}"?', { filename }),
+      okLabel: t('Delete'),
+      cancelLabel: t('Cancel'),
       kind: 'warning',
       showArchive: true,
     });
@@ -209,7 +213,7 @@
 
     try {
       const timeout = new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('Watch folder request timed out')), 10000);
+        setTimeout(() => reject(new Error(t('Watch folder request timed out'))), 10000);
       });
 
       const [status, files, config] = await Promise.race([
@@ -226,7 +230,7 @@
       };
 
       await refreshDefaultPreset();
-      watchDefaultPresetName = getDefaultPreset()?.name || 'Rustatio defaults';
+      watchDefaultPresetName = getDefaultPreset()?.name || t('Rustatio defaults');
 
       const nextKey = buildWatchKey(watchFiles);
       const needsReset = nextKey !== lastWatchKey;
@@ -253,7 +257,7 @@
     };
 
     if (!Number.isFinite(merged.max_depth) || merged.max_depth < 0) {
-      error = 'Max depth must be 0 or greater';
+      error = t('Max depth must be 0 or greater');
       return false;
     }
 
@@ -270,7 +274,7 @@
       return true;
     } catch (e) {
       console.error('Failed to save watch config:', e);
-      error = e.message || 'Failed to save watch config';
+      error = e.message || t('Failed to save watch config');
       return false;
     } finally {
       saveConfigBusy = false;
@@ -303,7 +307,7 @@
       summaries = await api.listSummaries();
     } catch (e) {
       console.error('Failed to list summaries for auto-start prompt:', e);
-      error = e.message || 'Failed to load watch-folder instances';
+      error = e.message || t('Failed to load watch-folder instances');
       watchConfig.auto_start = previous;
       if (event?.target) {
         event.target.checked = previous;
@@ -317,10 +321,12 @@
     if (next) {
       if (targets.length > 0) {
         const ask = await askActionConfirm({
-          title: 'Start Watch Torrents Now',
-          message: `Auto-start is enabled. Start ${targets.length} watch-folder torrent(s) now?`,
-          okLabel: 'Start Now',
-          cancelLabel: 'Later',
+          title: t('Start Watch Torrents Now'),
+          message: t('Auto-start is enabled. Start {count} watch-folder torrent(s) now?', {
+            count: targets.length,
+          }),
+          okLabel: t('Start Now'),
+          cancelLabel: t('Later'),
           kind: 'info',
         });
 
@@ -359,10 +365,12 @@
     }
 
     const askStop = await askActionConfirm({
-      title: 'Stop Watch Torrents Now',
-      message: `Auto-start is disabled. Stop ${runningTargets.length} watch-folder torrent(s) now?`,
-      okLabel: 'Stop Now',
-      cancelLabel: 'Keep Running',
+      title: t('Stop Watch Torrents Now'),
+      message: t('Auto-start is disabled. Stop {count} watch-folder torrent(s) now?', {
+        count: runningTargets.length,
+      }),
+      okLabel: t('Stop Now'),
+      cancelLabel: t('Keep Running'),
       kind: 'warning',
     });
 
@@ -401,7 +409,7 @@
       await saveWatchConfig({ watch_dir: String(value) });
     } catch (e) {
       console.error('Failed to pick watch directory:', e);
-      error = e.message || 'Failed to pick watch directory';
+      error = e.message || t('Failed to pick watch directory');
     } finally {
       pickingFolder = false;
     }
@@ -451,7 +459,7 @@
       await loadWatchData();
     } catch (e) {
       console.error('Failed to delete selected files:', e);
-      error = e.message || 'Failed to delete selected files';
+      error = e.message || t('Failed to delete selected files');
     } finally {
       deletingSelected = false;
     }
@@ -470,12 +478,17 @@
 
       if (failed.length > 0) {
         const reason = failed[0]?.reason;
-        const detail = reason?.message || String(reason || 'Unknown error');
+        const detail = reason?.message || String(reason || t('Unknown error'));
         if (failed.length === targets.length) {
-          error = `Failed to reload selected files: ${detail}`;
+          error = t('Failed to reload selected files: {detail}', { detail });
         } else {
           const okCount = targets.length - failed.length;
-          error = `Reloaded ${okCount}/${targets.length} selected file(s). ${failed.length} failed: ${detail}`;
+          error = t('Reloaded {okCount}/{count} selected file(s). {count2} failed: {detail}', {
+            okCount,
+            count: targets.length,
+            count2: failed.length,
+            detail,
+          });
         }
       }
 
@@ -483,7 +496,7 @@
       await loadWatchData();
     } catch (e) {
       console.error('Failed to reload selected files:', e);
-      error = e.message || 'Failed to reload selected files';
+      error = e.message || t('Failed to reload selected files');
     } finally {
       reloadingSelected = false;
     }
@@ -596,7 +609,7 @@
       await loadWatchData();
     } catch (e) {
       console.error('Failed to delete folder files:', e);
-      error = e.message || 'Failed to delete folder files';
+      error = e.message || t('Failed to delete folder files');
     } finally {
       deletingFolder = null;
     }
@@ -758,7 +771,7 @@
   onMount(() => {
     const syncDefaultPresetName = async () => {
       await refreshDefaultPreset();
-      watchDefaultPresetName = getDefaultPreset()?.name || 'Rustatio defaults';
+      watchDefaultPresetName = getDefaultPreset()?.name || t('Rustatio defaults');
     };
 
     syncDefaultPresetName();
@@ -821,40 +834,40 @@
         <HardDrive size={13} class="text-muted-foreground" />
         <span
           class="truncate text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
-          >Watch explorer</span
+          >{t('Watch explorer')}</span
         >
       </div>
       <div class="flex items-center gap-2 flex-wrap justify-end">
         <div class="hidden lg:flex items-center gap-1.5">
           <span
             class="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[0.625rem] font-medium text-primary"
-            title="Unique torrents with a loaded instance — duplicate files share one instance"
+            title={t('Unique torrents with a loaded instance — duplicate files share one instance')}
           >
-            Instances <span class="font-semibold">{watchStatus?.loaded_count ?? 0}</span>
+            {t('Instances')} <span class="font-semibold">{watchStatus?.loaded_count ?? 0}</span>
           </span>
           <span
             class="inline-flex items-center gap-1 rounded-md border border-stat-upload/30 bg-stat-upload/10 px-2 py-0.5 text-[0.625rem] font-medium text-stat-upload"
-            title="Loaded files (duplicate files share their instance)"
+            title={t('Loaded files (duplicate files share their instance)')}
           >
-            Loaded <span class="font-semibold">{loadedCount}</span>
+            {t('Loaded')} <span class="font-semibold">{loadedCount}</span>
           </span>
           <span
             class="inline-flex items-center gap-1 rounded-md border border-stat-ratio/30 bg-stat-ratio/10 px-2 py-0.5 text-[0.625rem] font-medium text-stat-ratio"
-            title="Pending files"
+            title={t('Pending files')}
           >
-            Pending <span class="font-semibold">{pendingCount}</span>
+            {t('Pending')} <span class="font-semibold">{pendingCount}</span>
           </span>
           <span
             class="inline-flex items-center gap-1 rounded-md border border-stat-leecher/30 bg-stat-leecher/10 px-2 py-0.5 text-[0.625rem] font-medium text-stat-leecher"
-            title="Invalid files"
+            title={t('Invalid files')}
           >
-            Invalid <span class="font-semibold">{invalidCount}</span>
+            {t('Invalid')} <span class="font-semibold">{invalidCount}</span>
           </span>
           <span
             class="inline-flex items-center gap-1 rounded-md border border-border bg-muted/30 px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground"
-            title="Total files on disk"
+            title={t('Total files on disk')}
           >
-            Total <span class="font-semibold text-foreground">{totalOnDiskCount}</span>
+            {t('Total')} <span class="font-semibold text-foreground">{totalOnDiskCount}</span>
           </span>
         </div>
         <Button
@@ -873,7 +886,7 @@
         >
           {#snippet children()}
             <RefreshCw size={12} class={cn(isLoading && 'animate-spin')} />
-            {isLoading ? 'Loading' : 'Refresh'}
+            {isLoading ? t('Loading') : t('Refresh')}
           {/snippet}
         </Button>
         <Button
@@ -892,7 +905,7 @@
         >
           {#snippet children()}
             <RotateCw size={12} class={cn(isReloading && 'animate-spin')} />
-            {isReloading ? 'Reloading' : 'Reload All'}
+            {isReloading ? t('Reloading') : t('Reload All')}
           {/snippet}
         </Button>
         <Button
@@ -909,15 +922,15 @@
           size="sm"
           variant="outline"
           class="gap-1.5"
-          title="Reload selected files"
+          title={t('Reload selected files')}
         >
           {#snippet children()}
             {#if reloadingSelected}
               <RotateCw size={12} class="animate-spin" />
-              Reloading ({selectedCount})
+              {t('Reloading ({selectedCount})', { selectedCount })}
             {:else}
               <RotateCw size={12} />
-              Reload Selected ({selectedCount})
+              {t('Reload Selected ({selectedCount})', { selectedCount })}
             {/if}
           {/snippet}
         </Button>
@@ -935,15 +948,15 @@
           size="sm"
           variant="outline"
           class="gap-1.5 text-stat-leecher border-stat-leecher/40 hover:bg-stat-leecher/10"
-          title="Delete selected files"
+          title={t('Delete selected files')}
         >
           {#snippet children()}
             {#if deletingSelected}
               <RotateCw size={12} class="animate-spin" />
-              Deleting ({selectedCount})
+              {t('Deleting ({selectedCount})', { selectedCount })}
             {:else}
               <Trash2 size={12} />
-              Delete Selected ({selectedCount})
+              {t('Delete Selected ({selectedCount})', { selectedCount })}
             {/if}
           {/snippet}
         </Button>
@@ -953,29 +966,29 @@
           size="sm"
           variant="outline"
           class="gap-1"
-          title="Clear selected files"
+          title={t('Clear selected files')}
         >
           {#snippet children()}
             <X size={12} />
-            Clear
+            {t('Clear')}
           {/snippet}
         </Button>
         <div class="text-[0.625rem] text-muted-foreground hidden xl:block">
-          Visible selection only
+          {t('Visible selection only')}
         </div>
       </div>
     </div>
 
     {#if !isWatchMode}
       <div class="p-3 text-xs text-muted-foreground">
-        Watch folder is available in server and desktop modes.
+        {t('Watch folder is available in server and desktop modes.')}
       </div>
     {:else}
       <div class="grid w-full grid-cols-1 gap-2 p-2.5 xl:grid-cols-[300px_minmax(0,1fr)]">
         <section class="space-y-2">
           <div class="space-y-1.5 border border-border bg-background p-2">
             <div class="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-              Watch directory
+              {t('Watch directory')}
             </div>
             <div class="flex items-start gap-2">
               <input
@@ -983,7 +996,7 @@
                 onchange={handleWatchDirCommit}
                 onkeydown={event => event.key === 'Enter' && event.currentTarget.blur()}
                 class="h-8 flex-1 border border-input bg-background px-2.5 text-xs text-foreground"
-                placeholder="/path/to/watch"
+                placeholder={t('/path/to/watch')}
                 disabled={saveConfigBusy}
               />
               {#if isTauri}
@@ -992,7 +1005,7 @@
                   size="icon"
                   variant="outline"
                   disabled={pickingFolder || saveConfigBusy}
-                  title="Choose folder"
+                  title={t('Choose folder')}
                 >
                   {#snippet children()}
                     <FolderUp size={14} class={cn(pickingFolder && 'opacity-60')} />
@@ -1002,7 +1015,7 @@
             </div>
             <div class="flex items-center gap-2">
               <label class="text-[0.6875rem] text-muted-foreground" for="watchDepth"
-                >Max depth</label
+                >{t('Max depth')}</label
               >
               <input
                 id="watchDepth"
@@ -1016,7 +1029,8 @@
               />
             </div>
             <div class="text-[0.625rem] text-muted-foreground/80 leading-tight">
-              Use <strong>0</strong> for unlimited depth.
+              {t('Use')} <strong>0</strong>
+              {t('for unlimited depth.')}
             </div>
             <label
               class="flex items-start gap-2 text-[0.6875rem] leading-tight text-muted-foreground cursor-pointer"
@@ -1029,19 +1043,19 @@
                 disabled={saveConfigBusy}
               />
               <span>
-                Auto start on application startup and torrent load
+                {t('Auto start on application startup and torrent load')}
                 <span class="block text-[0.6875rem] text-muted-foreground/80">
-                  Watch-folder torrents will automatically start when Rustatio starts.
+                  {t('Watch-folder torrents will automatically start when Rustatio starts.')}
                 </span>
               </span>
             </label>
             {#if watchStatus}
               <div class="text-[0.6875rem] text-muted-foreground pt-0.5 leading-tight">
-                Active path: <span class="text-foreground">{watchStatus.watch_dir}</span>
+                {t('Active path:')} <span class="text-foreground">{watchStatus.watch_dir}</span>
               </div>
             {/if}
             <div class="text-[0.6875rem] text-muted-foreground leading-tight">
-              Preset selected:
+              {t('Preset selected:')}
               <span class="text-foreground">{watchDefaultPresetName}</span>
             </div>
           </div>
@@ -1051,12 +1065,12 @@
               class="flex items-center gap-2 text-[0.625rem] uppercase tracking-wider text-muted-foreground"
             >
               <Search size={11} />
-              Filter
+              {t('Filter')}
             </div>
             <input
               type="text"
               class="h-8 w-full border border-input bg-background px-2.5 text-xs text-foreground"
-              placeholder="Name or path"
+              placeholder={t('Name or path')}
               bind:value={searchQuery}
             />
             <div class="flex flex-wrap gap-1">
@@ -1078,37 +1092,42 @@
 
           <div class="border border-border bg-background/60 p-2">
             <div class="mb-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-              Overview
+              {t('Overview')}
             </div>
             <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[0.625rem] leading-tight">
               <div
                 class="flex items-center justify-between border border-border bg-card px-1.5 py-0.5"
               >
-                <span>Folders</span><span class="tabular-nums font-semibold">{folderCount}</span>
+                <span>{t('Folders')}</span><span class="tabular-nums font-semibold"
+                  >{folderCount}</span
+                >
               </div>
               <div
                 class="flex items-center justify-between border border-border bg-card px-1.5 py-0.5"
               >
-                <span>Files</span><span class="tabular-nums font-semibold">{fileCount}</span>
+                <span>{t('Files')}</span><span class="tabular-nums font-semibold">{fileCount}</span>
               </div>
               <div
                 class="flex items-center justify-between border border-stat-upload/40 bg-stat-upload/10 px-1.5 py-0.5"
               >
-                <span>Loaded</span><span class="tabular-nums font-semibold text-stat-upload"
+                <span>{t('Loaded')}</span><span class="tabular-nums font-semibold text-stat-upload"
                   >{loadedCount}</span
                 >
               </div>
               <div
                 class="flex items-center justify-between border border-border bg-card px-1.5 py-0.5"
               >
-                <span>On disk</span><span class="tabular-nums font-semibold"
+                <span>{t('On disk')}</span><span class="tabular-nums font-semibold"
                   >{totalOnDiskCount}</span
                 >
               </div>
             </div>
             <div class="mt-1.5 grid grid-cols-2 gap-1">
-              <Button onclick={expandAll} size="sm" variant="outline" class="h-7">Expand</Button>
-              <Button onclick={collapseAll} size="sm" variant="outline" class="h-7">Collapse</Button
+              <Button onclick={expandAll} size="sm" variant="outline" class="h-7"
+                >{t('Expand')}</Button
+              >
+              <Button onclick={collapseAll} size="sm" variant="outline" class="h-7"
+                >{t('Collapse')}</Button
               >
             </div>
           </div>
@@ -1126,14 +1145,14 @@
                 disabled={visibleFilePaths.length === 0 || deletingSelected || reloadingSelected}
                 onchange={event => toggleVisibleSelection(event.currentTarget.checked)}
                 class="h-3.5 w-3.5 rounded-sm border border-primary/50 bg-background accent-primary disabled:opacity-50"
-                title="Select visible files"
-                aria-label="Select visible files"
+                title={t('Select visible files')}
+                aria-label={t('Select visible files')}
               />
-              <span>Select visible</span>
+              <span>{t('Select visible')}</span>
             </div>
-            <div>Status</div>
-            <div>Size</div>
-            <div>Actions</div>
+            <div>{t('Status')}</div>
+            <div>{t('Size')}</div>
+            <div>{t('Actions')}</div>
           </div>
 
           <div class="max-h-[74vh] overflow-y-auto">
@@ -1147,7 +1166,7 @@
 
             {#if filteredFiles.length === 0 && !isLoading}
               <div class="py-8 text-center text-xs text-muted-foreground">
-                No files match current filters.
+                {t('No files match current filters.')}
               </div>
             {:else}
               {#each displayRows as row (row.id)}
@@ -1182,8 +1201,8 @@
                         }}
                         onclick={event => event.stopPropagation()}
                         class="h-3.5 w-3.5 rounded-sm border border-primary/50 bg-background accent-primary disabled:opacity-50"
-                        title="Select files in this folder (visible only)"
-                        aria-label="Select folder files"
+                        title={t('Select files in this folder (visible only)')}
+                        aria-label={t('Select folder files')}
                       />
                       <ChevronRight
                         size={12}
@@ -1200,7 +1219,7 @@
                         >{count}</span
                       >
                     </button>
-                    <div class="text-[0.6875rem] text-muted-foreground">Folder</div>
+                    <div class="text-[0.6875rem] text-muted-foreground">{t('Folder')}</div>
                     <div class="text-[0.6875rem] text-muted-foreground">-</div>
                     <div class="flex items-center justify-end">
                       <Button
@@ -1212,7 +1231,7 @@
                         variant="outline"
                         class="h-6 w-6 text-stat-leecher border-stat-leecher/30 hover:bg-stat-leecher/10"
                         disabled={count === 0 || busy || reloadingSelected}
-                        title="Delete all files in this folder"
+                        title={t('Delete all files in this folder')}
                       >
                         {#snippet children()}
                           {#if busy}
@@ -1237,7 +1256,7 @@
                     onkeydown={event => handleFileRowKeydown(event, row.path)}
                     role="button"
                     tabindex="0"
-                    aria-label={`Select file ${file?.name || row.name}`}
+                    aria-label={t('Select file {value}', { value: file?.name || row.name })}
                   >
                     <div
                       class="flex items-center gap-1.5 min-w-0"
@@ -1258,8 +1277,8 @@
                           reloadingSelected ||
                           deletingFile === row.path}
                         class="h-3.5 w-3.5 rounded-sm border border-primary/50 bg-background accent-primary disabled:opacity-50"
-                        title="Select file"
-                        aria-label="Select file"
+                        title={t('Select file')}
+                        aria-label={t('Select file')}
                       />
                       <File size={12} class="text-muted-foreground" />
                       <div class="min-w-0">
@@ -1276,11 +1295,11 @@
                       {#if duplicateFiles.has(row.path)}
                         <span
                           class="inline-flex items-center border border-border bg-muted/40 px-1.5 py-px text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
-                          title="Same torrent as {duplicateFiles.get(
-                            row.path
-                          )} — shares its instance"
+                          title={t('Same torrent as {value} — shares its instance', {
+                            value: duplicateFiles.get(row.path),
+                          })}
                         >
-                          duplicate
+                          {t('duplicate')}
                         </span>
                       {/if}
                       <span
@@ -1306,7 +1325,7 @@
                         size="icon"
                         variant="outline"
                         class="h-6 w-6"
-                        title="Reload file"
+                        title={t('Reload file')}
                       >
                         {#snippet children()}
                           <RotateCw
@@ -1324,7 +1343,7 @@
                         size="icon"
                         variant="outline"
                         class="h-6 w-6 text-stat-leecher border-stat-leecher/30 hover:bg-stat-leecher/10"
-                        title="Delete file"
+                        title={t('Delete file')}
                       >
                         {#snippet children()}
                           {#if deletingFile === row.path}

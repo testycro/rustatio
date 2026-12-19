@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { describeDeleteFailures } from '$lib/core/archiveSettings.js';
   import { currentArchiveDir } from '$lib/core/archiveDir.js';
   import { onDestroy } from 'svelte';
@@ -75,7 +76,7 @@
       networkStatus = await api.getNetworkStatus();
     } catch (error) {
       networkStatus = null;
-      networkStatusError = error.message || 'Failed to fetch';
+      networkStatusError = error.message || t('Failed to fetch');
     }
   }
 
@@ -174,7 +175,7 @@
     const result = await api.bulkUpdateConfigs(entries);
     if (result?.failed?.length > 0) {
       const first = result.failed[0];
-      throw new Error(first?.error || 'Failed to update selected instances.');
+      throw new Error(first?.error || t('Failed to update selected instances.'));
     }
 
     for (const instance of mergedInstances) {
@@ -218,8 +219,10 @@
 
     {#if $filteredGridInstances.length === 0}
       <div class="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
-        <p class="text-xs">No instances found</p>
-        <p class="text-[0.6875rem]">Import torrents or adjust filters to see instances here.</p>
+        <p class="text-xs">{t('No instances found')}</p>
+        <p class="text-[0.6875rem]">
+          {t('Import torrents or adjust filters to see instances here.')}
+        </p>
       </div>
     {:else}
       <GridTable data={$filteredGridInstances} oncontextaction={handleContextAction} />
@@ -231,7 +234,7 @@
   <button
     class="fixed inset-0 z-40 bg-black/55 lg:hidden"
     onclick={closeMobilePanels}
-    aria-label="Close filters panel"
+    aria-label={t('Close filters panel')}
   ></button>
 {/if}
 
@@ -242,7 +245,7 @@
     <div class="mx-auto mt-1.5 h-1 w-10 rounded-full bg-muted-foreground/30"></div>
     <div class="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
       <div class="text-xs font-semibold text-foreground">
-        Filters
+        {t('Filters')}
         {#if activeFiltersCount > 0}
           <span class="ml-1 text-primary">({activeFiltersCount})</span>
         {/if}
@@ -255,7 +258,7 @@
             size="sm"
             class="h-7 px-2 text-[0.6875rem]"
           >
-            {#snippet children()}Clear{/snippet}
+            {#snippet children()}{t('Clear')}{/snippet}
           </Button>
         {/if}
         <Button
@@ -263,8 +266,8 @@
           variant="ghost"
           size="icon"
           class="h-7 w-7"
-          title="Close filters"
-          aria-label="Close filters"
+          title={t('Close filters')}
+          aria-label={t('Close filters')}
         >
           {#snippet children()}<X size={13} />{/snippet}
         </Button>
@@ -286,7 +289,7 @@
         onclick={() => (importDialogOpen = true)}
       >
         <Upload size={15} />
-        <span>Import</span>
+        <span>{t('Import')}</span>
       </button>
 
       <button
@@ -295,7 +298,7 @@
         disabled={$selectedIds.size === 0}
       >
         <Pencil size={15} />
-        <span>Edit</span>
+        <span>{t('Edit')}</span>
       </button>
 
       <button
@@ -305,7 +308,7 @@
         }}
       >
         <Funnel size={15} />
-        <span>Filters</span>
+        <span>{t('Filters')}</span>
         {#if activeFiltersCount > 0}
           <span
             class="absolute right-3 top-1 inline-flex h-4 min-w-4 items-center justify-center bg-primary px-1 text-[0.5625rem] font-semibold text-primary-foreground"

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import Button from '$lib/components/ui/button.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import { api } from '$lib/api.js';
@@ -48,7 +49,7 @@
         // The folder does not exist (yet): open its closest existing parent instead
         return browse(parentOf(path), true);
       }
-      error = e.message || 'Failed to browse directory';
+      error = e.message || t('Failed to browse directory');
     } finally {
       loading = false;
     }
@@ -90,7 +91,7 @@
   >
     <!-- Header -->
     <div class="flex items-center justify-between p-3 border-b border-border">
-      <h3 class="text-sm font-semibold text-foreground">Browse Server Folders</h3>
+      <h3 class="text-sm font-semibold text-foreground">{t('Browse Server Folders')}</h3>
       <button
         onclick={close}
         class="p-1 rounded-md hover:bg-muted bg-transparent border-0 cursor-pointer"
@@ -106,13 +107,17 @@
         onclick={goUp}
         disabled={!parentPath}
         class="p-1.5 rounded-md border border-input bg-background hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-default"
-        title="Go to parent directory"
+        title={t('Go to parent directory')}
       >
         <ArrowUp size={14} />
       </button>
-      <Input bind:value={pathInput} placeholder="/path/to/directory" class="flex-1 text-xs h-8" />
+      <Input
+        bind:value={pathInput}
+        placeholder={t('/path/to/directory')}
+        class="flex-1 text-xs h-8"
+      />
       <Button size="sm" type="submit" variant="secondary">
-        {#snippet children()}Go{/snippet}
+        {#snippet children()}{t('Go')}{/snippet}
       </Button>
     </form>
 
@@ -120,13 +125,13 @@
     <div class="flex-1 overflow-y-auto min-h-0">
       {#if loading}
         <div class="flex items-center justify-center p-8 text-muted-foreground text-sm">
-          Loading...
+          {t('Loading...')}
         </div>
       {:else if error}
         <div class="p-4 text-destructive text-sm">{error}</div>
       {:else if entries.length === 0}
         <div class="flex items-center justify-center p-8 text-muted-foreground text-sm">
-          Empty directory
+          {t('Empty directory')}
         </div>
       {:else}
         <div class="divide-y divide-border">
@@ -161,15 +166,15 @@
     <div class="flex items-center justify-between p-3 border-t border-border">
       <span class="text-xs text-muted-foreground">
         {torrentCount > 0
-          ? `${torrentCount} .torrent file(s) found`
-          : 'No .torrent files in this directory'}
+          ? t('{torrentCount} .torrent file(s) found', { torrentCount })
+          : t('No .torrent files in this directory')}
       </span>
       <div class="flex gap-2">
         <Button onclick={close} size="sm" variant="secondary">
-          {#snippet children()}Cancel{/snippet}
+          {#snippet children()}{t('Cancel')}{/snippet}
         </Button>
         <Button onclick={selectFolder} size="sm">
-          {#snippet children()}Select Folder{/snippet}
+          {#snippet children()}{t('Select Folder')}{/snippet}
         </Button>
       </div>
     </div>

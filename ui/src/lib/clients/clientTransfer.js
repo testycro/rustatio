@@ -1,3 +1,4 @@
+import { t, tn } from '../i18n/index.js';
 import {
   HTTP_VERSIONS,
   VERSION_SCHEMES,
@@ -54,10 +55,10 @@ function cleanDefinition(raw) {
 // '' when the definition can be used, otherwise the first problem found.
 function definitionProblem(clean) {
   if (!VERSION_SCHEMES.some(scheme => scheme.id === clean.version_scheme)) {
-    return `Unknown version code "${clean.version_scheme}"`;
+    return t('Unknown version code "{version_scheme}"', { version_scheme: clean.version_scheme });
   }
   if (!HTTP_VERSIONS.some(version => version.id === clean.http_version)) {
-    return `Unknown HTTP version "${clean.http_version}"`;
+    return t('Unknown HTTP version "{http_version}"', { http_version: clean.http_version });
   }
   return validateClientForm(formFromDefinition(clean), { existingIds: [], isNew: true });
 }
@@ -132,17 +133,21 @@ export function parseClientsImport(content, existingDefinitions = []) {
   try {
     data = JSON.parse(content);
   } catch {
-    return { error: 'The file is not valid JSON.' };
+    return { error: t('The file is not valid JSON.') };
   }
 
   if (data?.type !== CLIENTS_EXPORT_TYPE) {
-    return { error: 'This is not a Rustatio clients file.' };
+    return { error: t('This is not a Rustatio clients file.') };
   }
 
   const list = Array.isArray(data.clients) ? data.clients : data.client ? [data.client] : [];
-  if (list.length === 0) return { error: 'The file does not contain any client.' };
+  if (list.length === 0) return { error: t('The file does not contain any client.') };
   if (list.length > MAX_IMPORTED_CLIENTS) {
-    return { error: `The file contains too many clients (maximum ${MAX_IMPORTED_CLIENTS}).` };
+    return {
+      error: t('The file contains too many clients (maximum {MAX_IMPORTED_CLIENTS}).', {
+        MAX_IMPORTED_CLIENTS,
+      }),
+    };
   }
 
   const known = new Map(existingDefinitions.map(definition => [definition.id, definition]));
@@ -156,7 +161,7 @@ export function parseClientsImport(content, existingDefinitions = []) {
     const clean = cleanDefinition(raw);
     const label = clean?.id || clean?.name || `#${index + 1}`;
     if (!clean) {
-      invalid.push({ id: label, error: 'Not a client definition' });
+      invalid.push({ id: label, error: t('Not a client definition') });
       return;
     }
 
@@ -169,12 +174,12 @@ export function parseClientsImport(content, existingDefinitions = []) {
     const definition = canonicalDefinition(clean);
     if (taken.has(definition.id)) {
       if (sameDefinition(known.get(definition.id), definition)) {
-        skipped.push({ id: definition.id, reason: 'already installed' });
+        skipped.push({ id: definition.id, reason: t('already installed') });
         return;
       }
       const originalId = definition.id;
       if (earlierImport(originalId, definition, known)) {
-        skipped.push({ id: originalId, reason: 'already installed' });
+        skipped.push({ id: originalId, reason: t('already installed') });
         return;
       }
       definition.id = uniqueImportedId(originalId, taken);
@@ -192,25 +197,23 @@ export function parseClientsImport(content, existingDefinitions = []) {
   return { clients, skipped, invalid };
 }
 
-function plural(count, word) {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
-}
-
 // Message shown after an import. `failures` are the clients the backend refused.
 export function describeClientsImport(result, { imported = 0, failures = [] } = {}) {
   const parts = [];
   if (imported > 0) {
     const renamed = result.clients.filter(item => item.originalId).length;
     parts.push(
-      `${plural(imported, 'client')} imported${renamed > 0 ? ` (${renamed} renamed because its ID was already used)` : ''}`
+      tn('{count} client imported|{count} clients imported', imported) +
+        (renamed > 0 ? t(' ({renamed} renamed because its ID was already used)', { renamed }) : '')
     );
   }
-  if (result.skipped.length > 0) parts.push(`${result.skipped.length} already installed`);
+  if (result.skipped.length > 0)
+    parts.push(t('{count} already installed', { count: result.skipped.length }));
 
   const problems = [...result.invalid.map(item => `${item.id}: ${item.error}`), ...failures];
 
   return {
     message: parts.join(', '),
-    error: problems.length > 0 ? `Not imported — ${problems.join('; ')}` : '',
+    error: problems.length > 0 ? t('Not imported — {join}', { join: problems.join('; ') }) : '',
   };
 }

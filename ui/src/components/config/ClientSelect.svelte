@@ -1,4 +1,5 @@
 <script>
+  import { t } from '$lib/i18n/index.js';
   import { ChevronDown } from '@lucide/svelte';
   import ClientIcon from './ClientIcon.svelte';
 
@@ -70,7 +71,7 @@
         <ClientIcon clientId={selectedClient.id} size={16} />
         <span>{selectedClient.name}</span>
       {:else}
-        <span class="text-muted-foreground">Select client...</span>
+        <span class="text-muted-foreground">{t('Select client...')}</span>
       {/if}
     </span>
     <ChevronDown
