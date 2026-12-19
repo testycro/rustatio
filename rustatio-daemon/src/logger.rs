@@ -62,7 +62,7 @@ fn style(name: &str) -> (&'static str, Level) {
         "lock" => ("🔒 ", Level::Info),
         "data" => ("🧪 ", Level::Info),
         "saving" => ("💾 ", Level::Info),
-        "succes" => ("✅️ ", Level::Info),
+        "success" => ("✅️ ", Level::Info),
         "start" => ("🚀 ", Level::Info),
         "pinned" => ("📍 ", Level::Info),
         "warning" => ("⚠️ ", Level::Warning),
@@ -179,7 +179,7 @@ mod tests {
         log.set_file(&file.to_string_lossy());
 
         log.log("Rule applied", "task");
-        log.log("Patch succeeded", "f_succes");
+        log.log("Patch succeeded", "f_success");
         log.log("hidden", "trace");
 
         let content = fs::read_to_string(&file).unwrap();

@@ -450,7 +450,7 @@ impl Engine {
                     );
                 } else if self.update_tags(instance, &add, &remove).await {
                     let done = if adding { "added" } else { "removed" };
-                    self.log.log(&format!("Tags {done} ({assign})"), "f_succes");
+                    self.log.log(&format!("Tags {done} ({assign})"), "f_success");
                     self.purge_random(used);
                 } else {
                     let verb = if adding { "add" } else { "remove" };
@@ -496,7 +496,7 @@ impl Engine {
                     }
                     instance["config"][key.as_str()] = value;
                     self.store(instance);
-                    self.log.log(&format!("Patch succeeded ({assign})"), "f_succes");
+                    self.log.log(&format!("Patch succeeded ({assign})"), "f_success");
                     self.purge_random(used);
                 } else {
                     self.log.log("Patch failed", "f_error");
@@ -517,7 +517,7 @@ impl Engine {
                 {
                     Self::set_state(instance, "Running");
                     self.store(instance);
-                    self.log.log("Start succeeded", "f_succes");
+                    self.log.log("Start succeeded", "f_success");
                     self.purge_random(used);
                 }
             }
@@ -536,7 +536,7 @@ impl Engine {
                     self.store(instance);
                     let mut label = action.to_string();
                     label[..1].make_ascii_uppercase();
-                    self.log.log(&format!("{label} succeeded"), "f_succes");
+                    self.log.log(&format!("{label} succeeded"), "f_success");
                     self.purge_random(used);
                 }
             }
@@ -566,7 +566,7 @@ impl Engine {
             {
                 instance["_deleted"] = json!(true);
                 self.store(instance);
-                self.log.log("Delete succeeded", "f_succes");
+                self.log.log("Delete succeeded", "f_success");
                 self.purge_random(used);
             }
         }
@@ -607,7 +607,7 @@ impl Engine {
                     .await
                     .is_some()
                 {
-                    self.log.log("Delete succeeded", "f_succes");
+                    self.log.log("Delete succeeded", "f_success");
                 } else {
                     self.log.log("Failed to delete file", "f_error");
                 }
@@ -830,7 +830,7 @@ impl Engine {
         }
         let mut label = action.to_string();
         label[..1].make_ascii_uppercase();
-        self.log.log(&format!("{label} succeeded"), "f_succes");
+        self.log.log(&format!("{label} succeeded"), "f_success");
 
         let names = [tag_name.clone()];
         let changed = if pausing {
@@ -840,7 +840,7 @@ impl Engine {
         };
         if changed {
             let done = if pausing { "applied" } else { "removed" };
-            self.log.log(&format!("Tags {done} ({tag_name})"), "f_succes");
+            self.log.log(&format!("Tags {done} ({tag_name})"), "f_success");
         }
     }
 
@@ -861,7 +861,7 @@ impl Engine {
         if !err_tags.is_empty() && self.update_tags(&mut instance, &[], &err_tags).await {
             self.log.log(
                 &format!("Tags deleted ({}) for instance ID : {id}", err_tags.join(", ")),
-                "f_succes",
+                "f_success",
             );
         }
 
@@ -872,7 +872,7 @@ impl Engine {
             return true;
         }
         if self.grid_action(&mut instance, "resume").await {
-            self.log.log(&format!("Resume sent for instance ID : {id}"), "f_succes");
+            self.log.log(&format!("Resume sent for instance ID : {id}"), "f_success");
             return true;
         }
         false
@@ -988,7 +988,7 @@ mod tests {
     fn tags_come_as_a_list_or_a_string() {
         assert_eq!(tags_of(&json!({ "tags": ["a", "b"] })), vec!["a", "b"]);
         assert_eq!(tags_of(&json!({ "tags": "a, b ,," })), vec!["a", "b"]);
-        assert!(tags_of(&json!({ "tags": null })).is_empty());
+        assert_eq!(tags_of(&json!({ "tags": null })), Vec::<String>::new());
     }
 
     #[test]

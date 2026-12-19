@@ -4,6 +4,8 @@
 [default.extend-words]
 # ratatui is a Rust TUI framework, not a misspelling of "ratatouille"
 ratatui = "ratatui"
+# French messages of the daemon admin API ("JSON invalide", "Action invalide")
+invalide = "invalide"
 
 [files]
 extend-exclude = [
