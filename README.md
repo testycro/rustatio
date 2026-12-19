@@ -319,11 +319,11 @@ To add a language or fix a translation, edit `ui/src/lib/i18n/locales/<code>.js`
 | Client | Latest supported version |
 |--------|--------------------------|
 | uTorrent | 3.6.0 |
-| qBittorrent | 5.3.0 |
-| Transmission | 4.1.4 |
+| qBittorrent | 5.3.1 |
+| Transmission | 4.1.5 |
 | Deluge | 2.2.0 |
 | BitTorrent | 7.11.0 |
-| rTorrent | 0.16.26 |
+| rTorrent | 0.16.30 |
 
 Each client is emulated with its proper peer ID format, User-Agent header, HTTP protocol version, and query parameter ordering; older versions remain selectable in the UI.
 
