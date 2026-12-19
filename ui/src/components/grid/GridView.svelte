@@ -52,6 +52,9 @@
 
   let clients = $derived(clientInfos.map(c => ({ id: c.id, name: c.name })));
   let clientVersions = $derived(Object.fromEntries(clientInfos.map(c => [c.id, c.versions])));
+  let clientDefaultPorts = $derived(
+    Object.fromEntries(clientInfos.map(c => [c.id, c.default_port]))
+  );
   let selectedSummaries = $derived(
     $filteredGridInstances.filter(instance => $selectedIds.has(instance.id))
   );
@@ -338,6 +341,7 @@
   fallbackInstances={$instances.filter(instance => $selectedIds.has(instance.id))}
   {clients}
   {clientVersions}
+  {clientDefaultPorts}
   currentForwardedPort={networkStatus?.forwarded_port ?? networkStatus?.forwardedPort ?? null}
   vpnPortSyncVisible={true}
   networkStatusConfigured={isNetworkConfigured(networkStatus)}
