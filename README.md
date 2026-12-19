@@ -10,7 +10,7 @@
 > - Multiple security fixes and bug fixes (presets, seed time, torrent names in logs, trackers down...).
 > - Micromanagement, updates and restarts are no longer a problem :)
 >
-> **To do:** serve the web UI behind a reverse proxy and subpath, test on macOS.
+> **To do:** test on macOS.
 
 <div align="center">
   <img src="rustatio-desktop/icons/icon.png" alt="Rustatio Logo" width="128" height="128">
@@ -271,6 +271,15 @@ docker compose up -d
 **Changing ports**: ports are published on the `gluetun` service. Change the host port there (for example `"3000:8080"`), and update the target port too if you change `PORT`.
 
 **No VPN?** Remove the `gluetun` service and the `network_mode` line, then publish the port on `rustatio` directly. This is optional and done at your own risk.
+
+**Sub-path behind a reverse proxy**: the web UI uses relative URLs, so it can be served under a path such as `https://example.com/rustatio/`. The proxy must strip the prefix and redirect `/rustatio` to `/rustatio/`. With Caddy:
+
+```caddy
+redir /rustatio /rustatio/
+handle_path /rustatio/* {
+    reverse_proxy rustatio:8080
+}
+```
 
 ## Statistics page
 
