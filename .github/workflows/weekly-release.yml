@@ -1,0 +1,108 @@
+name: Weekly release
+
+# Every Friday at 18:00 (Paris time): start a "patch" release if main holds changes since the
+# last tag and its CI is green. GitHub cron runs in UTC, so there are two triggers (winter
+# and summer time); the one that is not 18:xx/19:xx in Paris stops immediately, and a second
+# trigger in the same evening finds nothing new to release.
+on:
+  schedule:
+    - cron: "0 16 * * 5"
+    - cron: "0 17 * * 5"
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Version bump type"
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: "patch"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Start the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Check the Paris time
+        id: time
+        if: github.event_name == 'schedule'
+        run: |
+          hour=$(TZ=Europe/Paris date +%H)
+          if [ "$hour" = "18" ] || [ "$hour" = "19" ]; then
+            echo "Paris hour is $hour, going on."
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Paris hour is $hour, nothing to do for this trigger."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'schedule' || steps.time.outputs.go == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Look for changes since the last release
+        id: changes
+        if: github.event_name != 'schedule' || steps.time.outputs.go == 'true'
+        run: |
+          tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ -z "$tag" ]; then
+            count=$(git rev-list --count HEAD)
+          else
+            count=$(git rev-list --count "$tag"..HEAD)
+          fi
+          echo "$count commit(s) since ${tag:-the beginning}"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for a green CI on main
+        id: ci
+        if: steps.changes.outputs.count != '0' && steps.changes.outputs.count != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          for _ in $(seq 1 40); do
+            result=$(gh run list --workflow ci.yml --commit "$sha" --json status,conclusion \
+              --jq 'map(select(.status == "completed")) | (.[0].conclusion // "none")')
+            running=$(gh run list --workflow ci.yml --commit "$sha" --json status \
+              --jq 'map(select(.status != "completed")) | length')
+            if [ "$result" = "success" ] && [ "$running" = "0" ]; then
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$running" = "0" ]; then
+              echo "::error::The CI of $sha is '$result': no release this week."
+              exit 1
+            fi
+            echo "CI still running, waiting..."
+            sleep 60
+          done
+          echo "::error::The CI of $sha did not finish in time: no release this week."
+          exit 1
+
+      - name: Start the release workflow
+        if: steps.ci.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump_type || 'patch' }}
+        run: |
+          gh api --method POST \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/dispatches" \
+            -f ref=main -f "inputs[bump_type]=${BUMP}"
+          echo "Release workflow started (${BUMP})."
