@@ -290,9 +290,8 @@ impl DaemonService {
             return failure(404, "Fichier de log introuvable");
         };
         let timestamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let extension =
-            path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let stem = path.file_stem().map_or_default(|s| s.to_string_lossy().into_owned());
+        let extension = path.extension().map_or_default(|e| format!(".{}", e.to_string_lossy()));
         let name = format!("{stem}_{timestamp}{extension}");
         let destination = path.with_file_name(&name);
 

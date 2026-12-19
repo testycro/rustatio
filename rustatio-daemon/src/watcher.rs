@@ -303,13 +303,9 @@ impl WatcherState {
     pub fn from_json(value: &Value) -> Self {
         let mut tags = HashMap::new();
         for (tag, data) in value.as_object().into_iter().flatten() {
-            let counts = data
-                .get("counts")
-                .and_then(Value::as_object)
-                .map(|map| {
-                    map.iter().filter_map(|(k, v)| v.as_u64().map(|n| (k.clone(), n))).collect()
-                })
-                .unwrap_or_default();
+            let counts = data.get("counts").and_then(Value::as_object).map_or_default(|map| {
+                map.iter().filter_map(|(k, v)| v.as_u64().map(|n| (k.clone(), n))).collect()
+            });
             let number = |key: &str| data.get(key).and_then(Value::as_f64).unwrap_or(0.0);
             tags.insert(
                 tag.clone(),
@@ -329,8 +325,7 @@ impl WatcherState {
         std::fs::read_to_string(path)
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .map(|value| Self::from_json(&value))
-            .unwrap_or_default()
+            .map_or_default(|value| Self::from_json(&value))
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {

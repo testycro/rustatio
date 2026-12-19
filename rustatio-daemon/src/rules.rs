@@ -541,15 +541,12 @@ impl RandomCache {
 }
 
 fn hex_of_info_hash(instance: &Value) -> String {
-    get_path(instance, "torrent.info_hash")
-        .and_then(Value::as_array)
-        .map(|bytes| {
-            bytes.iter().filter_map(Value::as_u64).fold(String::new(), |mut hex, byte| {
-                let _ = write!(hex, "{:02x}", byte & 0xff);
-                hex
-            })
+    get_path(instance, "torrent.info_hash").and_then(Value::as_array).map_or_default(|bytes| {
+        bytes.iter().filter_map(Value::as_u64).fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{:02x}", byte & 0xff);
+            hex
         })
-        .unwrap_or_default()
+    })
 }
 
 fn literal_matches(value: Option<&Value>, literal: &Value) -> bool {
