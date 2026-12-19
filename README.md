@@ -2,6 +2,7 @@
 > This fork includes:
 > - Admin daemon built into the app (written in Rust, no extra process), with menu integration (demo available on WASM), with default rules and a new preset.
 > - Configurable BitTorrent client definitions.
+> - Statistics page: global figures, consistency check, bandwidth caps and detection tips check, with one-click fixes.
 > - Tracker errors no longer stop the torrent: it switches to a degraded mode and retries automatically.
 > - Overall progress shown in the grid view instead of download progress.
 > - Old dark and old light theme families.
@@ -23,31 +24,100 @@ Accurately simulate seeding behavior by emulating **uTorrent**, **qBittorrent**,
 > [!IMPORTANT]
 > This tool is for **educational purposes only**. Manipulating upload/download statistics on BitTorrent trackers may violate the terms of service of private trackers and could result in account suspension or ban. Use at your own risk.
 
-## Admin Panel
-
-<img width="1305" height="874" alt="rdap" src="https://github.com/user-attachments/assets/7b7808d2-1ef5-4c11-ba19-4f667a884a5b" />
-
 ## 📸 Screenshots
+
+The images follow the light or dark theme of your browser.
+
+### Instances and watch folder
 
 <table>
   <tr>
     <td width="50%">
-      <img src="screenshots/light-theme.png" alt="Rustatio Light Theme">
-      <p align="center"><em>Light Theme - Main Interface</em></p>
+      <a href="screenshots/fork/instances-light.webp">
+        <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/instances-dark.webp">
+        <img src="screenshots/fork/instances-light.webp" alt="Instances grid with filters">
+        </picture>
+      </a>
+      <p align="center"><em>Instances grid with filters</em></p>
     </td>
     <td width="50%">
-      <img src="screenshots/dark-theme.png" alt="Rustatio Dark Theme">
-      <p align="center"><em>Dark Theme - Main Interface</em></p>
+      <a href="screenshots/fork/watch-light.webp">
+        <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/watch-dark.webp">
+        <img src="screenshots/fork/watch-light.webp" alt="Watch folder explorer">
+        </picture>
+      </a>
+      <p align="center"><em>Watch folder explorer</em></p>
+    </td>
+  </tr>
+</table>
+
+### Admin daemon
+
+<p align="center">
+<a href="screenshots/fork/daemon-rules-light.webp">
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/daemon-rules-dark.webp">
+  <img src="screenshots/fork/daemon-rules-light.webp" alt="Daemon rules editor, workflow view" width="100%">
+  </picture>
+</a>
+<br><em>Daemon rules editor, workflow view</em>
+</p>
+
+### Statistics
+
+<p align="center">
+<a href="screenshots/fork/statistics-light.webp">
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/statistics-dark.webp">
+  <img src="screenshots/fork/statistics-light.webp" alt="Statistics: detection tips, consistency and bandwidth checks" width="100%">
+  </picture>
+</a>
+<br><em>Statistics: detection tips, consistency and bandwidth checks</em>
+</p>
+
+### Settings and access
+
+<table>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/fork/clients-light.webp">
+        <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/clients-dark.webp">
+        <img src="screenshots/fork/clients-light.webp" alt="Client management">
+        </picture>
+      </a>
+      <p align="center"><em>Client management</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/fork/client-editor-light.webp">
+        <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/client-editor-dark.webp">
+        <img src="screenshots/fork/client-editor-light.webp" alt="Client editor">
+        </picture>
+      </a>
+      <p align="center"><em>Client editor</em></p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="screenshots/dark-metrics.png" alt="Torrent in Progress">
-      <p align="center"><em>Active Torrent with Performance Charts</em></p>
+      <a href="screenshots/fork/detection-tips-light.webp">
+        <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/detection-tips-dark.webp">
+        <img src="screenshots/fork/detection-tips-light.webp" alt="Detection tips">
+        </picture>
+      </a>
+      <p align="center"><em>Detection tips</em></p>
     </td>
     <td width="50%">
-      <img src="screenshots/dark-authentication.png" alt="Authentication">
-      <p align="center"><em>Authentication for Self-Hosted version</em></p>
+      <a href="screenshots/fork/authentication-light.webp">
+        <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/authentication-dark.webp">
+        <img src="screenshots/fork/authentication-light.webp" alt="Authentication for the self-hosted version">
+        </picture>
+      </a>
+      <p align="center"><em>Authentication for the self-hosted version</em></p>
     </td>
   </tr>
 </table>
@@ -56,13 +126,18 @@ Accurately simulate seeding behavior by emulating **uTorrent**, **qBittorrent**,
 
 - **Modern GUI**: Built with Tauri and Svelte 5
 - **Cross-platform**: Linux, Windows, and macOS
-- **Client emulation**: uTorrent, qBittorrent, Transmission, Deluge, BitTorrent, and rTorrent
+- **Client emulation**: uTorrent, qBittorrent, Transmission, Deluge, BitTorrent, and rTorrent, plus your own client definitions (add, edit, duplicate, import/export)
 - **Multi-instance support**: Run and manage multiple torrents at the same time
 - **Realistic statistics**: Randomize rates and ratio, or ramp them up progressively
+- **Presets**: Built-in and custom presets, editable, duplicable and importable/exportable (the client is checked on import)
 - **Stop conditions**: Stop automatically at a target ratio, upload/download amount, or seed time
 - **Idle handling**: Pause announces when there are no leechers or seeders
 - **Performance analytics**: Live upload/download stats and interactive charts
+- **Statistics and detection check**: Global figures, per-tracker consistency and bandwidth, and a check of every torrent against the detection tips, with fixes (see [Statistics page](#statistics-page))
 - **Watch folder**: Automatically load new `.torrent` files from a directory
+- **Torrent archive**: Optionally keep the `.torrent` file in an archive folder when deleting a torrent
+- **Admin daemon**: Rule-based automation built into the app (no extra process or configuration), with the rules editable as a list, as a workflow of blocks or as text
+- **Resilient announces**: A tracker error switches the torrent to a degraded mode and retries instead of stopping it
 - **VPN port sync** (Docker): Follow Gluetun's forwarded port automatically
 - **TOML configuration** and detailed console logging
 
@@ -194,6 +269,25 @@ docker compose up -d
 **Changing ports**: ports are published on the `gluetun` service. Change the host port there (for example `"3000:8080"`), and update the target port too if you change `PORT`.
 
 **No VPN?** Remove the `gluetun` service and the `network_mode` line, then publish the port on `rustatio` directly. This is optional and done at your own risk.
+
+## Statistics page
+
+The **Statistics** entry of the left menu gives a global view of all your torrents (key figures, trackers, clients, states, tags, top uploads, with the same colors as the grid) and checks them for anything a tracker could find suspicious. Nothing is changed until you press a **Fix** button, and a confirmation shows how many torrents will be updated.
+
+**Detection tips.** Every torrent is checked against the guidelines of *Settings > Detection tips*. Each tip keeps its level (**Critical**, **Important**, **Recommended**) and its color everywhere. A tip that fails lists the torrents concerned, the problem and what the fix would change.
+
+| Tip | Level | What is checked | Fix |
+| --- | --- | --- | --- |
+| Use a VPN | Critical | Cannot be verified from the app (it only shows how many torrents follow the VPN port) | None |
+| Match Your History | Important | Torrents of the same announce URL use the same client, version and port (torrents with VPN port sync are left out of the port vote) | Align the minority on the majority |
+| Realistic Rates | Important | Sum of the rates of the active torrents of an announce URL against your line limits (default 1 Gbps, adjustable) | Reduce every active torrent of the URL by the same percentage |
+| Enable Randomization | Important | Torrents with static rates | Enable randomization (20 % range if none was set) |
+| Use Progressive Rates | Recommended | Torrents that start at full speed | Enable progressive rates, starting at half of the configured rate and reaching it (peak unchanged) |
+| Avoid Round Numbers | Recommended | Rates that are multiples of 5 (such as 50 or 100 KB/s) on torrents whose randomization is off or under 5 % | Lower the rate by 1 to 4 KB/s (always the same value for a torrent) |
+| Match Completion State | Recommended | Torrents under 100 % that upload but never download (stuck at the same percentage) | Mark them as complete |
+| Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (5 by default) |
+
+**Fix all** applies every fix in one pass, each one on top of the previous ones (so the rates are reduced last, once they are progressive and non-round). Torrents with a problem are also marked in the *Top uploaded torrents* table. The consistency check and the bandwidth table below keep their detailed view, with the same level badge.
 
 ## Usage
 

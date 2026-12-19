@@ -14,8 +14,26 @@
   import TrackerBadge from '../grid/TrackerBadge.svelte';
   import { buildStatsInstances, computeOverview } from '$lib/stats/statsModel.js';
   import { checkBandwidth, findConsistencyIssues, mergeProposals } from '$lib/stats/consistency.js';
+  import {
+    describePatch,
+    evaluateDetection,
+    proposalsOf,
+    proposeAllFixes,
+    summarize,
+    worstImportance,
+  } from '$lib/stats/detection.js';
+  import { importanceText } from '$lib/stats/detectionTips.js';
+  import ImportanceBadge from '../common/ImportanceBadge.svelte';
   import { kbpsToMbps, settingsToLimits, statsSettings } from '$lib/stats/statsSettings.js';
-  import { ChartColumnBig, RefreshCw, TriangleAlert, CircleCheck, Wrench } from '@lucide/svelte';
+  import {
+    ChartColumnBig,
+    RefreshCw,
+    TriangleAlert,
+    CircleCheck,
+    CircleHelp,
+    ChevronRight,
+    Wrench,
+  } from '@lucide/svelte';
 
   const REFRESH_MS = 5000;
 
@@ -38,6 +56,21 @@
     })
   );
   let overBandwidth = $derived(bandwidth.groups.filter(group => group.over));
+  let detectionContext = $derived({
+    limits,
+    groupBy: settings.groupBy,
+    includeRandomMargin: settings.includeRandomMargin,
+    maxStopRatio: settings.maxStopRatio,
+  });
+  let detection = $derived(evaluateDetection(statsInstances, detectionContext));
+  let detectionSummary = $derived(summarize(detection));
+  let detectionIds = $derived.by(() => {
+    const cache = new Map();
+    for (const instance of statsInstances) {
+      cache.set(instance.id, worstImportance(detection, instance.id));
+    }
+    return cache;
+  });
   let issueCount = $derived(consistency.reduce((sum, group) => sum + group.issues.length, 0));
 
   async function load() {
@@ -122,6 +155,25 @@
     applyProposals(
       groups.flatMap(group => group.patches),
       'Reduce the rates so each announce URL stays under the limit.'
+    );
+
+  const fixLabels = {
+    history: 'Align client and port with the majority of each announce URL.',
+    rates: 'Reduce the rates so each announce URL stays under the limit.',
+    randomize: 'Enable rate randomization.',
+    progressive: 'Enable progressive rates (starting at half of the configured rate).',
+    round: 'Shift the round rates by a few KB/s.',
+    completion: 'Mark the torrents as complete (100%).',
+    overdo: () => `Stop at ratio ${settings.maxStopRatio}.`,
+  };
+  const fixDetection = check => {
+    const label = fixLabels[check.id];
+    return applyProposals(proposalsOf(check), typeof label === 'function' ? label() : label);
+  };
+  const fixEverything = () =>
+    applyProposals(
+      proposeAllFixes(statsInstances, detectionContext),
+      'Apply every fix of the detection tips.'
     );
 
   const toneClass = {
@@ -238,6 +290,20 @@
           <option value="host">Same tracker host</option>
         </Select>
       </label>
+      <label class="space-y-1">
+        <span class="block text-muted-foreground">Stop ratio proposed by the fixes</span>
+        <input
+          type="number"
+          min="0.5"
+          step="0.5"
+          class={inputClass}
+          value={settings.maxStopRatio}
+          onchange={event => {
+            const value = Number(event.currentTarget.value);
+            if (Number.isFinite(value) && value > 0) updateSetting('maxStopRatio', value);
+          }}
+        />
+      </label>
       <label class="flex items-center gap-2 pb-2">
         <input
           type="checkbox"
@@ -249,10 +315,122 @@
     </div>
   </section>
 
+  <!-- Detection tips -->
+  <section class={cardClass}>
+    <div class={headClass}>
+      <h2 class={titleClass}>Detection tips</h2>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        {#if detectionSummary.failing === 0}
+          <span class="flex items-center gap-1.5 text-stat-upload">
+            <CircleCheck size={14} /> Everything checked follows the tips
+          </span>
+        {:else}
+          {#each ['critical', 'high', 'medium'] as level (level)}
+            {#if detectionSummary.byLevel[level] > 0}
+              <span class="flex items-center gap-1">
+                <ImportanceBadge importance={level} />
+                <span class={cn('tabular-nums font-semibold', importanceText(level))}>
+                  {detectionSummary.byLevel[level]}
+                </span>
+              </span>
+            {/if}
+          {/each}
+        {/if}
+        {#if detectionSummary.fixable > 0}
+          <Button size="sm" onclick={fixEverything} disabled={applying}>
+            <Wrench size={12} /> Fix all ({detectionSummary.fixable})
+          </Button>
+        {/if}
+      </div>
+    </div>
+    <div class="divide-y divide-border">
+      {#each detection as check (check.id)}
+        <details class="group px-3 py-2 text-xs">
+          <summary class="flex cursor-pointer list-none flex-wrap items-center gap-2">
+            <ChevronRight
+              size={12}
+              class="flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+            />
+            {#if check.status === 'ok'}
+              <CircleCheck size={14} class="flex-shrink-0 text-stat-upload" />
+            {:else if check.status === 'manual'}
+              <CircleHelp size={14} class="flex-shrink-0 text-muted-foreground" />
+            {:else}
+              <TriangleAlert size={14} class={cn('flex-shrink-0', importanceText(check.status))} />
+            {/if}
+            <span class="font-medium text-foreground">{check.tip.title}</span>
+            <ImportanceBadge importance={check.tip.importance} />
+            <span
+              class={cn(
+                'flex-1 text-[0.6875rem]',
+                check.findings.length > 0 ? importanceText(check.status) : 'text-muted-foreground'
+              )}
+            >
+              {#if check.manual}
+                Not verifiable
+              {:else if check.findings.length > 0}
+                {check.findings.length} torrent(s) concerned
+              {:else}
+                OK
+              {/if}
+            </span>
+            {#if check.fixable.length > 0}
+              <Button
+                variant="outline"
+                size="sm"
+                onclick={event => {
+                  event.preventDefault();
+                  fixDetection(check);
+                }}
+                disabled={applying}
+              >
+                <Wrench size={12} /> Fix {check.fixable.length}
+              </Button>
+            {/if}
+          </summary>
+          <p class="mt-1.5 text-[0.6875rem] text-muted-foreground">
+            {check.tip.description}
+          </p>
+          {#if check.detail}
+            <p class="mt-1 text-[0.6875rem] text-foreground">{check.detail}</p>
+          {/if}
+          {#if check.findings.length > 0}
+            <table class="mt-1.5 w-full">
+              <thead>
+                <tr class="text-[0.625rem] uppercase tracking-wider">
+                  <th class={cn(thClass, 'w-2/5')}>Torrent</th>
+                  <th class={thClass}>Problem</th>
+                  <th class={thClass}>Fix</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each check.findings as entry (entry.instance.id)}
+                  <tr class="border-t border-border/50">
+                    <td class={cn(tdClass, 'max-w-0 truncate')} title={entry.instance.name}>
+                      {entry.instance.name}
+                    </td>
+                    <td class={cn(tdClass, importanceText(check.tip.importance))}>
+                      {entry.message}
+                    </td>
+                    <td class={cn(tdClass, 'text-stat-upload')}>
+                      {describePatch(entry.instance, entry.patch).join(', ') || '—'}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {/if}
+        </details>
+      {/each}
+    </div>
+  </section>
+
   <!-- Consistency -->
   <section class={cardClass}>
     <div class={headClass}>
-      <h2 class={titleClass}>Consistency check</h2>
+      <h2 class={cn(titleClass, 'flex items-center gap-2')}>
+        Consistency check <ImportanceBadge importance="high" />
+      </h2>
       {#if consistency.length > 0}
         <Button size="sm" onclick={() => fixConsistency(consistency)} disabled={applying}>
           <Wrench size={12} /> Fix all ({issueCount})
@@ -343,7 +521,9 @@
   <!-- Bandwidth per announce URL -->
   <section class={cardClass}>
     <div class={headClass}>
-      <h2 class={titleClass}>Bandwidth per announce URL</h2>
+      <h2 class={cn(titleClass, 'flex items-center gap-2')}>
+        Bandwidth per announce URL <ImportanceBadge importance="high" />
+      </h2>
       {#if overBandwidth.length > 0}
         <Button size="sm" onclick={() => fixBandwidth(overBandwidth)} disabled={applying}>
           <Wrench size={12} /> Reduce rates ({overBandwidth.length})
@@ -572,6 +752,12 @@
                   class={cn(tdClass, 'max-w-sm truncate font-medium text-foreground')}
                   title={torrent.name}
                 >
+                  {#if detectionIds.get(torrent.id)}
+                    <TriangleAlert
+                      size={12}
+                      class={cn('mr-1 inline', importanceText(detectionIds.get(torrent.id)))}
+                    />
+                  {/if}
                   {torrent.name}
                 </td>
                 <td class={tdClass}>

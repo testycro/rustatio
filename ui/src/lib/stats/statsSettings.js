@@ -9,6 +9,7 @@ export const DEFAULT_STATS_SETTINGS = Object.freeze({
   downloadMbps: 1000,
   groupBy: 'announce', // 'announce' (full announce URL) or 'host' (tracker host)
   includeRandomMargin: true,
+  maxStopRatio: 5, // "Don't overdo it": ratio proposed as the stop condition
 });
 
 // Torrent rates are expressed in KB/s with 1 KB = 1024 bytes (see the faker),
@@ -43,6 +44,7 @@ export function normalizeStatsSettings(raw) {
     downloadMbps: positive(source.downloadMbps, DEFAULT_STATS_SETTINGS.downloadMbps),
     groupBy: source.groupBy === 'host' ? 'host' : 'announce',
     includeRandomMargin: source.includeRandomMargin !== false,
+    maxStopRatio: positive(source.maxStopRatio, DEFAULT_STATS_SETTINGS.maxStopRatio),
   };
 }
 

@@ -66,6 +66,8 @@
     inspectPresetClient,
   } from '$lib/presets/presetClientCheck.js';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import ImportanceBadge from '../common/ImportanceBadge.svelte';
+  import { DETECTION_TIPS } from '$lib/stats/detectionTips.js';
   import { getClientCatalog, setClientCatalog } from '$lib/clients/clientCatalog.js';
 
   // Theme picker options, split by tone for the automatic light/dark pair
@@ -235,58 +237,6 @@
       loadPresetState();
     }
   });
-
-  // Detection avoidance tips
-  const detectionTips = [
-    {
-      title: 'Use a VPN',
-      description:
-        'Always use a VPN to hide your real IP. Trackers can correlate your IP with multiple torrents and detect anomalies.',
-      importance: 'critical',
-    },
-    {
-      title: 'Match Your History',
-      description:
-        "If you've always used qBittorrent, don't suddenly switch to uTorrent. Stick with the client you've historically used.",
-      importance: 'high',
-    },
-    {
-      title: 'Realistic Rates',
-      description:
-        "Don't set upload rates higher than your actual internet connection supports. A 10 Mbps connection shouldn't seed at 50 MB/s.",
-      importance: 'high',
-    },
-    {
-      title: 'Enable Randomization',
-      description:
-        'Real torrent transfers have variable speeds. Static rates are a red flag. Always enable rate randomization.',
-      importance: 'high',
-    },
-    {
-      title: 'Use Progressive Rates',
-      description:
-        'Real peers discover each other gradually. Starting at full speed is unnatural. Enable progressive rate adjustment.',
-      importance: 'medium',
-    },
-    {
-      title: 'Avoid Round Numbers',
-      description:
-        'Rates like exactly 100 KB/s or 50 KB/s look suspicious. The randomization feature helps avoid this, but consider setting base rates like 47 or 103 KB/s.',
-      importance: 'medium',
-    },
-    {
-      title: 'Match Completion State',
-      description:
-        'If faking a download, set completion percent appropriately. Reporting 0% downloaded while uploading lots is suspicious.',
-      importance: 'medium',
-    },
-    {
-      title: "Don't Overdo It",
-      description:
-        'Building ratio slowly over time is safer than hitting 10x ratio in a day. Set stop conditions to limit your session ratio.',
-      importance: 'medium',
-    },
-  ];
 
   function close() {
     isOpen = false;
@@ -638,32 +588,6 @@
     customPresets = customPresets.filter(p => p.id !== presetId);
     if (defaultPresetId === presetId) {
       await clearDefault();
-    }
-  }
-
-  function getImportanceColor(importance) {
-    switch (importance) {
-      case 'critical':
-        return 'text-stat-leecher bg-stat-leecher/10';
-      case 'high':
-        return 'text-stat-ratio bg-stat-ratio/10';
-      case 'medium':
-        return 'text-blue-500 bg-blue-500/10';
-      default:
-        return 'text-muted-foreground bg-muted';
-    }
-  }
-
-  function getImportanceLabel(importance) {
-    switch (importance) {
-      case 'critical':
-        return 'Critical';
-      case 'high':
-        return 'Important';
-      case 'medium':
-        return 'Recommended';
-      default:
-        return 'Tip';
     }
   }
 </script>
@@ -1488,18 +1412,12 @@
             Follow these guidelines to minimize the risk of detection by private trackers.
           </p>
 
-          {#each detectionTips as tip, index (index)}
+          {#each DETECTION_TIPS as tip (tip.id)}
             <div class="border border-border p-3">
               <div class="flex flex-col gap-2">
                 <div class="flex items-center justify-between gap-3">
                   <h3 class="font-semibold text-foreground">{tip.title}</h3>
-                  <span
-                    class="flex-shrink-0 text-xs font-semibold px-2 py-1 rounded {getImportanceColor(
-                      tip.importance
-                    )}"
-                  >
-                    {getImportanceLabel(tip.importance)}
-                  </span>
+                  <ImportanceBadge importance={tip.importance} class="px-2 py-1 text-xs" />
                 </div>
                 <p class="text-[0.6875rem] text-muted-foreground">{tip.description}</p>
               </div>

@@ -67,6 +67,12 @@ function common(base, config, stats, torrent) {
     progressiveRatesEnabled: Boolean(config.progressiveRatesEnabled),
     targetUploadRate: toNumber(config.targetUploadRate),
     targetDownloadRate: toNumber(config.targetDownloadRate),
+    completionPercent: toNumber(config.completionPercent),
+    stopAtRatioEnabled: Boolean(config.stopAtRatioEnabled),
+    stopAtRatio: toNumber(config.stopAtRatio, 2),
+    stopAtUploadedEnabled: Boolean(config.stopAtUploadedEnabled),
+    stopAtDownloadedEnabled: Boolean(config.stopAtDownloadedEnabled),
+    stopAtSeedTimeEnabled: Boolean(config.stopAtSeedTimeEnabled),
     // Full form shape of the instance, used to rebuild its config when a fix is applied.
     config,
   };

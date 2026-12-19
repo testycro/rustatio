@@ -122,8 +122,11 @@ test('settings normalization falls back to 1 Gbps', () => {
     downloadMbps: -3,
     groupBy: 'host',
     includeRandomMargin: false,
+    maxStopRatio: '3',
   });
   assert.equal(custom.uploadMbps, 250);
+  assert.equal(custom.maxStopRatio, 3);
+  assert.equal(normalizeStatsSettings({ maxStopRatio: 0 }).maxStopRatio, 5);
   assert.equal(custom.downloadMbps, 1000);
   assert.equal(custom.groupBy, 'host');
   assert.equal(custom.includeRandomMargin, false);
