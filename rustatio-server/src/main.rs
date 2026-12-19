@@ -13,8 +13,6 @@ use tokio::sync::{oneshot, RwLock};
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::{MakeSpan, TraceLayer};
 use tracing_subscriber::layer::SubscriberExt;
-use utoipa::OpenApi;
-use utoipa_swagger_ui::SwaggerUi;
 
 use rustatio_daemon::{
     backend::HttpBackend,
@@ -23,7 +21,7 @@ use rustatio_daemon::{
     service::DaemonService,
 };
 
-use crate::api::{ApiDoc, ServerState};
+use crate::api::ServerState;
 use crate::services::{
     AppState, Scheduler, ServerPeerLookup, VpnPortSync, VpnPortSyncConfig, WatchConfig,
     WatchDisabledReason, WatchService,
@@ -166,13 +164,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(|| async { "OK" }))
-        .merge(
-            SwaggerUi::new("/docs").url("/api-docs/openapi.json", ApiDoc::openapi()).config(
-                utoipa_swagger_ui::Config::default()
-                    .persist_authorization(true)
-                    .try_it_out_enabled(true),
-            ),
-        )
+        .merge(api::docs_router())
         .nest("/api", api::public_router())
         .nest("/api", api::router().layer(middleware::from_fn(api::middleware::auth_middleware)))
         .fallback(util::static_handler)
