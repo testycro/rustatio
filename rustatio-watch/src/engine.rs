@@ -741,7 +741,7 @@ mod tests {
 
         // Paused or stopped before the shutdown: they stay that way
         let started = engine.started_ids().await;
-        assert!(started.is_empty());
+        assert_eq!(started, Vec::<String>::new());
         // Their files are known: not loaded a second time
         assert!(service.loaded_hashes.read().await.contains(&[1; 20]));
         Ok(())
@@ -763,7 +763,7 @@ mod tests {
         service.init_from_state().await;
 
         let started = engine.started_ids().await;
-        assert!(started.is_empty());
+        assert_eq!(started, Vec::<String>::new());
         Ok(())
     }
 
@@ -783,7 +783,7 @@ mod tests {
         service.init_from_state().await;
 
         let started = engine.started_ids().await;
-        assert!(started.is_empty());
+        assert_eq!(started, Vec::<String>::new());
         Ok(())
     }
 
