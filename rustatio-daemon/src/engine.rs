@@ -988,7 +988,7 @@ mod tests {
     fn tags_come_as_a_list_or_a_string() {
         assert_eq!(tags_of(&json!({ "tags": ["a", "b"] })), vec!["a", "b"]);
         assert_eq!(tags_of(&json!({ "tags": "a, b ,," })), vec!["a", "b"]);
-        assert!(tags_of(&json!({ "tags": null })).is_empty());
+        assert_eq!(tags_of(&json!({ "tags": null })), Vec::<String>::new());
     }
 
     #[test]
