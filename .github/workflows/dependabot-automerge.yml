@@ -1,0 +1,43 @@
+name: Dependabot auto-merge
+
+# Dependabot pull requests for GitHub Actions and Docker images are merged on their own once
+# the CI is green, except major upgrades. Cargo and npm updates are always reviewed by hand.
+# Needs "Allow auto-merge" in the repository settings and a branch protection rule on main
+# that requires the CI checks (otherwise there is nothing to wait for).
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  automerge:
+    name: Enable auto-merge
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable auto-merge for minor and patch updates of actions and Docker images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          BRANCH: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The update type is written in the commit message of the pull request, not in its body.
+          messages=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" --paginate --jq '.[].commit.message')
+          if grep -q "version-update:semver-major" <<< "$messages"; then
+            echo "Major upgrade: manual review needed."
+            exit 0
+          fi
+          case "$BRANCH" in
+            dependabot/github_actions/*|dependabot/docker/*|dependabot/docker-compose/*)
+              gh pr merge --auto --squash "$PR_URL"
+              ;;
+            *)
+              echo "Manual review needed for $BRANCH."
+              ;;
+          esac
