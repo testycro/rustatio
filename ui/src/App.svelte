@@ -26,6 +26,7 @@
   } from './lib/core/instanceStore.js';
   import { getPausedStatus, getRunningStatus, getStatusFromStats } from './lib/core/status.js';
   import { sameId } from './lib/core/utils.js';
+  import { createVisibilityCheck, statsMode } from './lib/core/viewMode.js';
 
   // Import components
   import Header from './components/layout/Header.svelte';
@@ -139,6 +140,8 @@
   let logsCleanup = null;
   let closeRequestedCleanup = null;
   let periodicSaveId = null;
+  let windowVisible = $state(true);
+  let checkVisibility = null;
   let desktopReconcileIntervalId = null;
   let trackerRetryIntervalId = null;
   let networkStatusIntervalId = null;
@@ -479,6 +482,15 @@
     }
 
     if (runMode === 'desktop') {
+      import('@tauri-apps/api/window')
+        .then(({ getCurrentWindow }) => {
+          checkVisibility = createVisibilityCheck(getCurrentWindow(), setWindowVisible);
+          refreshVisibility();
+        })
+        .catch(error => console.error('Failed to access desktop window:', error));
+      window.addEventListener('focus', refreshVisibility);
+      window.addEventListener('blur', refreshVisibility);
+
       try {
         const { listen } = await import('@tauri-apps/api/event');
         closeRequestedCleanup = await listen('app-close-requested', () => {
@@ -496,6 +508,8 @@
       }
 
       desktopReconcileIntervalId = setInterval(() => {
+        // The tray can hide an already unfocused window without a blur event.
+        if (get(viewMode) === 'standard') refreshVisibility();
         instanceActions.reconcileWithBackend();
       }, 3000);
     }
@@ -507,6 +521,37 @@
     // Mark initialization as complete
     isInitializing = false;
   });
+
+  function refreshVisibility() {
+    checkVisibility?.().catch(error => console.warn('Failed to check window visibility:', error));
+  }
+
+  function setWindowVisible(visible) {
+    windowVisible = visible;
+    if (!visible) {
+      stopLiveStats();
+    } else if (get(viewMode) === 'standard') {
+      const instance = getInstance(get(activeInstanceId));
+      if (statsMode(instance) === 'snapshot') {
+        refreshSnapshot(instance);
+      } else {
+        startLiveStatsForInstance(instance?.id);
+      }
+    }
+  }
+
+  // Summaries omit chart history and elapsed time. Paused and stopped sessions
+  // won't get another live tick to fill those in after restore.
+  async function refreshSnapshot(instance) {
+    const stats = await api.getStats(instance.id).catch(error => {
+      console.warn('Failed to refresh restored stats:', error);
+    });
+    if (!stats || !windowVisible || get(viewMode) !== 'standard') return;
+    if (!sameId(get(activeInstanceId), instance.id)) return;
+    const current = getInstance(instance.id);
+    if (current?.stats !== instance.stats || current.manualStop) return;
+    instanceActions.updateInstance(instance.id, { stats });
+  }
 
   // Continue initialization after authentication (called after auth is verified)
   async function continueInitialization() {
@@ -700,6 +745,8 @@
     }
 
     // Clean up event listeners
+    window.removeEventListener('focus', refreshVisibility);
+    window.removeEventListener('blur', refreshVisibility);
     document.removeEventListener('click', handleClickOutside);
     window.removeEventListener('keydown', handleZoomKeydown, true);
     window.removeEventListener('wheel', handleZoomWheel, true);
@@ -1091,6 +1138,8 @@
 
   // Start live stats polling for a specific instance (only call for the active/visible instance)
   function startLiveStatsForInstance(instanceId) {
+    if (!windowVisible) return;
+
     // Already polling this instance
     if (sameId(activeLiveStatsInstanceId, instanceId) && activeLiveStatsIntervalId) {
       return;
@@ -1100,7 +1149,7 @@
     stopLiveStats();
 
     const instance = getInstance(instanceId);
-    if (!instance || !instance.isRunning || instance.isPaused) return;
+    if (statsMode(instance) !== 'live') return;
 
     activeLiveStatsInstanceId = instanceId;
     activeLiveStatsIntervalId = createLiveStatsInterval(instanceId);
@@ -1368,6 +1417,24 @@
     }
   }
 
+  async function resumeInstance(id) {
+    await api.resumeFaker(id);
+    const stats = await api.getStats(id);
+    instanceActions.updateInstance(id, {
+      isRunning: true,
+      isPaused: false,
+      stats,
+      ...getStatusFromStats(stats),
+    });
+    if (
+      getRunMode() === 'desktop' &&
+      get(viewMode) === 'standard' &&
+      sameId(get(activeInstanceId), id)
+    ) {
+      startLiveStatsForInstance(id);
+    }
+  }
+
   // Resume faking
   async function resumeFaking() {
     if (!$activeInstance) {
@@ -1375,18 +1442,12 @@
       return;
     }
 
+    const id = $activeInstance.id;
     try {
-      await api.resumeFaker($activeInstance.id);
-      const stats = await api.getStats($activeInstance.id);
-      instanceActions.updateInstance($activeInstance.id, {
-        isRunning: true,
-        isPaused: false,
-        stats,
-        ...getStatusFromStats(stats),
-      });
+      await resumeInstance(id);
     } catch (error) {
       devLog('error', 'Resume error:', error);
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Failed to resume: ') + error,
         statusType: 'error',
       });
@@ -1501,15 +1562,7 @@
     if (instancesToResume.length === 0) return;
 
     const results = await Promise.allSettled(
-      instancesToResume.map(async instance => {
-        await api.resumeFaker(instance.id);
-        const stats = await api.getStats(instance.id);
-        instanceActions.updateInstance(instance.id, {
-          isPaused: false,
-          stats,
-          ...getStatusFromStats(stats),
-        });
-      })
+      instancesToResume.map(instance => resumeInstance(instance.id))
     );
 
     results.forEach((result, index) => {
@@ -1639,6 +1692,7 @@
     saveCloseBehaviorSetting('tray');
     try {
       await api.closeToTray();
+      refreshVisibility();
     } catch (error) {
       console.error('Failed to close to tray:', error);
     }
@@ -1888,7 +1942,7 @@
 
               <!-- Performance & Peer Analytics (merged) -->
               <div class="mb-2">
-                <RateGraph stats={$activeInstance.stats} {formatDuration} />
+                <RateGraph stats={$activeInstance.stats} {formatDuration} visible={windowVisible} />
               </div>
             {/if}
 

@@ -7,7 +7,7 @@
   import { getEffectiveTheme, THEMES } from '$lib/themes/themeStore.svelte.js';
   import { Activity, Users, Upload, Download, Percent, Clock, RotateCcw } from '@lucide/svelte';
 
-  let { stats, formatDuration } = $props();
+  let { stats, formatDuration, visible = true } = $props();
 
   let chartContainer = $state();
   let chart = $state();
@@ -363,26 +363,21 @@
         }
       }
     });
-
-    updateChart();
   }
 
   onMount(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       createChart();
       window.addEventListener('resize', handleResize);
     }, 100);
+    return () => clearTimeout(timer);
   });
 
   // The chart container is sized in rem, so the canvas re-renders when zoom changes
   $effect(() => {
     getZoom(); // tracked
 
-    untrack(() => {
-      if (chart) {
-        chart.resize();
-      }
-    });
+    if (visible) untrack(handleResize);
   });
 
   onDestroy(() => {
@@ -393,7 +388,7 @@
   });
 
   function handleResize() {
-    if (chart) {
+    if (visible && chart) {
       chart.resize();
     }
   }
@@ -407,7 +402,8 @@
   }
 
   $effect(() => {
-    if (chart && stats) {
+    // Scheduler summaries can still change stats while live polling is stopped.
+    if (visible && chart && stats) {
       updateChart();
     }
   });
