@@ -1,0 +1,80 @@
+name: Update clients
+
+# Every Friday morning: look for new stable versions of the emulated clients
+# (qBittorrent, Transmission, Deluge, rTorrent), add them to clients.default.json, align the
+# README table, run the client tests and push to main. uTorrent and BitTorrent are closed
+# source and have to be updated by hand.
+on:
+  schedule:
+    - cron: "37 10 * * 5" # 10:37 UTC = 11:37 or 12:37 in Paris
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-update
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  update:
+    name: Update client versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Look for new versions
+        id: update
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/update-clients.py --summary "$RUNNER_TEMP/summary.md"
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat
+          fi
+
+      - name: Install mise
+        if: steps.update.outputs.changed == 'true'
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+
+      - name: Setup mold linker
+        if: steps.update.outputs.changed == 'true'
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+
+      - name: Cache Rust build artifacts
+        if: steps.update.outputs.changed == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-rust
+
+      - name: Run the client and UI tests
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          cargo test --profile ci -p rustatio-core client
+          mise run ui:test
+
+      - name: Push to main
+        if: steps.update.outputs.changed == 'true'
+        env:
+          G_TOKEN: ${{ secrets.G_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -a -F "$RUNNER_TEMP/summary.md"
+          remote="https://x-access-token:${G_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git pull --rebase "$remote" main
+          git push "$remote" HEAD:main

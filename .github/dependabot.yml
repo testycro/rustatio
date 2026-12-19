@@ -1,0 +1,68 @@
+# Dependabot handles what the "Update dependencies" workflow does not:
+#  - cargo / npm: only major upgrades (minor and patch ones are applied every Friday by
+#    .github/workflows/auto-update-deps.yml, so they are ignored here to avoid duplicates);
+#  - GitHub Actions and Docker images: every update (the pins are managed here).
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+      time: "08:00"
+      timezone: Europe/Paris
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-patch"]
+    groups:
+      rust-major:
+        update-types: ["major"]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+      day: friday
+      time: "08:00"
+      timezone: Europe/Paris
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-patch"]
+    groups:
+      ui-major:
+        update-types: ["major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+      time: "08:00"
+      timezone: Europe/Paris
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+      time: "08:00"
+      timezone: Europe/Paris
+    groups:
+      docker-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+      time: "08:00"
+      timezone: Europe/Paris
+    groups:
+      docker-compose-images:
+        patterns: ["*"]
