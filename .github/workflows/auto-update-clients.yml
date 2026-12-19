@@ -1,0 +1,85 @@
+name: Update clients
+
+# Every Friday morning: look for new stable versions of the emulated clients
+# (qBittorrent, Transmission, Deluge, rTorrent), add them to clients.default.json, align the
+# README table and run the client tests. The changes go through a pull request that is merged by itself
+# once the CI is green (main is protected). uTorrent and BitTorrent are closed
+# source and have to be updated by hand.
+on:
+  schedule:
+    - cron: "27 11 * * 5" # 11:27 UTC = 12:27 or 13:27 in Paris
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-update
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  update:
+    name: Update client versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Look for new versions
+        id: update
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/update-clients.py --summary "$RUNNER_TEMP/summary.md"
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat
+          fi
+
+      - name: Install mise
+        if: steps.update.outputs.changed == 'true'
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+
+      - name: Setup mold linker
+        if: steps.update.outputs.changed == 'true'
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+
+      - name: Cache Rust build artifacts
+        if: steps.update.outputs.changed == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-rust
+
+      - name: Run the client and UI tests
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          cargo test --profile ci -p rustatio-core client
+          mise run ui:test
+
+      - name: Open a pull request and enable auto-merge
+        if: steps.update.outputs.changed == 'true'
+        env:
+          G_TOKEN: ${{ secrets.G_TOKEN }}
+          GH_TOKEN: ${{ secrets.G_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B auto/update-clients
+          git commit -a -F "$RUNNER_TEMP/summary.md"
+          git push --force "https://x-access-token:${G_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" auto/update-clients
+          gh pr create --base main --head auto/update-clients \
+            --title "Update client versions" --body-file "$RUNNER_TEMP/summary.md" \
+            || echo "A pull request already exists, the branch was updated."
+          gh pr merge --auto --squash auto/update-clients
