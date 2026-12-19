@@ -521,8 +521,7 @@
             spellcheck="false"
             value={data.text}
             onfocus={remember}
-            oninput={e => edit({ text: e.currentTarget.value.replace(/\n/g, ' ') })}
-          ></textarea>
+            oninput={e => edit({ text: e.currentTarget.value.replace(/\n/g, ' ') })}></textarea>
         {:else if data.kind === 'action'}
           <label class="mb-2 block text-xs">
             {t('wf_action')}
@@ -629,12 +628,12 @@
     {#if initial.skipped}
       <span class="text-stat-ratio">{t('wf_warn_skipped', { n: initial.skipped })}</span>
     {/if}
-    {#if risks.instance}<strong class="dm-act-delete" style="color: var(--tone)"
-        >{t('wf_impact_instance')}</strong
-      >{/if}
-    {#if risks.file}<strong class="dm-act-delete" style="color: var(--tone)"
-        >{t('wf_impact_file')}</strong
-      >{/if}
+    {#if risks.instance}<strong class="dm-act-delete" style="color: var(--tone)">
+        {t('wf_impact_instance')}
+      </strong>{/if}
+    {#if risks.file}<strong class="dm-act-delete" style="color: var(--tone)">
+        {t('wf_impact_file')}
+      </strong>{/if}
     <span class="ml-auto text-muted-foreground">{nodes.length} · {edges.length}</span>
   </div>
 </div>

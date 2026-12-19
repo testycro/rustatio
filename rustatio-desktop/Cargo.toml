@@ -31,7 +31,7 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 # The admin daemon runs in the app, through a loopback bridge (src/daemon)
 rustatio-daemon = { path = "../rustatio-daemon" }
 axum = "0.8"
-rand = "0.9"
+rand = "0.10"
 
 log = "0.4"
 env_logger = "0.11"

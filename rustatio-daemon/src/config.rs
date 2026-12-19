@@ -166,7 +166,7 @@ impl ConfigManager {
     }
 
     fn read(&self) -> BTreeMap<String, Value> {
-        self.state.read().map(|guard| guard.clone()).unwrap_or_default()
+        self.state.read().map_or_default(|guard| guard.clone())
     }
 
     /// Values for the Daemon view: `{ "config": {...}, "readonly": [...] }`.
@@ -215,9 +215,8 @@ impl ConfigManager {
         let state = self.read();
         let int = |key: &str| state.get(key).and_then(Value::as_i64).unwrap_or(0).max(0) as u64;
         let flag = |key: &str| state.get(key).and_then(Value::as_i64).unwrap_or(0) != 0;
-        let text = |key: &str| {
-            state.get(key).and_then(Value::as_str).map(str::to_string).unwrap_or_default()
-        };
+        let text =
+            |key: &str| state.get(key).and_then(Value::as_str).map_or_default(str::to_string);
 
         Settings {
             refresh_interval: int("REFRESH_INTERVAL"),

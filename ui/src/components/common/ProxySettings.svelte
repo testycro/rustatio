@@ -92,8 +92,9 @@
         <label
           for="proxy-url"
           class="text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-          >{t('Proxy URL (leave empty to disable)')}</label
         >
+          {t('Proxy URL (leave empty to disable)')}
+        </label>
         <input
           id="proxy-url"
           type="url"

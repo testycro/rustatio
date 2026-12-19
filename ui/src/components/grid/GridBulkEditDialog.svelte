@@ -455,9 +455,9 @@
                 </div>
               </div>
             </div>
-            <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.client.apply ? t('Will apply') : t('Skipped')}</span
-            >
+            <span class="text-[0.6875rem] text-muted-foreground">
+              {sections.client.apply ? t('Will apply') : t('Skipped')}
+            </span>
           </div>
           <div class="p-4">
             <GridClientConfigFields
@@ -540,9 +540,9 @@
                 </div>
               </div>
             </div>
-            <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.rates.apply ? t('Will apply') : t('Skipped')}</span
-            >
+            <span class="text-[0.6875rem] text-muted-foreground">
+              {sections.rates.apply ? t('Will apply') : t('Skipped')}
+            </span>
           </div>
           <div class="p-4">
             <GridClientConfigFields
@@ -581,9 +581,9 @@
                 </div>
               </div>
             </div>
-            <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.initial.apply ? t('Will apply') : t('Skipped')}</span
-            >
+            <span class="text-[0.6875rem] text-muted-foreground">
+              {sections.initial.apply ? t('Will apply') : t('Skipped')}
+            </span>
           </div>
           <div class="grid gap-3 p-4 md:grid-cols-2">
             <div>
@@ -603,9 +603,9 @@
               </div>
             </div>
             <div>
-              <Label class="mb-1.5 block text-xs text-muted-foreground"
-                >{t('Already Uploaded')}</Label
-              >
+              <Label class="mb-1.5 block text-xs text-muted-foreground">
+                {t('Already Uploaded')}
+              </Label>
               <div class="flex items-center gap-2">
                 <Input
                   type="number"
@@ -646,9 +646,9 @@
                 </div>
               </div>
             </div>
-            <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.timing.apply ? t('Will apply') : t('Skipped')}</span
-            >
+            <span class="text-[0.6875rem] text-muted-foreground">
+              {sections.timing.apply ? t('Will apply') : t('Skipped')}
+            </span>
           </div>
           <div class="p-4">
             <GridClientConfigFields
@@ -690,9 +690,9 @@
                 </div>
               </div>
             </div>
-            <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.randomization.apply ? t('Will apply') : t('Skipped')}</span
-            >
+            <span class="text-[0.6875rem] text-muted-foreground">
+              {sections.randomization.apply ? t('Will apply') : t('Skipped')}
+            </span>
           </div>
           <div class="p-4">
             <RandomizationSettings
@@ -727,9 +727,9 @@
                 </div>
               </div>
             </div>
-            <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.progressive.apply ? t('Will apply') : t('Skipped')}</span
-            >
+            <span class="text-[0.6875rem] text-muted-foreground">
+              {sections.progressive.apply ? t('Will apply') : t('Skipped')}
+            </span>
           </div>
           <div class="p-4">
             <ProgressiveRateSettings
@@ -767,9 +767,9 @@
                 </div>
               </div>
             </div>
-            <span class="text-[0.6875rem] text-muted-foreground"
-              >{sections.stopConditions.apply ? t('Will apply') : t('Skipped')}</span
-            >
+            <span class="text-[0.6875rem] text-muted-foreground">
+              {sections.stopConditions.apply ? t('Will apply') : t('Skipped')}
+            </span>
           </div>
           <div class="p-4">
             <StopConditionSettings

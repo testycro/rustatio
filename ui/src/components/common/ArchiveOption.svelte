@@ -50,9 +50,9 @@
         bind:checked={$archiveSettings.enabled}
         class="h-3.5 w-3.5 cursor-pointer rounded-none border-input accent-primary"
       />
-      <span class="text-xs text-foreground"
-        >{t('Also archive the torrent file (if it exists)')}</span
-      >
+      <span class="text-xs text-foreground">
+        {t('Also archive the torrent file (if it exists)')}
+      </span>
     </label>
 
     {#if $archiveSettings.enabled}

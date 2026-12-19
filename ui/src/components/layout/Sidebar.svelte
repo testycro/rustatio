@@ -11,6 +11,7 @@
   import { cn, sameId } from '$lib/core/utils.js';
   import Button from '$lib/components/ui/button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import Github from '../common/Github.svelte';
   import ArchiveOption from '../common/ArchiveOption.svelte';
   import { archiveSettings } from '$lib/core/archiveSettings.js';
   import { archiveIncomplete, currentArchiveDir } from '$lib/core/archiveDir.js';
@@ -27,7 +28,6 @@
     FolderOpen,
     FolderSearch,
     Settings,
-    Github,
     LayoutGrid,
     AlertTriangle,
     Terminal,
@@ -365,8 +365,9 @@
       {#if $instances.length > 0}
         <span
           class={cn('tabular-nums text-[0.625rem] text-muted-foreground', isCompact && 'lg:hidden')}
-          >{$instances.length}</span
         >
+          {$instances.length}
+        </span>
       {/if}
     </button>
 
@@ -493,8 +494,9 @@
       <span class={cn('flex items-center gap-2', isCompact && 'lg:hidden')}>
         <span
           class="text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
-          >{t('Instances')}</span
         >
+          {t('Instances')}
+        </span>
         {#if search.trim()}
           <span class="tabular-nums text-[0.625rem] text-muted-foreground">
             {filteredInstances.length} / {$instances.length}

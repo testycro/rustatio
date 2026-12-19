@@ -6,7 +6,7 @@ use crate::{log_debug, log_info, log_trace, log_warn};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::{peer_listener::handle_is_connectable, protocol::peer_id_to_array};
 use instant::Instant;
-use rand::Rng;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -2342,7 +2342,7 @@ mod tests {
 
         let mut stats = handle.stats_snapshot();
         stats.state = FakerState::Running;
-        stats.elapsed_time = Duration::from_secs(60);
+        stats.elapsed_time = Duration::from_mins(1);
         handle.restore_snapshot(stats.clone()).await;
         assert!(handle.mark_pending_start().await);
         assert!(matches!(handle.stats_snapshot().state, FakerState::Starting));
@@ -2981,7 +2981,7 @@ mod tests {
         assert!(!outcome.stop);
 
         // The seed clock kept running from the saved time, nothing was transferred
-        assert!(faker.stats.elapsed_time >= Duration::from_secs(600));
+        assert!(faker.stats.elapsed_time >= Duration::from_mins(10));
         assert_eq!(faker.stats.uploaded, uploaded_before);
         assert_eq!(faker.stats.downloaded, downloaded_before);
         assert_eq!(faker.stats.current_upload_rate, 0.0);

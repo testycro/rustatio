@@ -270,8 +270,9 @@
             <Label
               for="client"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >{t('Type')}</Label
             >
+              {t('Type')}
+            </Label>
             <ClientSelect
               {clients}
               bind:value={localSelectedClient}
@@ -283,8 +284,9 @@
             <Label
               for="clientVersion"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >{t('Version')}</Label
             >
+              {t('Version')}
+            </Label>
             <VersionSelect
               versions={clientVersions[localSelectedClient] || []}
               bind:value={localSelectedClientVersion}
@@ -441,8 +443,9 @@
             <Label
               for="completion"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >{t('Completion')}</Label
             >
+              {t('Completion')}
+            </Label>
             <div class="flex items-center gap-2">
               <Input
                 id="completion"
@@ -463,8 +466,9 @@
             <Label
               for="initialUp"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >{t('Already uploaded')}</Label
             >
+              {t('Already uploaded')}
+            </Label>
             <div class="flex items-center gap-2">
               <Input
                 id="initialUp"
@@ -500,8 +504,9 @@
             <Label
               for="updateInterval"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >{t('Refresh interval')}</Label
             >
+              {t('Refresh interval')}
+            </Label>
             <div class="flex items-center gap-2">
               <Input
                 id="updateInterval"
@@ -523,8 +528,9 @@
             <Label
               for="scrapeInterval"
               class="mb-1 block text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-              >{t('Scrape interval')}</Label
             >
+              {t('Scrape interval')}
+            </Label>
             <div class="flex items-center gap-2">
               <Input
                 id="scrapeInterval"

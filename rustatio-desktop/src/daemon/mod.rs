@@ -96,8 +96,7 @@ async fn saved_env(app: &AppHandle) -> BTreeMap<String, Value> {
         .read()
         .await
         .as_ref()
-        .map(|settings| settings.env.clone())
-        .unwrap_or_default()
+        .map_or_default(|settings| settings.env.clone())
 }
 
 /// The daemon, created on first use.

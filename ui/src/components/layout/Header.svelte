@@ -1,6 +1,7 @@
 <script>
   import { t } from '$lib/i18n/index.js';
-  import { Menu, Settings, Github, ChevronDown, Check } from '@lucide/svelte';
+  import { Menu, Settings, ChevronDown, Check } from '@lucide/svelte';
+  import Github from '../common/Github.svelte';
   import { cn } from '$lib/core/utils.js';
   import ThemeIcon from '../common/ThemeIcon.svelte';
   import DownloadButton from '../common/DownloadButton.svelte';
@@ -34,9 +35,9 @@
   <div class="flex min-w-0 items-center gap-2">
     <img src="favicon-32x32.png" alt="Rustatio" width="16" height="16" class="flex-shrink-0" />
     <span class="truncate text-xs font-semibold text-foreground">Rustatio</span>
-    <span class="hidden truncate text-[0.625rem] text-muted-foreground md:inline"
-      >{t('BitTorrent ratio faker')}</span
-    >
+    <span class="hidden truncate text-[0.625rem] text-muted-foreground md:inline">
+      {t('BitTorrent ratio faker')}
+    </span>
   </div>
 
   <!-- Global actions -->

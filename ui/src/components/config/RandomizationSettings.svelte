@@ -39,8 +39,9 @@
       <div class="flex items-center gap-3 p-2.5">
         <span
           class="whitespace-nowrap text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-          >{t('Variance')}</span
         >
+          {t('Variance')}
+        </span>
         <input
           id="randomRange"
           type="range"
@@ -57,8 +58,9 @@
         />
         <span
           class="min-w-[4ch] text-right text-[0.6875rem] font-semibold tabular-nums text-foreground"
-          >±{rangePercent}%</span
         >
+          ±{rangePercent}%
+        </span>
       </div>
 
       <div class="grid grid-cols-2 border-t border-border">
@@ -67,13 +69,13 @@
             {t('↑ Upload range')}
           </div>
           <div class="text-[0.6875rem] tabular-nums">
-            <span class="text-stat-upload"
-              >{(uploadRate * (1 - rangePercent / 100)).toFixed(0)}</span
-            >
+            <span class="text-stat-upload">
+              {(uploadRate * (1 - rangePercent / 100)).toFixed(0)}
+            </span>
             <span class="mx-1 text-muted-foreground">–</span>
-            <span class="text-stat-upload"
-              >{(uploadRate * (1 + rangePercent / 100)).toFixed(0)}</span
-            >
+            <span class="text-stat-upload">
+              {(uploadRate * (1 + rangePercent / 100)).toFixed(0)}
+            </span>
             <span class="ml-1 text-[0.5625rem] text-muted-foreground">KB/s</span>
           </div>
         </div>
@@ -82,13 +84,13 @@
             {t('↓ Download range')}
           </div>
           <div class="text-[0.6875rem] tabular-nums">
-            <span class="text-stat-download"
-              >{(downloadRate * (1 - rangePercent / 100)).toFixed(0)}</span
-            >
+            <span class="text-stat-download">
+              {(downloadRate * (1 - rangePercent / 100)).toFixed(0)}
+            </span>
             <span class="mx-1 text-muted-foreground">–</span>
-            <span class="text-stat-download"
-              >{(downloadRate * (1 + rangePercent / 100)).toFixed(0)}</span
-            >
+            <span class="text-stat-download">
+              {(downloadRate * (1 + rangePercent / 100)).toFixed(0)}
+            </span>
             <span class="ml-1 text-[0.5625rem] text-muted-foreground">KB/s</span>
           </div>
         </div>

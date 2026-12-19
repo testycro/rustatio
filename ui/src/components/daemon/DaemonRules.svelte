@@ -192,8 +192,7 @@
         bind:value={rawText}
         spellcheck="false"
         rows="14"
-        class="{field} h-auto w-full resize-y py-1.5 font-mono leading-relaxed"
-      ></textarea>
+        class="{field} h-auto w-full resize-y py-1.5 font-mono leading-relaxed"></textarea>
     {:else}
       <div class="space-y-2">
         {#each rules as rule (rule.id)}

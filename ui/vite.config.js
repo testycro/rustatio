@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'path';
-import { readFileSync } from 'fs';
+import { readFileSync } from 'node:fs';
 import { THEMES } from './src/lib/themes/themeRegistry.js';
 
 // Read version from package.json
@@ -48,16 +48,13 @@ export default defineConfig({
 
   build: {
     target: 'esnext', // Required for top-level await in WASM
-    minify: 'esbuild',
     sourcemap: false,
     chunkSizeWarningLimit: 1500,
 
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('echarts') || id.includes('zrender')) {
-            return 'echarts';
-          }
+        codeSplitting: {
+          groups: [{ name: 'echarts', test: /echarts|zrender/ }],
         },
       },
     },
