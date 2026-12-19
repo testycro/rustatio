@@ -115,7 +115,7 @@ async fn the_last_torrent_of_an_announce_is_kept() {
         ]),
     );
     s.engine.process_rules().await;
-    assert!(writes(&s.fake).is_empty());
+    assert_eq!(writes(&s.fake), Vec::<Call>::new());
 }
 
 #[tokio::test]
@@ -152,7 +152,7 @@ async fn a_rule_with_an_unknown_key_is_skipped() {
         json!([instance("a", "A", "Running", "http://x/1", 3.0)]),
     );
     s.engine.process_rules().await;
-    assert!(writes(&s.fake).is_empty());
+    assert_eq!(writes(&s.fake), Vec::<Call>::new());
 }
 
 #[tokio::test]
@@ -227,7 +227,7 @@ async fn a_range_threshold_is_kept_until_an_action_succeeds() {
     // Threshold 1.0 drawn, ratio 2 > 1: the update succeeds and the threshold is forgotten
     s.engine.process_rules().await;
     assert_eq!(draws(&count), 1);
-    assert!(s.engine.random_thresholds().is_empty());
+    assert_eq!(s.engine.random_thresholds(), Vec::<(String, f64)>::new());
 
     // A new threshold (1.2) is drawn at the next cycle; now the app refuses the update
     s.fake.failing.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -249,7 +249,7 @@ async fn a_dry_run_never_forgets_a_threshold() {
         s.engine.process_rules().await;
     }
     assert_eq!(draws(&count), 1);
-    assert!(writes(&s.fake).is_empty());
+    assert_eq!(writes(&s.fake), Vec::<Call>::new());
 }
 
 #[tokio::test]
