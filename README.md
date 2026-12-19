@@ -327,6 +327,18 @@ To add a language or fix a translation, edit `ui/src/lib/i18n/locales/<code>.js`
 
 Each client is emulated with its proper peer ID format, User-Agent header, HTTP protocol version, and query parameter ordering; older versions remain selectable in the UI.
 
+## Automation
+
+Three GitHub Actions workflows keep the project up to date (`.github/workflows/`):
+
+| Workflow | When | What it does |
+|----------|------|--------------|
+| `auto-update-deps.yml` | Fridays, morning | `cargo update` and `npm update` (within the allowed ranges), runs lint and tests, then pushes to `main` (or opens a pull request if a check fails) |
+| `auto-update-clients.yml` | Fridays, morning | `scripts/update-clients.py` adds the new stable versions of qBittorrent, Transmission, Deluge and rTorrent to `clients.default.json`, aligns the table above, runs the tests and pushes to `main` |
+| `weekly-release.yml` | Fridays, 18:00 (Paris) | Starts a `patch` release if `main` has new commits since the last tag and its CI is green |
+
+They need the `G_TOKEN` secret (a token allowed to push to `main`). Each one can also be started by hand from the Actions tab. uTorrent and BitTorrent are closed source: their versions are updated by hand.
+
 ## How It Works
 
 1. **Torrent parsing**: reads the `.torrent` file and extracts the info hash and tracker URL
