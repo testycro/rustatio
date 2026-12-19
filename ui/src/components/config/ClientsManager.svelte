@@ -335,9 +335,9 @@
           placeholder={t('qB')}
           class="{inputClass} w-16 font-mono"
         />
-        <span class="text-[0.625rem] text-muted-foreground"
-          >{t('2 characters, e.g. qB, TR, DE')}</span
-        >
+        <span class="text-[0.625rem] text-muted-foreground">
+          {t('2 characters, e.g. qB, TR, DE')}
+        </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -455,9 +455,9 @@
           <Save size={12} />
           {saving ? 'Saving...' : t('Save')}
         </Button>
-        <Button size="sm" variant="outline" onclick={closeEditor} disabled={saving}
-          >{t('Cancel')}</Button
-        >
+        <Button size="sm" variant="outline" onclick={closeEditor} disabled={saving}>
+          {t('Cancel')}
+        </Button>
       </div>
     </fieldset>
   {:else}

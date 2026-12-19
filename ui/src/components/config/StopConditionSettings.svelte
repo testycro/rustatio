@@ -59,9 +59,9 @@
       }}
     />
     <Percent size={13} class={stopAtRatioEnabled ? 'text-primary' : 'text-muted-foreground'} />
-    <Label for="stop-ratio" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >{t('Target ratio')}</Label
-    >
+    <Label for="stop-ratio" class="flex-1 cursor-pointer text-[0.6875rem] font-medium">
+      {t('Target ratio')}
+    </Label>
     {#if stopAtRatioEnabled}
       <div class="flex items-center gap-1">
         <Input
@@ -103,8 +103,9 @@
         <div class="flex items-center gap-3 px-2 pb-1.5 pl-8">
           <span
             class="whitespace-nowrap text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-            >{t('Variance')}</span
           >
+            {t('Variance')}
+          </span>
           <input
             type="range"
             bind:value={randomRatioRangePercent}
@@ -121,24 +122,25 @@
           />
           <span
             class="min-w-[4ch] text-right text-[0.6875rem] font-semibold tabular-nums text-foreground"
-            >±{randomRatioRangePercent}%</span
           >
+            ±{randomRatioRangePercent}%
+          </span>
         </div>
         <div class="px-2 pb-1.5 pl-8">
           <div class="text-[0.625rem] text-muted-foreground">
             {t('Range')}
-            <span class="font-medium tabular-nums text-stat-ratio"
-              >{(stopAtRatio * (1 - randomRatioRangePercent / 100)).toFixed(2)}</span
-            >
+            <span class="font-medium tabular-nums text-stat-ratio">
+              {(stopAtRatio * (1 - randomRatioRangePercent / 100)).toFixed(2)}
+            </span>
             –
-            <span class="font-medium tabular-nums text-stat-ratio"
-              >{(stopAtRatio * (1 + randomRatioRangePercent / 100)).toFixed(2)}</span
-            >
+            <span class="font-medium tabular-nums text-stat-ratio">
+              {(stopAtRatio * (1 + randomRatioRangePercent / 100)).toFixed(2)}
+            </span>
             {#if effectiveStopAtRatio != null}
               {t('· Effective:')}
-              <span class="font-semibold tabular-nums text-stat-ratio"
-                >{effectiveStopAtRatio.toFixed(4)}</span
-              >
+              <span class="font-semibold tabular-nums text-stat-ratio">
+                {effectiveStopAtRatio.toFixed(4)}
+              </span>
             {/if}
           </div>
         </div>
@@ -165,9 +167,9 @@
       size={13}
       class={stopAtUploadedEnabled ? 'text-stat-upload' : 'text-muted-foreground'}
     />
-    <Label for="stop-uploaded" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >{t('Max Upload')}</Label
-    >
+    <Label for="stop-uploaded" class="flex-1 cursor-pointer text-[0.6875rem] font-medium">
+      {t('Max Upload')}
+    </Label>
     {#if stopAtUploadedEnabled}
       <div class="flex items-center gap-1">
         <Input
@@ -206,9 +208,9 @@
       size={13}
       class={stopAtDownloadedEnabled ? 'text-stat-download' : 'text-muted-foreground'}
     />
-    <Label for="stop-downloaded" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >{t('Max Download')}</Label
-    >
+    <Label for="stop-downloaded" class="flex-1 cursor-pointer text-[0.6875rem] font-medium">
+      {t('Max Download')}
+    </Label>
     {#if stopAtDownloadedEnabled}
       <div class="flex items-center gap-1">
         <Input
@@ -244,9 +246,9 @@
       }}
     />
     <Clock size={13} class={stopAtSeedTimeEnabled ? 'text-stat-ratio' : 'text-muted-foreground'} />
-    <Label for="stop-seedtime" class="flex-1 cursor-pointer text-[0.6875rem] font-medium"
-      >{t('Seed Time')}</Label
-    >
+    <Label for="stop-seedtime" class="flex-1 cursor-pointer text-[0.6875rem] font-medium">
+      {t('Seed Time')}
+    </Label>
     {#if stopAtSeedTimeEnabled}
       <div class="flex items-center gap-1">
         <Input
@@ -311,8 +313,10 @@
       {#if !isLeecherMode}
         <span
           class="text-xs text-stat-ratio font-medium"
-          title={t('Only works when completion < 100%')}>{t('0 KB/s')}</span
+          title={t('Only works when completion < 100%')}
         >
+          {t('0 KB/s')}
+        </span>
       {:else}
         <span class="text-xs text-stat-ratio font-medium">{t('0 KB/s')}</span>
       {/if}
@@ -325,9 +329,9 @@
   {#if hasThresholdCondition}
     <div class="flex items-center gap-2 border-t border-border bg-muted/30 px-2 py-1.5">
       <Settings size={13} class="text-muted-foreground" />
-      <Label for="post-stop-action" class="flex-1 text-[0.6875rem] font-medium"
-        >{t('When conditions are met')}</Label
-      >
+      <Label for="post-stop-action" class="flex-1 text-[0.6875rem] font-medium">
+        {t('When conditions are met')}
+      </Label>
       <select
         id="post-stop-action"
         bind:value={postStopAction}
@@ -357,8 +361,10 @@
           )
         : t(
             'The instance keeps running (rates at 0, seed time keeps counting) and re-announces every 30s until the tracker answers.'
-          )}>{t('On tracker error')}</Label
+          )}
     >
+      {t('On tracker error')}
+    </Label>
     <select
       id="tracker-error-action"
       bind:value={trackerErrorAction}

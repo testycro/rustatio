@@ -834,8 +834,9 @@
         <HardDrive size={13} class="text-muted-foreground" />
         <span
           class="truncate text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
-          >{t('Watch explorer')}</span
         >
+          {t('Watch explorer')}
+        </span>
       </div>
       <div class="flex items-center gap-2 flex-wrap justify-end">
         <div class="hidden lg:flex items-center gap-1.5">
@@ -1014,9 +1015,9 @@
               {/if}
             </div>
             <div class="flex items-center gap-2">
-              <label class="text-[0.6875rem] text-muted-foreground" for="watchDepth"
-                >{t('Max depth')}</label
-              >
+              <label class="text-[0.6875rem] text-muted-foreground" for="watchDepth">
+                {t('Max depth')}
+              </label>
               <input
                 id="watchDepth"
                 type="number"
@@ -1098,9 +1099,9 @@
               <div
                 class="flex items-center justify-between border border-border bg-card px-1.5 py-0.5"
               >
-                <span>{t('Folders')}</span><span class="tabular-nums font-semibold"
-                  >{folderCount}</span
-                >
+                <span>{t('Folders')}</span><span class="tabular-nums font-semibold">
+                  {folderCount}
+                </span>
               </div>
               <div
                 class="flex items-center justify-between border border-border bg-card px-1.5 py-0.5"
@@ -1110,25 +1111,25 @@
               <div
                 class="flex items-center justify-between border border-stat-upload/40 bg-stat-upload/10 px-1.5 py-0.5"
               >
-                <span>{t('Loaded')}</span><span class="tabular-nums font-semibold text-stat-upload"
-                  >{loadedCount}</span
-                >
+                <span>{t('Loaded')}</span><span class="tabular-nums font-semibold text-stat-upload">
+                  {loadedCount}
+                </span>
               </div>
               <div
                 class="flex items-center justify-between border border-border bg-card px-1.5 py-0.5"
               >
-                <span>{t('On disk')}</span><span class="tabular-nums font-semibold"
-                  >{totalOnDiskCount}</span
-                >
+                <span>{t('On disk')}</span><span class="tabular-nums font-semibold">
+                  {totalOnDiskCount}
+                </span>
               </div>
             </div>
             <div class="mt-1.5 grid grid-cols-2 gap-1">
-              <Button onclick={expandAll} size="sm" variant="outline" class="h-7"
-                >{t('Expand')}</Button
-              >
-              <Button onclick={collapseAll} size="sm" variant="outline" class="h-7"
-                >{t('Collapse')}</Button
-              >
+              <Button onclick={expandAll} size="sm" variant="outline" class="h-7">
+                {t('Expand')}
+              </Button>
+              <Button onclick={collapseAll} size="sm" variant="outline" class="h-7">
+                {t('Collapse')}
+              </Button>
             </div>
           </div>
         </section>
@@ -1216,8 +1217,9 @@
                       <span class="truncate text-xs font-medium">{row.name}</span>
                       <span
                         class="inline-flex items-center border border-border bg-muted px-1.5 py-px text-[0.5625rem] tabular-nums text-muted-foreground"
-                        >{count}</span
                       >
+                        {count}
+                      </span>
                     </button>
                     <div class="text-[0.6875rem] text-muted-foreground">{t('Folder')}</div>
                     <div class="text-[0.6875rem] text-muted-foreground">-</div>
