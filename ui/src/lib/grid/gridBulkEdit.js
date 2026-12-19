@@ -101,7 +101,8 @@ export function createBulkEditState(instances = []) {
 // current one. The VPN-synced port is left alone (the forwarded port decides).
 function resolvePresetPort(settings, clientDefaultPorts, currentVpnPortSync) {
   const vpnPortSync = settings.vpnPortSync ?? currentVpnPortSync ?? false;
-  const clientPort = settings.selectedClient != null ? clientDefaultPorts?.[settings.selectedClient] : null;
+  const clientPort =
+    settings.selectedClient != null ? clientDefaultPorts?.[settings.selectedClient] : null;
   if (!vpnPortSync && clientPort) return clientPort;
   return settings.port ?? null;
 }
