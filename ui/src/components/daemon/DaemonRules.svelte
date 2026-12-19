@@ -21,12 +21,31 @@
   } from '$lib/daemon/rules.js';
   import { btn, btnPrimary, field } from '$lib/daemon/ui.js';
   import DaemonSection from './DaemonSection.svelte';
+  import DaemonWorkflow from './DaemonWorkflow.svelte';
+
+  const MODES = ['list', 'graph', 'raw'];
+  const MODE_KEY = 'rustatio_daemon_rules_mode';
+  function loadMode() {
+    try {
+      const saved = localStorage.getItem(MODE_KEY);
+      return MODES.includes(saved) ? saved : 'list';
+    } catch {
+      return 'list';
+    }
+  }
 
   let open = $state(false);
   let rules = $state([createRule()]);
   let rawText = $state('');
-  let rawMode = $state(false);
+  let mode = $state(loadMode());
+  let rawMode = $derived(mode === 'raw');
   let baseline = $state(''); // serialized visual rules right after a load / parse
+  // Workflow view: the text it was opened with, the rules it stands for now, and its problems
+  let graphSource = $state('');
+  let graphKey = $state(0);
+  let graphText = $state('');
+  let graphBaseline = $state(null);
+  let graphIssues = $state([]);
   let loading = $state(true);
   let loadError = $state('');
   let saving = $state(false);
@@ -34,6 +53,27 @@
   // True only when the visual editor was really changed. Saving an untouched file
   // keeps it byte for byte (comments and blank lines included).
   let visualDirty = $derived(serializeRules(rules) !== baseline);
+  let graphDirty = $derived(graphBaseline !== null && graphText !== graphBaseline);
+
+  /** The rules as the current view shows them (the file itself when nothing was changed). */
+  function currentText() {
+    if (mode === 'list') return visualDirty ? serializeRules(rules) : rawText;
+    if (mode === 'graph') return graphDirty ? graphText : rawText;
+    return rawText;
+  }
+
+  function openGraph(text) {
+    graphSource = text;
+    graphBaseline = null;
+    graphIssues = [];
+    graphKey++;
+  }
+
+  function onGraphChange({ text, issues }) {
+    graphText = text;
+    graphIssues = issues;
+    if (graphBaseline === null) graphBaseline = text;
+  }
 
   function resetVisual(text) {
     rules = parseRules(text);
@@ -45,6 +85,7 @@
       const data = await daemonJson('/rules');
       rawText = data.content || '';
       resetVisual(rawText);
+      openGraph(rawText);
     } catch (e) {
       loadError = e?.message || 'error';
     } finally {
@@ -52,13 +93,18 @@
     }
   });
 
-  function toggleRaw() {
-    if (rawMode) {
-      resetVisual(rawText);
-    } else if (visualDirty) {
-      rawText = serializeRules(rules);
+  function setMode(next) {
+    if (next === mode) return;
+    const text = currentText();
+    rawText = text;
+    if (next === 'list') resetVisual(text);
+    if (next === 'graph') openGraph(text);
+    mode = next;
+    try {
+      localStorage.setItem(MODE_KEY, next);
+    } catch {
+      // localStorage unavailable
     }
-    rawMode = !rawMode;
   }
 
   function addRule() {
@@ -78,14 +124,16 @@
   }
 
   async function save() {
-    const content = rawMode || !visualDirty ? rawText : serializeRules(rules);
+    if (mode === 'graph' && graphIssues.length) return;
+    const content = currentText();
 
     saving = true;
     try {
       const { ok, data } = await daemonRequest('/rules', { method: 'POST', body: { content } });
       if (ok && data?.success !== false) {
         rawText = content;
-        if (!rawMode) baseline = serializeRules(rules);
+        if (mode === 'list') baseline = serializeRules(rules);
+        if (mode === 'graph') graphBaseline = graphText;
         notify(t('rule_saved'));
       } else {
         notify(`${t('rule_save_err')}${data?.error ? ` (${data.error})` : ''}`, 'error');
@@ -115,7 +163,30 @@
   {:else}
     <p class="mb-2 text-xs text-muted-foreground">{t('rules_desc')}</p>
 
-    {#if rawMode}
+    <div class="mb-2 inline-flex border border-border" role="tablist" aria-label={t('rules_title')}>
+      {#each MODES as name (name)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === name}
+          class={cn(
+            'h-7 px-3 text-xs transition-colors cursor-pointer',
+            mode === name
+              ? 'bg-primary font-medium text-primary-foreground'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          )}
+          onclick={() => setMode(name)}
+        >
+          {t(`mode_${name}`)}
+        </button>
+      {/each}
+    </div>
+
+    {#if mode === 'graph'}
+      {#key graphKey}
+        <DaemonWorkflow source={graphSource} onchange={onGraphChange} />
+      {/key}
+    {:else if rawMode}
       <p class="mb-1 text-xs text-primary">{t('raw_hint')}</p>
       <textarea
         bind:value={rawText}
@@ -246,16 +317,21 @@
     {/if}
 
     <div class="mt-2 flex flex-wrap items-center gap-2">
-      {#if !rawMode}
+      {#if mode === 'list'}
         <button type="button" class={btn} onclick={addRule}>
           <Plus size={11} />
           {t('btn_add_rule')}
         </button>
       {/if}
-      <button type="button" class={btn} onclick={toggleRaw}>
-        {rawMode ? t('btn_visual_view') : t('btn_raw_view')}
-      </button>
-      <button type="button" class="{btnPrimary} ml-auto" disabled={saving} onclick={save}>
+      <button
+        type="button"
+        class="{btnPrimary} ml-auto"
+        disabled={saving || (mode === 'graph' && graphIssues.length > 0)}
+        title={mode === 'graph' && graphIssues.length
+          ? t('wf_issues', { n: graphIssues.length })
+          : undefined}
+        onclick={save}
+      >
         {t('btn_save_rules')}
       </button>
     </div>
