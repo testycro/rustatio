@@ -30,6 +30,7 @@
     fallbackInstances = [],
     clients = [],
     clientVersions = {},
+    clientDefaultPorts = {},
     currentForwardedPort = null,
     vpnPortSyncVisible = false,
     vpnPortSyncEnabled = true,
@@ -321,7 +322,8 @@
           selectedCount,
           sections,
         },
-        preset
+        preset,
+        { clientDefaultPorts }
       )
     );
   }

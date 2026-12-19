@@ -97,7 +97,17 @@ export function createBulkEditState(instances = []) {
   };
 }
 
-export function applyPresetToBulkState(state, preset) {
+// Port priority, as on the server: the client's own port, then the preset's port, then the
+// current one. The VPN-synced port is left alone (the forwarded port decides).
+function resolvePresetPort(settings, clientDefaultPorts, currentVpnPortSync) {
+  const vpnPortSync = settings.vpnPortSync ?? currentVpnPortSync ?? false;
+  const clientPort =
+    settings.selectedClient != null ? clientDefaultPorts?.[settings.selectedClient] : null;
+  if (!vpnPortSync && clientPort) return clientPort;
+  return settings.port ?? null;
+}
+
+export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} } = {}) {
   if (!preset?.settings) {
     return state;
   }
@@ -106,10 +116,16 @@ export function applyPresetToBulkState(state, preset) {
   const next = cloneBulkEditState(state);
   next.selectedPresetId = preset.id || '';
 
+  const presetPort = resolvePresetPort(
+    settings,
+    clientDefaultPorts,
+    next.sections.client.value?.vpnPortSync
+  );
+
   if (
     settings.selectedClient != null ||
     settings.selectedClientVersion != null ||
-    settings.port != null ||
+    presetPort != null ||
     settings.vpnPortSync != null
   ) {
     next.sections.client.apply = true;
@@ -119,7 +135,7 @@ export function applyPresetToBulkState(state, preset) {
       ...(settings.selectedClientVersion != null
         ? { selectedClientVersion: settings.selectedClientVersion }
         : {}),
-      ...(settings.port != null ? { port: settings.port } : {}),
+      ...(presetPort != null ? { port: presetPort } : {}),
       ...(settings.vpnPortSync != null ? { vpnPortSync: settings.vpnPortSync } : {}),
     };
   }
