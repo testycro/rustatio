@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# A new push to the same branch or pull request cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -13,9 +18,32 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
+# Three jobs run in parallel: lint (no Rust build), Rust checks of the server/CLI crates
+# (no Tauri system packages) and the desktop clippy (Tauri/WebKit packages).
 jobs:
-  ci:
-    name: CI
+  lint:
+    name: Lint and UI tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+
+      - name: Run lint checks and UI tests
+        run: mise run ci:lint
+
+      - name: Show exact typos errors
+        if: failure()
+        run: typos --format brief
+
+  rust:
+    name: Rust clippy and tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,13 +59,37 @@ jobs:
       - name: Setup mold linker
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
-      - name: Ensure Rust components are installed
-        run: rustup component add rustfmt clippy
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-rust
+
+      - name: Run Rust checks
+        run: mise run ci:rust
+
+  desktop:
+    name: Desktop clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+
+      - name: Setup mold linker
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
       - name: Install system dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev \
             build-essential \
             libssl-dev \
@@ -47,13 +99,8 @@ jobs:
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-desktop
 
-      - name: Create frontend dist stub for Tauri compilation
-        run: mkdir -p ui/dist
-
-      - name: Run all CI checks
-        run: mise run ci
-
-      - name: Show exact typos errors
-        if: failure()
-        run: typos --format brief
+      - name: Run desktop clippy
+        run: mise run ci:desktop

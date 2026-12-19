@@ -115,10 +115,6 @@ jobs:
           ref: ${{ needs.prepare-release.outputs.tag }}
           persist-credentials: false
 
-      - name: Install unzip (Windows)
-        if: runner.os == 'Windows'
-        run: choco install unzip -y
-
       - name: Install mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
         with:
@@ -138,9 +134,8 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ runner.os }}-cargo-web-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Install wasm32 target
-        run: rustup target add wasm32-unknown-unknown
+          restore-keys: |
+            ${{ runner.os }}-cargo-web-
 
       - name: Update version in package.json
         working-directory: ui
@@ -161,7 +156,7 @@ jobs:
           path: ui/dist
           retention-days: 1
 
-      - name: Build Web Version for Docker (no base path)
+      - name: Build Web Version for Docker and desktop (relative base path)
         run: |
           rm -rf ui/dist
           rm -rf ui/node_modules/.vite
@@ -173,6 +168,8 @@ jobs:
           name: web-dist-docker
           path: ui/dist
           retention-days: 1
+          # Must not be empty: the desktop jobs embed it as is
+          if-no-files-found: error
 
   build-cli:
     name: Build CLI
@@ -188,10 +185,6 @@ jobs:
 
       - name: Setup mold linker
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
-
-      - name: Install unzip (Windows)
-        if: runner.os == 'Windows'
-        run: choco install unzip -y
 
       - name: Install mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
@@ -209,6 +202,8 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ runner.os }}-x86_64-unknown-linux-gnu-cargo-cli-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-x86_64-unknown-linux-gnu-cargo-cli-
 
       - name: Install Rust target
         run: rustup target add x86_64-unknown-linux-gnu
@@ -366,7 +361,7 @@ jobs:
           docker buildx imagetools inspect "ghcr.io/${{ github.repository }}:${VERSION}"
 
   build-tauri:
-    needs: prepare-release
+    needs: [prepare-release, build-web-assets]
     strategy:
       fail-fast: false
       matrix:
@@ -446,11 +441,13 @@ jobs:
           github_token: ${{ secrets.G_TOKEN }}
           cache: true
 
-      - name: Install wasm32 target
-        run: rustup target add wasm32-unknown-unknown
-
-      - name: Build UI for Desktop (without GitHub Pages base path)
-        run: mise run build:web
+      # Same build as the Docker image (relative base path): no need to rebuild the
+      # WASM module and the UI on each operating system.
+      - name: Download web build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: web-dist-docker
+          path: ui/dist
 
       - name: Update version in Cargo.toml
         shell: bash
@@ -481,6 +478,8 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
       - name: Install Rust target
         if: steps.target.outputs.target != ''
