@@ -1,4 +1,5 @@
 use super::instance::FakerInstance;
+use super::lifecycle::instance_label;
 use super::lifecycle::InstanceLifecycle;
 use super::state::AppState;
 use rustatio_core::{FakerState, FakerStats, RatioFakerHandle};
@@ -128,9 +129,9 @@ impl PendingUpdates {
                 continue;
             }
 
-            let before = faker.stats_snapshot();
-            let should_update = matches!(before.state, FakerState::Running);
-            let should_retry = matches!(before.state, FakerState::Stopped)
+            let before = faker.with_stats(PersistedMarkers::from_stats);
+            let should_update = before.state == FakerState::Running;
+            let should_retry = before.state == FakerState::Stopped
                 && before.tracker_error.as_deref() == Some("Tracker unavailable")
                 && faker.tracker_retry_due_now().await;
 
@@ -176,8 +177,8 @@ impl PendingUpdates {
 struct UpdateJob {
     id: String,
     faker: Arc<RatioFakerHandle>,
-    /// Stats when the update was decided
-    before: FakerStats,
+    /// Persisted markers when the update was decided
+    before: PersistedMarkers,
     /// Tracker recovery attempt instead of a regular update
     retry: bool,
 }
@@ -189,14 +190,7 @@ async fn update_instance(
 ) -> Option<bool> {
     let UpdateJob { id, faker, before, retry: should_retry } = job;
     let should_retry = *should_retry;
-    let label = {
-        let guard = instances.read().await;
-        guard
-            .get(id)
-            .map(|instance| instance.summary.name.clone())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| id.clone())
-    };
+    let label = instance_label(&*instances.read().await, id);
     let result = rustatio_core::logger::with_instance_context(label, async {
         if should_retry {
             state.recover_tracker_instance(id).await.map(|_| ())
@@ -211,22 +205,44 @@ async fn update_instance(
         return None;
     }
 
-    let after = faker.stats_snapshot();
-    {
-        let mut guard = instances.write().await;
-        if let Some(instance) = guard.get_mut(id) {
-            instance.cumulative_uploaded = after.uploaded;
-            instance.cumulative_downloaded = after.downloaded;
-            instance.config.completion_percent = after.torrent_completion;
-        }
+    let after = faker.with_stats(|stats| {
+        (
+            PersistedMarkers::from_stats(stats),
+            stats.uploaded,
+            stats.downloaded,
+            stats.torrent_completion,
+        )
+    });
+    let (after, uploaded, downloaded, completion) = after;
+    if let Some(instance) = instances.write().await.get_mut(id) {
+        instance.cumulative_uploaded = uploaded;
+        instance.cumulative_downloaded = downloaded;
+        instance.config.completion_percent = completion;
     }
 
-    Some(
-        std::mem::discriminant(&after.state) != std::mem::discriminant(&before.state)
-            || after.stop_condition_met != before.stop_condition_met
-            || after.is_idling != before.is_idling
-            || after.tracker_error != before.tracker_error
-            || after.tracker_retry_attempt != before.tracker_retry_attempt
-            || after.tracker_retry_at_ms != before.tracker_retry_at_ms,
-    )
+    Some(after != *before)
+}
+
+/// The part of the stats whose change must be saved at once (the rest is saved periodically).
+#[derive(PartialEq)]
+struct PersistedMarkers {
+    state: FakerState,
+    stop_condition_met: bool,
+    is_idling: bool,
+    tracker_error: Option<String>,
+    tracker_retry_attempt: u32,
+    tracker_retry_at_ms: Option<u64>,
+}
+
+impl PersistedMarkers {
+    fn from_stats(stats: &FakerStats) -> Self {
+        Self {
+            state: stats.state,
+            stop_condition_met: stats.stop_condition_met,
+            is_idling: stats.is_idling,
+            tracker_error: stats.tracker_error.clone(),
+            tracker_retry_attempt: stats.tracker_retry_attempt,
+            tracker_retry_at_ms: stats.tracker_retry_at_ms,
+        }
+    }
 }

@@ -342,7 +342,7 @@ pub enum TrackerErrorAction {
     Stop,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FakerState {
     Idle,
     Starting,
@@ -351,6 +351,9 @@ pub enum FakerState {
     Paused,
     Stopped,
 }
+
+/// Number of points kept in each stats history (graphs)
+const HISTORY_LEN: usize = 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FakerStats {
@@ -865,13 +868,7 @@ impl RatioFaker {
         self.reset_session_state_for_start(true);
         self.begin_session(Instant::now());
 
-        let request = self.build_announce_request(TrackerEvent::Started);
-
-        Some(AnnouncePlan {
-            tracker_client: Arc::clone(&self.tracker_client),
-            tracker_url: self.torrent.get_tracker_url().to_string(),
-            request,
-        })
+        Some(self.build_announce_plan(TrackerEvent::Started))
     }
 
     fn reset_session_state_for_start(&mut self, clear_tracker_retry: bool) {
@@ -952,11 +949,7 @@ impl RatioFaker {
         self.rebase_timers_from_elapsed(Instant::now());
         self.stats.state = FakerState::Running;
 
-        AnnouncePlan {
-            tracker_client: Arc::clone(&self.tracker_client),
-            tracker_url: self.torrent.get_tracker_url().to_string(),
-            request: self.build_announce_request(TrackerEvent::Started),
-        }
+        self.build_announce_plan(TrackerEvent::Started)
     }
 
     fn apply_start_result(&mut self, result: Result<AnnounceResponse>) {
@@ -1021,11 +1014,7 @@ impl RatioFaker {
         self.clear_tracker_retry();
         self.stats.state = FakerState::Stopping;
 
-        Some(AnnouncePlan {
-            tracker_client: Arc::clone(&self.tracker_client),
-            tracker_url: self.torrent.get_tracker_url().to_string(),
-            request: self.build_announce_request(TrackerEvent::Stopped),
-        })
+        Some(self.build_announce_plan(TrackerEvent::Stopped))
     }
 
     fn apply_stop_result(&mut self, result: Result<AnnounceResponse>) {
@@ -1067,39 +1056,28 @@ impl RatioFaker {
 
     /// Update the fake stats (call this periodically)
     pub async fn update(&mut self) -> Result<()> {
+        self.run_update(true).await
+    }
+
+    async fn run_update(&mut self, with_announce: bool) -> Result<()> {
         let now = Instant::now();
         let outcome = self.tick(now);
 
         if outcome.completed {
-            let plan = AnnouncePlan {
-                tracker_client: Arc::clone(&self.tracker_client),
-                tracker_url: self.torrent.get_tracker_url().to_string(),
-                request: self.build_announce_request(TrackerEvent::Completed),
-            };
-            match plan.execute().await {
-                Ok(response) => {
-                    self.stats.seeders = response.complete;
-                    self.stats.leechers = response.incomplete;
-                    self.stats.announce_count += 1;
-                }
-                Err(e) => {
-                    log_warn!("Completion announce failed, continuing: {}", e);
-                }
-            }
+            let result = self.build_announce_plan(TrackerEvent::Completed).execute().await;
+            self.apply_completed_announce_result(result);
         }
 
         if outcome.scrape_due {
-            let plan = self.build_scrape_plan();
-            let result = plan.execute().await;
+            let result = self.build_scrape_plan().execute().await;
             self.apply_scrape_result(&result, now);
         }
 
         // A scrape error may have stopped the faker (TrackerErrorAction::Stop)
         let stopped = matches!(self.stats.state, FakerState::Stopped);
 
-        if outcome.announce_due && !stopped {
-            let plan = self.build_periodic_announce_plan();
-            let result = plan.execute().await;
+        if with_announce && outcome.announce_due && !stopped {
+            let result = self.build_periodic_announce_plan().execute().await;
             self.apply_periodic_announce_result(result);
         }
 
@@ -1108,6 +1086,18 @@ impl RatioFaker {
         }
 
         Ok(())
+    }
+
+    /// The "completed" announce is best effort: a failure does not stop the session.
+    fn apply_completed_announce_result(&mut self, result: Result<AnnounceResponse>) {
+        match result {
+            Ok(response) => {
+                self.stats.seeders = response.complete;
+                self.stats.leechers = response.incomplete;
+                self.stats.announce_count += 1;
+            }
+            Err(e) => log_warn!("Completion announce failed, continuing: {}", e),
+        }
     }
 
     fn tick(&mut self, now: Instant) -> UpdateOutcome {
@@ -1341,14 +1331,14 @@ impl RatioFaker {
         // "started" until an announce succeeds in this session: also after a restore (resume of
         // a paused torrent, retry), the tracker having received "stopped" at the shutdown
         let started = self.stats.announce_count == 0 || self.stats.last_announce.is_none();
+        self.build_announce_plan(if started { TrackerEvent::Started } else { TrackerEvent::None })
+    }
+
+    fn build_announce_plan(&self, event: TrackerEvent) -> AnnouncePlan {
         AnnouncePlan {
             tracker_client: Arc::clone(&self.tracker_client),
             tracker_url: self.torrent.get_tracker_url().to_string(),
-            request: self.build_announce_request(if started {
-                TrackerEvent::Started
-            } else {
-                TrackerEvent::None
-            }),
+            request: self.build_announce_request(event),
         }
     }
 
@@ -1455,43 +1445,22 @@ impl RatioFaker {
 
     /// Update only the stats without announcing to tracker (for live updates)
     pub async fn update_stats_only(&mut self) -> Result<()> {
-        let now = Instant::now();
-        let outcome = self.tick(now);
-
-        if outcome.completed {
-            let plan = AnnouncePlan {
-                tracker_client: Arc::clone(&self.tracker_client),
-                tracker_url: self.torrent.get_tracker_url().to_string(),
-                request: self.build_announce_request(TrackerEvent::Completed),
-            };
-            match plan.execute().await {
-                Ok(response) => {
-                    self.stats.seeders = response.complete;
-                    self.stats.leechers = response.incomplete;
-                    self.stats.announce_count += 1;
-                }
-                Err(e) => {
-                    log_warn!("Completion announce failed, continuing: {}", e);
-                }
-            }
-        }
-
-        if outcome.scrape_due {
-            let plan = self.build_scrape_plan();
-            let result = plan.execute().await;
-            self.apply_scrape_result(&result, now);
-        }
-
-        if outcome.stop && !matches!(self.stats.state, FakerState::Stopped) {
-            self.apply_post_stop_action().await?;
-        }
-
-        Ok(())
+        self.run_update(false).await
     }
 
     /// Get current stats
     pub fn get_stats(&self) -> FakerStats {
         self.stats.clone()
+    }
+
+    /// Borrow the current stats (no copy of the histories)
+    pub const fn stats(&self) -> &FakerStats {
+        &self.stats
+    }
+
+    /// Current state of the session
+    pub const fn state(&self) -> FakerState {
+        self.stats.state
     }
 
     /// Build a stats snapshot from config without cloning runtime stats
@@ -1708,10 +1677,10 @@ impl RatioFaker {
 
         // Record timestamp for this data point (Unix millis)
         let timestamp = Self::current_timestamp_millis();
-        Self::add_to_history_u64(&mut stats.history_timestamps, timestamp, 60);
+        Self::add_to_history(&mut stats.history_timestamps, timestamp);
 
-        Self::add_to_history(&mut stats.upload_rate_history, upload_rate, 60);
-        Self::add_to_history(&mut stats.download_rate_history, download_rate, 60);
+        Self::add_to_history(&mut stats.upload_rate_history, upload_rate);
+        Self::add_to_history(&mut stats.download_rate_history, download_rate);
     }
 
     /// Update transfer stats (uploaded, downloaded, left). Returns true if just completed.
@@ -1751,7 +1720,7 @@ impl RatioFaker {
         let current_ratio =
             if torrent_size > 0 { stats.uploaded as f64 / torrent_size as f64 } else { 0.0 };
         stats.ratio = current_ratio;
-        Self::add_to_history(&mut stats.ratio_history, current_ratio, 60);
+        Self::add_to_history(&mut stats.ratio_history, current_ratio);
 
         // Session ratio = session_uploaded / torrent_size
         stats.session_ratio = if torrent_size > 0 {
@@ -1778,20 +1747,12 @@ impl RatioFaker {
         Self::update_progress_and_eta_with_size(stats, config, torrent_size);
     }
 
-    /// Add a value to a history vec, keeping only the last `max_len` items
-    fn add_to_history(history: &mut Vec<f64>, value: f64, max_len: usize) {
-        history.push(value);
-        if history.len() > max_len {
-            history.remove(0);
+    /// Add a value to a history vec, keeping only the last [`HISTORY_LEN`] items
+    fn add_to_history<T>(history: &mut Vec<T>, value: T) {
+        if history.len() >= HISTORY_LEN {
+            history.drain(..=history.len() - HISTORY_LEN);
         }
-    }
-
-    /// Add a u64 value to a history vec, keeping only the last `max_len` items
-    fn add_to_history_u64(history: &mut Vec<u64>, value: u64, max_len: usize) {
         history.push(value);
-        if history.len() > max_len {
-            history.remove(0);
-        }
     }
 
     /// Get current timestamp in milliseconds (cross-platform)
@@ -1963,11 +1924,21 @@ impl RatioFakerHandle {
         f(&stats)
     }
 
+    /// Latest published state, without copying the stats.
+    pub fn state(&self) -> FakerState {
+        self.stats_rx.borrow().state
+    }
+
+    /// Publish the faker's current stats to the readers of this handle.
+    fn publish(&self, faker: &RatioFaker) {
+        let _ = self.stats_tx.send(faker.stats_snapshot());
+    }
+
     pub async fn start(&self) -> Result<()> {
         let (plan, epoch) = {
             let mut guard = self.inner.lock().await;
             let plan = guard.begin_start();
-            let _ = self.stats_tx.send(guard.stats_snapshot());
+            self.publish(&guard);
             (plan, guard.epoch)
         };
 
@@ -1978,7 +1949,7 @@ impl RatioFakerHandle {
                 return Ok(());
             }
             guard.apply_start_result(result);
-            let _ = self.stats_tx.send(guard.stats_snapshot());
+            self.publish(&guard);
         }
         Ok(())
     }
@@ -2013,7 +1984,7 @@ impl RatioFakerHandle {
         let plan = {
             let mut guard = self.inner.lock().await;
             let plan = guard.begin_stop();
-            let _ = self.stats_tx.send(guard.stats_snapshot());
+            self.publish(&guard);
             plan
         };
 
@@ -2024,21 +1995,21 @@ impl RatioFakerHandle {
             if matches!(guard.stats.state, FakerState::Stopping) {
                 guard.apply_stop_result(result);
             }
-            let _ = self.stats_tx.send(guard.stats_snapshot());
+            self.publish(&guard);
         }
     }
 
     pub async fn pause(&self) -> Result<()> {
         let mut guard = self.inner.lock().await;
         let result = guard.pause();
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&guard);
         result
     }
 
     pub async fn resume(&self) -> Result<()> {
         let mut guard = self.inner.lock().await;
         let result = guard.resume();
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&guard);
         result
     }
 
@@ -2060,14 +2031,14 @@ impl RatioFakerHandle {
             return Ok(());
         }
         guard.apply_start_result(result);
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&guard);
         Ok(())
     }
 
     pub async fn restore_snapshot(&self, stats: FakerStats) {
         let mut guard = self.inner.lock().await;
         guard.restore_runtime(stats);
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&guard);
     }
 
     /// Restored running session whose announce is queued (see [`Self::restore_running`]): it is
@@ -2080,7 +2051,7 @@ impl RatioFakerHandle {
             && guard.stats.elapsed_time.as_secs() > 0;
         if marked {
             guard.stats.state = FakerState::Starting;
-            let _ = self.stats_tx.send(guard.stats_snapshot());
+            self.publish(&guard);
         }
         marked
     }
@@ -2117,7 +2088,17 @@ impl RatioFakerHandle {
         Ok(())
     }
 
+    /// Regular update: transfer stats, scrape and periodic announce when due.
     pub async fn update(&self) -> Result<()> {
+        self.run_update(true).await
+    }
+
+    /// Like [`Self::update`] but never sends the periodic announce.
+    pub async fn update_stats_only(&self) -> Result<()> {
+        self.run_update(false).await
+    }
+
+    async fn run_update(&self, with_announce: bool) -> Result<()> {
         let now = Instant::now();
         let (outcome, epoch) = {
             let mut guard = self.inner.lock().await;
@@ -2129,27 +2110,13 @@ impl RatioFakerHandle {
         };
 
         if outcome.completed {
-            let plan = {
-                let guard = self.inner.lock().await;
-                AnnouncePlan {
-                    tracker_client: Arc::clone(&guard.tracker_client),
-                    tracker_url: guard.torrent.get_tracker_url().to_string(),
-                    request: guard.build_announce_request(TrackerEvent::Completed),
-                }
-            };
-            if let Ok(response) = plan.execute().await {
-                let mut guard = self.inner.lock().await;
-                guard.stats.seeders = response.complete;
-                guard.stats.leechers = response.incomplete;
-                guard.stats.announce_count += 1;
-            }
+            let plan = self.inner.lock().await.build_announce_plan(TrackerEvent::Completed);
+            let result = plan.execute().await;
+            self.inner.lock().await.apply_completed_announce_result(result);
         }
 
         if outcome.scrape_due {
-            let plan = {
-                let guard = self.inner.lock().await;
-                guard.build_scrape_plan()
-            };
+            let plan = self.inner.lock().await.build_scrape_plan();
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
             if guard.epoch == epoch {
@@ -2163,11 +2130,8 @@ impl RatioFakerHandle {
             guard.epoch != epoch || matches!(guard.stats.state, FakerState::Stopped)
         };
 
-        if outcome.announce_due && !stopped {
-            let plan = {
-                let guard = self.inner.lock().await;
-                guard.build_periodic_announce_plan()
-            };
+        if with_announce && outcome.announce_due && !stopped {
+            let plan = self.inner.lock().await.build_periodic_announce_plan();
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
             if guard.epoch == epoch {
@@ -2179,61 +2143,7 @@ impl RatioFakerHandle {
             self.apply_post_stop_action().await?;
         }
 
-        let guard = self.inner.lock().await;
-        let _ = self.stats_tx.send(guard.stats_snapshot());
-        Ok(())
-    }
-
-    pub async fn update_stats_only(&self) -> Result<()> {
-        let now = Instant::now();
-        let (outcome, epoch) = {
-            let mut guard = self.inner.lock().await;
-            // The caller's snapshot may be outdated (stopped or paused since)
-            if !matches!(guard.stats.state, FakerState::Running) {
-                return Ok(());
-            }
-            (guard.tick(now), guard.epoch)
-        };
-
-        if outcome.completed {
-            let plan = {
-                let guard = self.inner.lock().await;
-                AnnouncePlan {
-                    tracker_client: Arc::clone(&guard.tracker_client),
-                    tracker_url: guard.torrent.get_tracker_url().to_string(),
-                    request: guard.build_announce_request(TrackerEvent::Completed),
-                }
-            };
-            if let Ok(response) = plan.execute().await {
-                let mut guard = self.inner.lock().await;
-                guard.stats.seeders = response.complete;
-                guard.stats.leechers = response.incomplete;
-                guard.stats.announce_count += 1;
-            }
-        }
-
-        if outcome.scrape_due {
-            let plan = {
-                let guard = self.inner.lock().await;
-                guard.build_scrape_plan()
-            };
-            let result = plan.execute().await;
-            let mut guard = self.inner.lock().await;
-            if guard.epoch == epoch {
-                guard.apply_scrape_result(&result, now);
-            }
-        }
-
-        let stopped = {
-            let guard = self.inner.lock().await;
-            guard.epoch != epoch || matches!(guard.stats.state, FakerState::Stopped)
-        };
-        if outcome.stop && !stopped {
-            self.apply_post_stop_action().await?;
-        }
-
-        let guard = self.inner.lock().await;
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&*self.inner.lock().await);
         Ok(())
     }
 
@@ -2248,7 +2158,7 @@ impl RatioFakerHandle {
         if guard.epoch == epoch {
             guard.apply_scrape_result(&result, now);
         }
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&guard);
         result
     }
 
@@ -2259,7 +2169,7 @@ impl RatioFakerHandle {
     ) -> Result<()> {
         let mut guard = self.inner.lock().await;
         let result = guard.update_config(config, http_client);
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&guard);
         result
     }
 
@@ -2304,7 +2214,7 @@ impl RatioFakerHandle {
     pub async fn set_runtime_port(&self, port: u16) {
         let mut guard = self.inner.lock().await;
         guard.config.port = port;
-        let _ = self.stats_tx.send(guard.stats_snapshot());
+        self.publish(&guard);
     }
 
     pub async fn is_peer_connectable(&self) -> bool {
@@ -2434,6 +2344,19 @@ mod tests {
         assert!(cancelled.is_err());
         tokio::time::sleep(Duration::from_millis(1500)).await;
         assert!(matches!(handle.stats_snapshot().state, FakerState::Stopped));
+    }
+
+    #[test]
+    fn history_keeps_only_the_last_points() {
+        let mut history: Vec<u64> = (0..70).collect();
+        RatioFaker::add_to_history(&mut history, 70);
+        assert_eq!(history.len(), HISTORY_LEN);
+        assert_eq!(history.first(), Some(&11));
+        assert_eq!(history.last(), Some(&70));
+
+        let mut short = vec![1.0, 2.0];
+        RatioFaker::add_to_history(&mut short, 3.0);
+        assert_eq!(short, vec![1.0, 2.0, 3.0]);
     }
 
     #[test]

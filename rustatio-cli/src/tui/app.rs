@@ -225,11 +225,8 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
         // Wait for next tick
         stats_ticker.tick().await;
 
-        // Get current stats first to check state
-        let stats = faker.get_stats();
-
         // Only update if running (not paused)
-        if matches!(stats.state, FakerState::Running) {
+        if faker.state() == FakerState::Running {
             // Use update() which handles periodic announces
             if let Err(e) = faker.update().await {
                 app.set_status(format!("Update error: {e}"));

@@ -352,12 +352,12 @@ pub async fn update_faker(id: u32) -> Result<JsValue, JsValue> {
         let shared = shared_faker(id)?;
         let mut faker = shared.faker.lock().await;
         // Stopped or paused while this update waited for its turn: nothing to announce
-        if matches!(faker.get_stats().state, FakerState::Running) {
+        if faker.state() == FakerState::Running {
             let result = faker.update().await;
             shared.publish(&faker);
             result.map_err(js_error)?;
         }
-        to_js(&faker.get_stats())
+        to_js(faker.stats())
     })
     .await
 }
@@ -367,12 +367,12 @@ pub async fn update_stats_only(id: u32) -> Result<JsValue, JsValue> {
     rustatio_core::logger::with_instance_context(id, async move {
         let shared = shared_faker(id)?;
         let mut faker = shared.faker.lock().await;
-        if matches!(faker.get_stats().state, FakerState::Running) {
+        if faker.state() == FakerState::Running {
             let result = faker.update_stats_only().await;
             shared.publish(&faker);
             result.map_err(js_error)?;
         }
-        to_js(&faker.get_stats())
+        to_js(faker.stats())
     })
     .await
 }

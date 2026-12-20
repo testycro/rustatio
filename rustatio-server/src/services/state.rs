@@ -226,7 +226,7 @@ impl AppState {
         let mut has_synced_active = false;
 
         for instance in instances.values() {
-            let state = instance.faker.stats_snapshot().state;
+            let state = instance.faker.state();
             if matches!(state, FakerState::Starting | FakerState::Running | FakerState::Paused) {
                 if instance.config.vpn_port_sync {
                     has_synced_active = true;
@@ -557,10 +557,7 @@ impl AppState {
         let starts = ids.into_iter().map(|id| async move {
             // Stopped or paused by the user while waiting: leave it alone
             let wanted = self.instances.read().await.get(&id).is_some_and(|instance| {
-                matches!(
-                    instance.faker.stats_snapshot().state,
-                    FakerState::Starting | FakerState::Running
-                )
+                matches!(instance.faker.state(), FakerState::Starting | FakerState::Running)
             });
             if !wanted {
                 return;
@@ -615,13 +612,11 @@ impl AppState {
             version: 1,
         };
 
+        let updated_at = now_timestamp();
         for (id, instance) in instances.iter() {
-            let stats = instance.faker.stats_snapshot();
             let mut config = instance.config.clone();
-            config.completion_percent = stats.torrent_completion;
-
-            persisted.instances.insert(
-                id.clone(),
+            let persisted_instance = instance.faker.with_stats(|stats| {
+                config.completion_percent = stats.torrent_completion;
                 PersistedInstance {
                     id: id.clone(),
                     torrent: (*instance.summary).clone(),
@@ -630,13 +625,16 @@ impl AppState {
                     cumulative_downloaded: stats.downloaded,
                     state: state_overrides.get(id).copied().unwrap_or(stats.state),
                     created_at: instance.created_at,
-                    updated_at: now_timestamp(),
+                    updated_at,
                     source: instance.source,
                     tags: instance.tags.clone(),
-                    runtime: Some(Self::runtime_from_stats(&stats)),
-                },
-            );
+                    runtime: Some(Self::runtime_from_stats(stats)),
+                }
+            });
+            persisted.instances.insert(id.clone(), persisted_instance);
         }
+        // The file write must not block the instances (scheduler, API) while it runs
+        drop(instances);
 
         self.persistence.save(&persisted).await
     }
@@ -977,7 +975,7 @@ impl AppState {
                 instance.cumulative_downloaded,
             );
 
-            let state = instance.faker.stats_snapshot().state;
+            let state = instance.faker.state();
             let is_running =
                 matches!(state, FakerState::Starting | FakerState::Running | FakerState::Paused);
 
@@ -1165,15 +1163,17 @@ impl AppState {
         let instances = self.instances.read().await;
         if let Some(existing) = instances.get(&context.id) {
             if existing.torrent_info_hash == torrent_info_hash {
-                let stats = existing.faker.stats_snapshot();
+                let (elapsed_secs, completion) = existing
+                    .faker
+                    .with_stats(|stats| (stats.elapsed_time.as_secs(), stats.torrent_completion));
                 return ExistingInstanceState {
                     cumulative_uploaded: existing.cumulative_uploaded,
                     cumulative_downloaded: existing.cumulative_downloaded,
-                    elapsed_secs: stats.elapsed_time.as_secs(),
+                    elapsed_secs,
                     created_at: existing.created_at,
                     source: existing.source,
                     tags: existing.tags.clone(),
-                    completion_percent: Some(stats.torrent_completion),
+                    completion_percent: Some(completion),
                 };
             }
         }
@@ -1285,7 +1285,7 @@ impl AppState {
             instances
                 .iter()
                 .map(|(id, instance)| {
-                    (id.clone(), Arc::clone(&instance.faker), instance.faker.stats_snapshot().state)
+                    (id.clone(), Arc::clone(&instance.faker), instance.faker.state())
                 })
                 .filter(|(_, _, state)| {
                     matches!(state, FakerState::Starting | FakerState::Running | FakerState::Paused)

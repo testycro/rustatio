@@ -158,16 +158,16 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
                     OutputEvent::error(format!("Update error: {e}")).emit();
                 }
 
-                let stats = faker.get_stats();
+                let stats = faker.stats();
 
                 // Check if stopped by stop condition
                 if matches!(stats.state, FakerState::Stopped) {
-                    stop_reason = determine_stop_reason(&config, &stats);
+                    stop_reason = determine_stop_reason(&config, stats);
                     break;
                 }
 
                 // Emit stats event
-                OutputEvent::Stats(StatsEvent::from(&stats)).emit();
+                OutputEvent::Stats(StatsEvent::from(stats)).emit();
             }
 
             Some(cmd) = cmd_rx.recv() => {
@@ -206,8 +206,7 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
                         }
                     }
                     RunnerCommand::Stats => {
-                        let stats = faker.get_stats();
-                        OutputEvent::Stats(StatsEvent::from(&stats)).emit();
+                        OutputEvent::Stats(StatsEvent::from(faker.stats())).emit();
                     }
                     RunnerCommand::Shutdown => {
                         stop_reason = StopReason::UserInterrupt;
