@@ -29,8 +29,8 @@ use crate::services::{
 use crate::util::BroadcastLayer;
 use rustatio_core::PeerListenerService;
 
-/// Logs only the request path, never the query string, so secrets passed as
-/// `?token=` (SSE endpoints) are not written to access logs.
+/// Logs only the request path, never the query string, so credentials passed in the
+/// query (`?ticket=` on SSE endpoints) are not written to access logs.
 #[derive(Clone, Copy)]
 struct PathOnlyMakeSpan;
 
@@ -169,6 +169,7 @@ async fn main() {
         .nest("/api", api::router().layer(middleware::from_fn(api::middleware::auth_middleware)))
         .fallback(util::static_handler)
         .layer(cors)
+        .layer(middleware::from_fn(api::middleware::security_headers))
         .layer(TraceLayer::new_for_http().make_span_with(PathOnlyMakeSpan))
         .with_state(server_state);
 

@@ -89,3 +89,49 @@ test('reopens the connection only when a new subscriber arrives', () => {
   offAgain();
   assert.equal(next.closed, true);
 });
+
+test('asks a fresh URL for each connection when given a function', async () => {
+  const FakeEventSource = makeSourceClass();
+  let calls = 0;
+  const stream = createEventStream(async () => `/api/stream?ticket=t${++calls}`, FakeEventSource);
+
+  const off = stream.subscribeLogs(() => {});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(FakeEventSource.instances.length, 1);
+  assert.equal(FakeEventSource.instances[0].url, '/api/stream?ticket=t1');
+
+  off();
+  assert.equal(FakeEventSource.instances[0].closed, true);
+
+  const offAgain = stream.subscribeInstances(() => {});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(FakeEventSource.instances[1].url, '/api/stream?ticket=t2');
+  offAgain();
+});
+
+test('drops a connection prepared after the last subscriber left', async () => {
+  const FakeEventSource = makeSourceClass();
+  const stream = createEventStream(async () => '/api/stream?ticket=x', FakeEventSource);
+
+  const off = stream.subscribeLogs(() => {});
+  off();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(FakeEventSource.instances.length, 0);
+});
+
+test('reconnects with a new ticket after an error', async () => {
+  const FakeEventSource = makeSourceClass();
+  let calls = 0;
+  const stream = createEventStream(async () => `/s?ticket=${++calls}`, FakeEventSource);
+
+  const off = stream.subscribeLogs(() => {});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const first = FakeEventSource.instances[0];
+  first.onerror(new Error('dropped'));
+  assert.equal(first.closed, true);
+
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  assert.equal(FakeEventSource.instances.length, 2);
+  assert.equal(FakeEventSource.instances[1].url, '/s?ticket=2');
+  off();
+});
