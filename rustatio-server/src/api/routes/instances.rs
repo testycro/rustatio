@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 
 use crate::api::{
     common::{ApiError, ApiSuccess, EmptyData},
+    guard,
     routes::torrents::LoadTorrentResponse,
     ServerState,
 };
@@ -97,6 +98,11 @@ pub async fn delete_instance(
     if let (true, Some(dir), Some((InstanceSource::WatchFolder, info_hash))) =
         (query.force, archive_dir, instance_info)
     {
+        if let Err(e) =
+            guard::check_allowed_target_dir(std::path::Path::new(dir), &guard::allowed_roots())
+        {
+            return ApiError::response(StatusCode::FORBIDDEN, e);
+        }
         let archived = state
             .watch
             .read()
@@ -149,6 +155,13 @@ pub async fn load_instance_torrent(
     Path(id): Path<String>,
     mut multipart: Multipart,
 ) -> Response {
+    // The id comes from the client here: it becomes the key of a new instance
+    if !guard::is_valid_instance_id(&id) {
+        return ApiError::response(
+            StatusCode::BAD_REQUEST,
+            "Invalid instance id: 1-64 characters among A-Z, a-z, 0-9, '-' and '_'",
+        );
+    }
     loop {
         match multipart.next_field().await {
             Ok(Some(field)) => {
@@ -292,7 +305,8 @@ pub fn router() -> Router<ServerState> {
     Router::new()
         .route("/instances/{id}/torrent", get(get_instance_torrent).post(load_instance_torrent))
         .route("/instances/{id}/torrent-summary", get(get_instance_torrent_summary))
-        .layer(DefaultBodyLimit::max(500 * 1024 * 1024))
+        // One torrent per request: multipart overhead on top of the largest accepted torrent
+        .layer(DefaultBodyLimit::max(crate::api::guard::MAX_TORRENT_FILE_BYTES + 64 * 1024))
         .route("/instances", get(list_instances).post(create_instance))
         .route("/instances/{id}", delete(delete_instance))
         .route("/instances/{id}/config", patch(update_instance_config))

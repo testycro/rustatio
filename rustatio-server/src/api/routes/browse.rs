@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::{
     common::{ApiError, ApiSuccess},
-    ServerState,
+    guard, ServerState,
 };
 
 #[derive(Deserialize)]
@@ -31,34 +31,27 @@ pub struct BrowseResponse {
     pub entries: Vec<BrowseEntry>,
 }
 
+/// Lists the sub-folders and `.torrent` files of a folder of the server.
+///
+/// Only folders inside the allowed roots (see [`guard::allowed_roots`]) are listed: this used
+/// to expose the whole filesystem of the server (`/etc`, `/root`...). Asking for a parent of
+/// the roots (such as `/`, where the folder picker starts) lists the roots themselves.
 pub async fn browse_directory(Query(query): Query<BrowseQuery>) -> Response {
-    let path = std::path::Path::new(&query.path);
-
-    if !path.exists() {
-        return ApiError::response(
-            StatusCode::NOT_FOUND,
-            format!("Path not found: {}", query.path),
-        );
-    }
-
-    if !path.is_dir() {
-        return ApiError::response(
-            StatusCode::BAD_REQUEST,
-            format!("Not a directory: {}", query.path),
-        );
-    }
-
-    let canonical = match path.canonicalize() {
-        Ok(p) => p,
-        Err(e) => {
-            return ApiError::response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to resolve path: {e}"),
-            );
+    let roots = guard::allowed_roots();
+    let canonical = match guard::resolve_allowed_dir(&query.path, &roots) {
+        Ok(path) => path,
+        Err(error) => {
+            return list_roots_under(&query.path, &roots)
+                .unwrap_or_else(|| ApiError::response(StatusCode::FORBIDDEN, error))
         }
     };
 
-    let parent = canonical.parent().map(|p| p.to_string_lossy().to_string());
+    // No way up out of a root
+    let parent = if roots.contains(&canonical) {
+        None
+    } else {
+        canonical.parent().map(|p| p.to_string_lossy().to_string())
+    };
 
     let entries = match std::fs::read_dir(&canonical) {
         Ok(entries) => entries,
@@ -107,6 +100,29 @@ pub async fn browse_directory(Query(query): Query<BrowseQuery>) -> Response {
         parent,
         entries: result,
     })
+}
+
+/// When `path` is a folder above some allowed roots, a listing of those roots.
+fn list_roots_under(path: &str, roots: &[std::path::PathBuf]) -> Option<Response> {
+    let canonical = std::path::Path::new(path).canonicalize().ok()?;
+    let entries: Vec<BrowseEntry> = roots
+        .iter()
+        .filter(|root| root.starts_with(&canonical))
+        .map(|root| BrowseEntry {
+            name: root.to_string_lossy().to_string(),
+            path: root.to_string_lossy().to_string(),
+            is_dir: true,
+            size: None,
+        })
+        .collect();
+    if entries.is_empty() {
+        return None;
+    }
+    Some(ApiSuccess::response(BrowseResponse {
+        path: canonical.to_string_lossy().to_string(),
+        parent: None,
+        entries,
+    }))
 }
 
 pub fn router() -> Router<ServerState> {

@@ -265,6 +265,10 @@ docker compose up -d
 | `VPN_PORT_SYNC` | Follow Gluetun's forwarded port automatically (requires `VPN_PORT_FORWARDING=on`) | `on` in the example above |
 | `DAEMON_ENABLED` | Set to `false` to turn the built-in admin daemon off (rules and log watcher, Daemon menu) | `true` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated origins allowed to call the API from another site (`*` for any). The web UI does not need it | none |
+| `ALLOWED_PATHS` | Comma-separated server folders the API may browse, import from (Grid → import folder) or archive torrents into. `/` allows the whole filesystem | `DATA_DIR` and `WATCH_DIR` |
+| `ALLOW_QUERY_TOKEN` | Set to `true` to still accept `?token=<AUTH_TOKEN>` on the SSE endpoints (old scripts). Prefer the `Authorization` header or a stream ticket | `false` |
+
+**Security**: `AUTH_TOKEN` is only sent in the `Authorization` header. Server-Sent Events (`/api/stream`, `/api/events`, `/api/logs`) cannot carry that header in a browser: the web UI first calls `POST /api/auth/stream-ticket` and opens the stream with `?ticket=...`, a single-use value valid 30 seconds, so the token itself never appears in a URL. Scripts can keep using the header on those endpoints. Over plain HTTP the header still travels unencrypted: expose Rustatio outside your LAN only behind an HTTPS reverse proxy (Caddy, Traefik, nginx...).
 
 **Watch folder**: create the host directory before starting the container (otherwise Docker creates it as root and the container can't read it), then uncomment the volume mount. New `.torrent` files are picked up automatically.
 

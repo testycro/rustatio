@@ -106,7 +106,7 @@ fn is_torrent_upload_field(name: Option<&str>, file_name: Option<&str>) -> bool 
 }
 
 /// Max `.torrent` size read by a folder import.
-const MAX_FOLDER_TORRENT_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_FOLDER_TORRENT_BYTES: u64 = crate::api::guard::MAX_TORRENT_FILE_BYTES as u64;
 
 const fn has_grid_import_items(
     torrents: &[(String, TorrentSummary)],
@@ -144,8 +144,17 @@ pub async fn grid_import(State(state): State<ServerState>, mut multipart: Multip
                     }
                 },
                 name if is_torrent_upload_field(name, field.file_name()) => {
-                    let filename = field.file_name().unwrap_or("unknown").to_string();
+                    let filename = rustatio_core::torrent::clean_text(
+                        field.file_name().unwrap_or("unknown"),
+                        rustatio_core::torrent::MAX_NAME_CHARS,
+                    );
                     match field.bytes().await {
+                        Ok(bytes) if bytes.len() > crate::api::guard::MAX_TORRENT_FILE_BYTES => {
+                            errors.push(format!(
+                                "{filename}: file too large ({} bytes)",
+                                bytes.len()
+                            ));
+                        }
                         Ok(bytes) => match TorrentSummary::from_bytes(&bytes) {
                             Ok(summary) => {
                                 if !seen_hashes.insert(summary.info_hash) {
@@ -244,13 +253,12 @@ pub async fn grid_import_folder(
     State(state): State<ServerState>,
     Json(request): Json<GridImportFolderRequest>,
 ) -> Response {
-    let path = std::path::Path::new(&request.path);
-    if !path.exists() || !path.is_dir() {
-        return ApiError::response(
-            StatusCode::BAD_REQUEST,
-            format!("Directory not found: {}", request.path),
-        );
-    }
+    let roots = crate::api::guard::allowed_roots();
+    let path = match crate::api::guard::resolve_allowed_dir(&request.path, &roots) {
+        Ok(path) => path,
+        Err(error) => return ApiError::response(StatusCode::FORBIDDEN, error),
+    };
+    let path = path.as_path();
 
     let mut torrents: Vec<(String, TorrentSummary)> = Vec::new();
     let mut duplicates: Vec<String> = Vec::new();
@@ -509,6 +517,9 @@ pub async fn set_instance_tags(
     Path(id): Path<String>,
     Json(request): Json<SetTagsRequest>,
 ) -> Response {
+    if !crate::api::guard::is_valid_instance_id(&id) {
+        return ApiError::response(StatusCode::BAD_REQUEST, "Invalid instance id");
+    }
     match state.app.update_instance_tags(&id, request.tags).await {
         Ok(()) => ApiSuccess::response(serde_json::json!({ "id": id })),
         Err(e) => ApiError::response(StatusCode::NOT_FOUND, e),

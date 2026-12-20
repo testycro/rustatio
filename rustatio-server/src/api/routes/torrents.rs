@@ -78,5 +78,6 @@ pub async fn load_torrent(State(_state): State<ServerState>, mut multipart: Mult
 pub fn router() -> Router<ServerState> {
     Router::new()
         .route("/torrent/load", post(load_torrent))
-        .layer(DefaultBodyLimit::max(50 * 1024 * 1024))
+        // Multipart overhead on top of the largest accepted torrent
+        .layer(DefaultBodyLimit::max(crate::api::guard::MAX_TORRENT_FILE_BYTES + 64 * 1024))
 }

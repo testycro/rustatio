@@ -1,6 +1,7 @@
 //! HTTP API module - router assembly, `OpenAPI` documentation, and shared types.
 
 pub mod common;
+pub mod guard;
 pub mod middleware;
 pub mod routes;
 
@@ -69,6 +70,7 @@ impl Modify for SecurityAddon {
         // Auth
         routes::auth::auth_status,
         routes::auth::verify_auth,
+        routes::auth::stream_ticket,
         // Instances
         routes::instances::list_instances,
         routes::instances::create_instance,
@@ -128,6 +130,7 @@ impl Modify for SecurityAddon {
             common::ApiSuccess<common::EmptyData>,
             common::EmptyData,
             routes::auth::AuthStatusResponse,
+            routes::auth::StreamTicketResponse,
             routes::instances::CreateInstanceResponse,
             routes::instances::DeleteInstanceQuery,
             routes::torrents::LoadTorrentResponse,
