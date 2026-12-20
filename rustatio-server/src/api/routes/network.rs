@@ -102,7 +102,7 @@ fn no_vpn_status(
         peer_listener_error: listener_status.last_error,
         vpn_port_sync_enabled,
         proxy_enabled: proxy.is_configured(),
-        proxy_url: proxy.is_configured().then(|| proxy.url.clone()),
+        proxy_url: proxy.is_configured().then(|| rustatio_core::proxy::redact_url(&proxy.url)),
     }
 }
 
@@ -160,7 +160,7 @@ async fn try_gluetun_detection(
         peer_listener_error: listener_status.last_error,
         vpn_port_sync_enabled,
         proxy_enabled: proxy.is_configured(),
-        proxy_url: proxy.is_configured().then(|| proxy.url.clone()),
+        proxy_url: proxy.is_configured().then(|| rustatio_core::proxy::redact_url(&proxy.url)),
     })
 }
 
@@ -189,7 +189,8 @@ pub struct ProxyTestResponse {
     )
 )]
 pub async fn get_proxy(State(state): State<ServerState>) -> Response {
-    ApiSuccess::response(state.app.proxy_settings().await)
+    // Passwords are never sent back: the UI gets a placeholder and returns it unchanged
+    ApiSuccess::response(state.app.proxy_settings().await.redacted())
 }
 
 #[utoipa::path(
@@ -210,6 +211,7 @@ pub async fn set_proxy(
     State(state): State<ServerState>,
     Json(settings): Json<ProxySettings>,
 ) -> Response {
+    let settings = settings.with_secrets_from(&state.app.proxy_settings().await);
     match state.app.set_proxy_settings(settings).await {
         Ok(()) => ApiSuccess::response(EmptyData {}),
         Err(e) => ApiError::response(StatusCode::BAD_REQUEST, e),
@@ -230,7 +232,11 @@ pub async fn set_proxy(
         (status = 401, description = "Unauthorized", body = ApiError)
     )
 )]
-pub async fn test_proxy(Json(settings): Json<ProxySettings>) -> Response {
+pub async fn test_proxy(
+    State(state): State<ServerState>,
+    Json(settings): Json<ProxySettings>,
+) -> Response {
+    let settings = settings.with_secrets_from(&state.app.proxy_settings().await);
     let proxy = settings.is_configured().then_some(&settings);
     match rustatio_core::proxy::fetch_public_ip(proxy).await {
         Ok(ip) => ApiSuccess::response(ProxyTestResponse { ip }),

@@ -39,6 +39,97 @@ fn add_size(total: u64, length: u64) -> Result<u64> {
         .ok_or_else(|| TorrentError::InvalidStructure("Total size is too large".into()))
 }
 
+// =============================================================================
+// Input hardening
+//
+// A .torrent file comes from anywhere (upload, watch folder). Its text fields end up in logs
+// (read back by the daemon log watcher), in the UI and in tracker requests, so they are
+// cleaned once here: no control characters (no forged log lines), no bidi overrides (no
+// spoofed names), bounded lengths, and only well-formed tracker URLs.
+// =============================================================================
+
+/// Longest torrent or file name kept (in characters).
+pub const MAX_NAME_CHARS: usize = 1024;
+/// Longest comment / "created by" kept (in characters).
+pub const MAX_TEXT_CHARS: usize = 4096;
+/// Longest tracker URL accepted (in bytes).
+pub const MAX_TRACKER_URL_LEN: usize = 2048;
+/// Most tracker URLs kept from `announce-list` (each one is announced to).
+pub const MAX_TRACKERS: usize = 128;
+
+/// Unicode bidirectional controls, used to make a name read differently than it is.
+const fn is_bidi_control(ch: char) -> bool {
+    matches!(ch, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Text field of a torrent made safe to log and display: tabs and line breaks become spaces,
+/// other control and bidi characters are dropped, the result is trimmed and cut to `max_chars`.
+pub fn clean_text(raw: &str, max_chars: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter_map(|ch| match ch {
+            '\t' | '\n' | '\r' => Some(' '),
+            ch if ch.is_control() || is_bidi_control(ch) => None,
+            ch => Some(ch),
+        })
+        .take(max_chars)
+        .collect();
+    cleaned.trim().to_string()
+}
+
+/// A tracker URL as it may be announced to: `http://`, `https://` or `udp://` with a host,
+/// no whitespace or control characters, at most [`MAX_TRACKER_URL_LEN`] bytes.
+pub fn sanitize_tracker_url(raw: &str) -> Option<String> {
+    let url = raw.trim();
+    if url.is_empty() || url.len() > MAX_TRACKER_URL_LEN {
+        return None;
+    }
+    if url.chars().any(|ch| ch.is_whitespace() || ch.is_control() || is_bidi_control(ch)) {
+        return None;
+    }
+    let (scheme, rest) = url.split_once("://")?;
+    if !["http", "https", "udp"].iter().any(|allowed| scheme.eq_ignore_ascii_case(allowed)) {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    if host.is_empty() || host.starts_with(':') {
+        return None;
+    }
+    Some(url.to_string())
+}
+
+fn bytes_text(value: &serde_bencode::value::Value, max_chars: usize) -> Option<String> {
+    match value {
+        serde_bencode::value::Value::Bytes(bytes) => {
+            Some(clean_text(&String::from_utf8_lossy(bytes), max_chars))
+        }
+        _ => None,
+    }
+}
+
+/// Name of the torrent: cleaned, never empty.
+fn parse_name(info_dict: &BencodeDict) -> Result<String> {
+    let raw = bencode::get_string(info_dict, "name")?;
+    let name = clean_text(&raw, MAX_NAME_CHARS);
+    Ok(if name.is_empty() { "Unnamed torrent".to_string() } else { name })
+}
+
+/// `piece length` must be positive and `pieces` a whole number of SHA-1 hashes.
+fn parse_pieces(info_dict: &BencodeDict) -> Result<(u64, usize)> {
+    let piece_length = get_size(info_dict, "piece length")?;
+    if piece_length == 0 {
+        return Err(TorrentError::InvalidStructure("'piece length' must be positive".into()));
+    }
+    let pieces_len = bencode::get_bytes_len(info_dict, "pieces")?;
+    if pieces_len % 20 != 0 {
+        return Err(TorrentError::InvalidStructure(
+            "'pieces' is not a whole number of 20-byte hashes".into(),
+        ));
+    }
+    Ok((piece_length, pieces_len / 20))
+}
+
 fn parse_announce_list(dict: &BencodeDict) -> Option<Vec<Vec<String>>> {
     dict.get(b"announce-list".as_ref())
         .and_then(|v| match v {
@@ -55,14 +146,24 @@ fn parse_announce_list(dict: &BencodeDict) -> Option<Vec<Vec<String>>> {
                     tier.iter()
                         .filter_map(|url| match url {
                             serde_bencode::value::Value::Bytes(bytes) => {
-                                Some(String::from_utf8_lossy(bytes).to_string())
+                                sanitize_tracker_url(&String::from_utf8_lossy(bytes))
                             }
                             _ => None,
                         })
-                        .collect()
+                        .collect::<Vec<String>>()
                 })
-                .collect()
+                .filter(|tier| !tier.is_empty())
+                .scan(0usize, |kept, mut tier| {
+                    if *kept >= MAX_TRACKERS {
+                        return None;
+                    }
+                    tier.truncate(MAX_TRACKERS - *kept);
+                    *kept += tier.len();
+                    Some(tier)
+                })
+                .collect::<Vec<_>>()
         })
+        .filter(|tiers| !tiers.is_empty())
 }
 
 fn first_announce_url(announce_list: Option<&Vec<Vec<String>>>) -> bencode::Result<String> {
@@ -78,10 +179,19 @@ fn parse_announce_url(
     dict: &BencodeDict,
     announce_list: Option<&Vec<Vec<String>>>,
 ) -> bencode::Result<String> {
-    match bencode::get_string(dict, "announce") {
-        Ok(url) if !url.trim().is_empty() => Ok(url),
-        _ => first_announce_url(announce_list),
-    }
+    let primary =
+        bencode::get_string(dict, "announce").ok().and_then(|url| sanitize_tracker_url(&url));
+    primary.map_or_else(
+        || {
+            first_announce_url(announce_list).map_err(|_| {
+                BencodeError::InvalidStructure(
+                    "No valid tracker URL (http://, https:// or udp://) in 'announce' or 'announce-list'"
+                        .into(),
+                )
+            })
+        },
+        Ok,
+    )
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -219,15 +329,8 @@ impl TorrentInfo {
         // Calculate info_hash (SHA1 of bencoded info dict)
         let info_hash = calculate_info_hash(data)?;
 
-        // Extract name
-        let name = bencode::get_string(info_dict, "name")?;
-
-        // Extract piece length
-        let piece_length = get_size(info_dict, "piece length")?;
-
-        // Extract pieces length only (avoid cloning piece hash data)
-        let pieces_len = bencode::get_bytes_len(info_dict, "pieces")?;
-        let num_pieces = pieces_len / 20;
+        let name = parse_name(info_dict)?;
+        let (piece_length, num_pieces) = parse_pieces(info_dict)?;
 
         // Determine if single-file or multi-file
         let (is_single_file, total_size, files, file_count) = if let Ok(length) =
@@ -260,12 +363,7 @@ impl TorrentInfo {
                     })
                     .ok_or_else(|| TorrentError::InvalidStructure("Invalid file path".into()))?
                     .iter()
-                    .filter_map(|p| match p {
-                        serde_bencode::value::Value::Bytes(b) => {
-                            Some(String::from_utf8_lossy(b).to_string())
-                        }
-                        _ => None,
-                    })
+                    .filter_map(|p| bytes_text(p, MAX_NAME_CHARS))
                     .collect();
 
                 files.push(TorrentFile { path, length });
@@ -285,14 +383,14 @@ impl TorrentInfo {
             serde_bencode::value::Value::Int(i) => Some(*i),
             _ => None,
         });
-        let comment = dict.get(b"comment".as_ref()).and_then(|v| match v {
-            serde_bencode::value::Value::Bytes(b) => Some(String::from_utf8_lossy(b).to_string()),
-            _ => None,
-        });
-        let created_by = dict.get(b"created by".as_ref()).and_then(|v| match v {
-            serde_bencode::value::Value::Bytes(b) => Some(String::from_utf8_lossy(b).to_string()),
-            _ => None,
-        });
+        let comment = dict
+            .get(b"comment".as_ref())
+            .and_then(|v| bytes_text(v, MAX_TEXT_CHARS))
+            .filter(|text| !text.is_empty());
+        let created_by = dict
+            .get(b"created by".as_ref())
+            .and_then(|v| bytes_text(v, MAX_TEXT_CHARS))
+            .filter(|text| !text.is_empty());
 
         log_debug!(
             "Parsed torrent: name='{}', size={} bytes, pieces={}, tracker={}",
@@ -436,10 +534,8 @@ impl TorrentSummary {
     }
 
     fn basic_info(info_dict: &BencodeDict) -> Result<(String, u64, usize)> {
-        let name = bencode::get_string(info_dict, "name")?;
-        let piece_length = get_size(info_dict, "piece length")?;
-        let pieces_len = bencode::get_bytes_len(info_dict, "pieces")?;
-        let num_pieces = pieces_len / 20;
+        let name = parse_name(info_dict)?;
+        let (piece_length, num_pieces) = parse_pieces(info_dict)?;
         Ok((name, piece_length, num_pieces))
     }
 
@@ -478,14 +574,14 @@ impl TorrentSummary {
             serde_bencode::value::Value::Int(i) => Some(*i),
             _ => None,
         });
-        let comment = dict.get(b"comment".as_ref()).and_then(|v| match v {
-            serde_bencode::value::Value::Bytes(b) => Some(String::from_utf8_lossy(b).to_string()),
-            _ => None,
-        });
-        let created_by = dict.get(b"created by".as_ref()).and_then(|v| match v {
-            serde_bencode::value::Value::Bytes(b) => Some(String::from_utf8_lossy(b).to_string()),
-            _ => None,
-        });
+        let comment = dict
+            .get(b"comment".as_ref())
+            .and_then(|v| bytes_text(v, MAX_TEXT_CHARS))
+            .filter(|text| !text.is_empty());
+        let created_by = dict
+            .get(b"created by".as_ref())
+            .and_then(|v| bytes_text(v, MAX_TEXT_CHARS))
+            .filter(|text| !text.is_empty());
 
         (creation_date, comment, created_by)
     }
@@ -696,7 +792,8 @@ mod tests {
 
     #[test]
     fn test_from_bytes_missing_info() -> Result<()> {
-        let data = encode(&dict(vec![(b"announce".to_vec(), bytes("x"))]))?;
+        let data =
+            encode(&dict(vec![(b"announce".to_vec(), bytes("http://tracker.test/announce"))]))?;
         let res = TorrentInfo::from_bytes(&data);
 
         assert!(matches!(res, Err(TorrentError::InvalidStructure(_))));
@@ -782,7 +879,7 @@ mod tests {
     #[test]
     fn test_from_bytes_missing_length_and_files() -> Result<()> {
         let data = encode(&dict(vec![
-            (b"announce".to_vec(), bytes("x")),
+            (b"announce".to_vec(), bytes("http://tracker.test/announce")),
             (
                 b"info".to_vec(),
                 dict(vec![
@@ -795,6 +892,103 @@ mod tests {
         let res = TorrentInfo::from_bytes(&data);
 
         assert!(matches!(res, Err(TorrentError::InvalidStructure(_))));
+        Ok(())
+    }
+
+    fn torrent_with(announce: &str, name: &str, piece_length: i64, pieces_len: usize) -> Value {
+        dict(vec![
+            (b"announce".to_vec(), bytes(announce)),
+            (b"comment".to_vec(), bytes("line1\nline2\r\u{202E}evil\u{0007}")),
+            (
+                b"info".to_vec(),
+                dict(vec![
+                    (b"name".to_vec(), bytes(name)),
+                    (b"piece length".to_vec(), int(piece_length)),
+                    (b"pieces".to_vec(), Value::Bytes(vec![0u8; pieces_len])),
+                    (b"length".to_vec(), int(10)),
+                ]),
+            ),
+        ])
+    }
+
+    #[test]
+    fn test_text_fields_are_cleaned() -> Result<()> {
+        let name = "Show\n2024-01-01 ERROR [other] forged line\u{202E}gpj.exe";
+        let data = encode(&torrent_with("http://tracker.test/a", name, 16384, 20))?;
+        for (got_name, comment) in [
+            {
+                let t = TorrentInfo::from_bytes(&data)?;
+                (t.name, t.comment)
+            },
+            {
+                let t = TorrentSummary::from_bytes(&data)?;
+                (t.name, t.comment)
+            },
+        ] {
+            assert!(!got_name.contains('\n'));
+            assert!(!got_name.contains('\u{202E}'));
+            assert_eq!(got_name, "Show 2024-01-01 ERROR [other] forged linegpj.exe");
+            assert_eq!(comment.as_deref(), Some("line1 line2 evil"));
+        }
+
+        let long = "a".repeat(MAX_NAME_CHARS + 50);
+        let data = encode(&torrent_with("http://tracker.test/a", &long, 16384, 20))?;
+        assert_eq!(TorrentSummary::from_bytes(&data)?.name.chars().count(), MAX_NAME_CHARS);
+
+        let data = encode(&torrent_with("http://tracker.test/a", "\n\t ", 16384, 20))?;
+        assert_eq!(TorrentSummary::from_bytes(&data)?.name, "Unnamed torrent");
+        Ok(())
+    }
+
+    #[test]
+    fn test_tracker_urls_are_validated() -> Result<()> {
+        assert!(sanitize_tracker_url("http://t.test/announce?passkey=1").is_some());
+        assert!(sanitize_tracker_url(" https://t.test/a ").is_some());
+        assert!(sanitize_tracker_url("udp://t.test:80").is_some());
+        assert!(sanitize_tracker_url("file:///etc/passwd").is_none());
+        assert!(sanitize_tracker_url("javascript:alert(1)").is_none());
+        assert!(sanitize_tracker_url("gopher://t.test").is_none());
+        assert!(sanitize_tracker_url("http://t.test/a\r\nX-Injected: 1").is_none());
+        assert!(sanitize_tracker_url("http:///nohost").is_none());
+        assert!(sanitize_tracker_url("http://u@:80/").is_none());
+        let long = format!("http://t.test/{}", "a".repeat(MAX_TRACKER_URL_LEN));
+        assert!(sanitize_tracker_url(&long).is_none());
+
+        // Invalid primary announce falls back to a valid announce-list entry
+        let data = encode(&sample_with_announce_list(
+            Some("file:///etc/passwd"),
+            vec![vec!["javascript:x", "http://ok.test/announce"]],
+        ))?;
+        let torrent = TorrentSummary::from_bytes(&data)?;
+        assert_eq!(torrent.announce, "http://ok.test/announce");
+        assert_eq!(torrent.announce_list, Some(vec![vec!["http://ok.test/announce".to_string()]]));
+
+        // Nothing usable: refused
+        let data = encode(&sample_with_announce_list(Some("ftp://x"), vec![vec!["nope"]]))?;
+        assert!(TorrentSummary::from_bytes(&data).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn test_tracker_count_is_capped() -> Result<()> {
+        let urls: Vec<String> =
+            (0..MAX_TRACKERS + 40).map(|i| format!("http://t{i}.test/a")).collect();
+        let tiers = vec![urls.iter().map(String::as_str).collect::<Vec<_>>(); 2];
+        let data = encode(&sample_with_announce_list(None, tiers))?;
+        let torrent = TorrentSummary::from_bytes(&data)?;
+        let total: usize = torrent.announce_list.iter().flatten().map(Vec::len).sum();
+        assert_eq!(total, MAX_TRACKERS);
+        Ok(())
+    }
+
+    #[test]
+    fn test_piece_fields_are_checked() -> Result<()> {
+        let zero = encode(&torrent_with("http://t.test/a", "n", 0, 20))?;
+        assert!(TorrentInfo::from_bytes(&zero).is_err());
+        assert!(TorrentSummary::from_bytes(&zero).is_err());
+        let partial = encode(&torrent_with("http://t.test/a", "n", 16384, 30))?;
+        assert!(TorrentInfo::from_bytes(&partial).is_err());
+        assert!(TorrentSummary::from_bytes(&partial).is_err());
         Ok(())
     }
 
@@ -860,7 +1054,7 @@ mod tests {
     #[test]
     fn test_from_bytes_invalid_file_entry() -> Result<()> {
         let data = encode(&dict(vec![
-            (b"announce".to_vec(), bytes("x")),
+            (b"announce".to_vec(), bytes("http://tracker.test/announce")),
             (
                 b"info".to_vec(),
                 dict(vec![
@@ -881,7 +1075,7 @@ mod tests {
     fn test_from_bytes_invalid_file_path() -> Result<()> {
         let bad_file = dict(vec![(b"length".to_vec(), int(1))]);
         let data = encode(&dict(vec![
-            (b"announce".to_vec(), bytes("x")),
+            (b"announce".to_vec(), bytes("http://tracker.test/announce")),
             (
                 b"info".to_vec(),
                 dict(vec![

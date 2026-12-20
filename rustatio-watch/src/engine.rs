@@ -486,11 +486,22 @@ struct WatchContext<'a, E: WatchEngine> {
     watch_dir: &'a Path,
 }
 
+/// Largest `.torrent` file read from the watch folder.
+const MAX_TORRENT_FILE_BYTES: u64 = 50 * 1024 * 1024;
+
 async fn process_torrent_file<E: WatchEngine>(
     path: &Path,
     context: &WatchContext<'_, E>,
 ) -> Result<(), String> {
     let auto_start = context.auto_start.load(Ordering::Relaxed);
+    // A FIFO or a huge file dropped in the watch folder must not block or exhaust memory
+    let meta = std::fs::metadata(path).map_err(|e| format!("Failed to read torrent file: {e}"))?;
+    if !meta.is_file() {
+        return Err("Not a regular file".to_string());
+    }
+    if meta.len() > MAX_TORRENT_FILE_BYTES {
+        return Err(format!("Torrent file too large ({} bytes)", meta.len()));
+    }
     let data = std::fs::read(path).map_err(|e| format!("Failed to read torrent file: {e}"))?;
 
     let torrent =

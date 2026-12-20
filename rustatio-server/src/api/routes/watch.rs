@@ -107,6 +107,15 @@ pub async fn delete_watch_file_by_path(
     let watch = state.watch.read().await;
     let archive_dir = query.archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
 
+    if let Some(dir) = archive_dir {
+        let roots = crate::api::guard::allowed_roots();
+        if let Err(e) =
+            crate::api::guard::check_allowed_target_dir(std::path::Path::new(dir), &roots)
+        {
+            return ApiError::response(StatusCode::FORBIDDEN, e);
+        }
+    }
+
     let result = match archive_dir {
         Some(dir) => watch.archive_file(&query.path, std::path::Path::new(dir)).await.map(|_| ()),
         None => watch.delete_file(&query.path).await,

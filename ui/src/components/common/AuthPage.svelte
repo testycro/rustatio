@@ -56,16 +56,12 @@
 
     try {
       // Temporarily set the token for verification
-      setAuthToken(token.trim());
+      // Not remembered: kept for this tab session only (sessionStorage)
+      setAuthToken(token.trim(), rememberToken);
 
       const result = await verifyAuthToken();
 
       if (result.valid) {
-        // Token is valid
-        if (!rememberToken) {
-          // If not remembering, we'll keep it in memory only
-          // For now, localStorage is always used for simplicity
-        }
         onAuthenticated();
       } else {
         // Token is invalid - clear it

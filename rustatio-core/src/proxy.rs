@@ -45,6 +45,70 @@ impl ProxySettings {
     }
 }
 
+/// Stands for a stored secret in API answers. Sent back unchanged, it keeps the stored value.
+pub const SECRET_PLACEHOLDER: &str =
+    "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+
+/// `(start, end)` byte range of the password in `scheme://user:password@host`, if any.
+fn url_password_range(url: &str) -> Option<(usize, usize)> {
+    let authority_start = url.find("://")? + 3;
+    let rest = &url[authority_start..];
+    let authority_len = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let at = rest[..authority_len].rfind('@')?;
+    let colon = rest[..at].find(':')?;
+    Some((authority_start + colon + 1, authority_start + at))
+}
+
+/// The URL with its password (if any) replaced by [`SECRET_PLACEHOLDER`].
+pub fn redact_url(url: &str) -> String {
+    match url_password_range(url) {
+        Some((start, end)) if start < end => {
+            format!("{}{SECRET_PLACEHOLDER}{}", &url[..start], &url[end..])
+        }
+        _ => url.to_string(),
+    }
+}
+
+impl ProxySettings {
+    /// Copy safe to send to a client: passwords are replaced by [`SECRET_PLACEHOLDER`].
+    #[must_use]
+    pub fn redacted(&self) -> Self {
+        Self {
+            enabled: self.enabled,
+            url: redact_url(&self.url),
+            username: self.username.clone(),
+            password: self
+                .password
+                .as_ref()
+                .filter(|password| !password.is_empty())
+                .map(|_| SECRET_PLACEHOLDER.to_string()),
+        }
+    }
+
+    /// Puts back the stored passwords where a client sent [`SECRET_PLACEHOLDER`] (it did not
+    /// change them).
+    #[must_use]
+    pub fn with_secrets_from(mut self, stored: &Self) -> Self {
+        let stored_url_password =
+            url_password_range(&stored.url).map(|(s, e)| stored.url[s..e].to_string());
+        if self.password.as_deref() == Some(SECRET_PLACEHOLDER) {
+            // The UI moves a password written in the URL into the password field
+            self.password = stored
+                .password
+                .clone()
+                .filter(|password| !password.is_empty())
+                .or_else(|| stored_url_password.clone());
+        }
+        if let Some((start, end)) = url_password_range(&self.url) {
+            if &self.url[start..end] == SECRET_PLACEHOLDER {
+                let stored_password = stored_url_password.unwrap_or_default();
+                self.url.replace_range(start..end, &stored_password);
+            }
+        }
+        self
+    }
+}
+
 /// Flatten an error and its source chain into a single readable message.
 ///
 /// `reqwest::Error`'s top-level display is generic ("error sending request
@@ -145,6 +209,46 @@ pub use native::{build_client, builder, fetch_public_ip};
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn redacted_hides_passwords_and_restores_them() {
+        let stored = ProxySettings {
+            enabled: true,
+            url: "socks5h://bob:hunter2@proxy.local:1080".to_string(),
+            username: Some("alice".to_string()),
+            password: Some("s3cret".to_string()),
+        };
+        let shown = stored.redacted();
+        assert_eq!(shown.password.as_deref(), Some(SECRET_PLACEHOLDER));
+        assert!(!shown.url.contains("hunter2"));
+        assert!(shown.url.starts_with("socks5h://bob:"));
+        assert!(shown.url.ends_with("@proxy.local:1080"));
+
+        let back = shown.with_secrets_from(&stored);
+        assert_eq!(back, stored);
+
+        let changed = ProxySettings { password: Some("new".into()), ..stored.redacted() };
+        assert_eq!(changed.with_secrets_from(&stored).password.as_deref(), Some("new"));
+
+        // UI form: URL password moved to the password field
+        let in_url = ProxySettings { password: None, ..stored };
+        let form = ProxySettings {
+            url: "socks5h://proxy.local:1080".into(),
+            username: Some("bob".into()),
+            password: in_url
+                .redacted()
+                .url
+                .contains(SECRET_PLACEHOLDER)
+                .then(|| SECRET_PLACEHOLDER.into()),
+            ..in_url
+        };
+        assert_eq!(form.with_secrets_from(&in_url).password.as_deref(), Some("hunter2"));
+
+        let plain = ProxySettings { url: "socks5://host:1".into(), ..ProxySettings::default() };
+        assert_eq!(plain.redacted().url, "socks5://host:1");
+        assert_eq!(plain.redacted().password, None);
+    }
+
     use super::*;
 
     #[test]

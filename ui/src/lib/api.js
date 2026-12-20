@@ -27,12 +27,27 @@ let logListeners = [];
 // share a stream instead of each opening their own.
 let eventStream = null;
 
+// EventSource cannot send an Authorization header. Rather than putting the API token in the
+// URL (where proxies, history and devtools keep it), trade it for a single-use ticket first.
+async function streamUrl() {
+  const base = `${serverBaseUrl}/api/stream`;
+  const token = getAuthToken();
+  if (!token) return base;
+
+  const response = await fetch(`${serverBaseUrl}/api/auth/stream-ticket`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.data?.ticket) {
+    throw new Error(data.error || `Failed to get a stream ticket (HTTP ${response.status})`);
+  }
+  return `${base}?ticket=${encodeURIComponent(data.data.ticket)}`;
+}
+
 function getEventStream() {
   if (!eventStream) {
-    // Include auth token as query parameter since EventSource doesn't support headers
-    const token = getAuthToken();
-    const authQuery = token ? `?token=${encodeURIComponent(token)}` : '';
-    eventStream = createEventStream(`${serverBaseUrl}/api/stream${authQuery}`);
+    eventStream = createEventStream(streamUrl);
   }
 
   return eventStream;
@@ -130,18 +145,19 @@ async function deleteLocalCustomPreset(id) {
  * @returns {string|null} The stored token or null if not set
  */
 export function getAuthToken() {
-  return localStorage.getItem(AUTH_TOKEN_KEY);
+  return sessionStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(AUTH_TOKEN_KEY);
 }
 
 /**
  * Set the authentication token
  * @param {string} token - The token to store
+ * @param {boolean} [remember=true] - Keep it after the browser is closed (localStorage);
+ *   otherwise it only lives for this tab session (sessionStorage).
  */
-export function setAuthToken(token) {
+export function setAuthToken(token, remember = true) {
+  clearAuthToken();
   if (token && token.trim()) {
-    localStorage.setItem(AUTH_TOKEN_KEY, token.trim());
-  } else {
-    localStorage.removeItem(AUTH_TOKEN_KEY);
+    (remember ? localStorage : sessionStorage).setItem(AUTH_TOKEN_KEY, token.trim());
   }
 }
 
@@ -150,6 +166,7 @@ export function setAuthToken(token) {
  */
 export function clearAuthToken() {
   localStorage.removeItem(AUTH_TOKEN_KEY);
+  sessionStorage.removeItem(AUTH_TOKEN_KEY);
 }
 
 /**
