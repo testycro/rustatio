@@ -188,3 +188,28 @@ test('tracker error action is part of the stop conditions section', () => {
   const merged = mergeBulkSectionsIntoInstance(makeInstance(), next.sections);
   assert.equal(merged.trackerErrorAction, 'stop');
 });
+
+test('applyPresetToBulkState prefers the client default port over the preset port', () => {
+  const preset = {
+    id: 'p',
+    settings: { selectedClient: 'transmission', selectedClientVersion: '4.0.0', port: 6881 },
+  };
+  const state = createBulkEditState([]);
+
+  const withClientPort = applyPresetToBulkState(state, preset, {
+    clientDefaultPorts: { transmission: 51413 },
+  });
+  assert.equal(withClientPort.sections.client.value.port, 51413);
+
+  const noClientPort = applyPresetToBulkState(state, preset, {
+    clientDefaultPorts: { transmission: null },
+  });
+  assert.equal(noClientPort.sections.client.value.port, 6881);
+
+  const vpnSynced = applyPresetToBulkState(
+    state,
+    { id: 'p', settings: { ...preset.settings, vpnPortSync: true } },
+    { clientDefaultPorts: { transmission: 51413 } }
+  );
+  assert.equal(vpnSynced.sections.client.value.port, 6881);
+});
