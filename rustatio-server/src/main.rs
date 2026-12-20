@@ -232,7 +232,8 @@ async fn main() {
     if let Some(daemon) = &daemon {
         daemon.start().await;
     }
-    axum::serve(listener, app)
+    // The client address is needed to limit failed authentication attempts
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async {
             let _ = shutdown_rx.await;
         })

@@ -1,14 +1,15 @@
 //! Authentication middleware for API token validation.
 
 use axum::{
-    extract::Request,
+    extract::{ConnectInfo, Request},
     http::{header, header::AUTHORIZATION, HeaderMap, HeaderValue, Method, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
 };
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -55,6 +56,23 @@ impl AuthError {
             .into_response()
     }
 
+    fn too_many_attempts(wait: Duration) -> Response {
+        let seconds = wait.as_secs().max(1);
+        let mut response = (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(Self {
+                success: false,
+                error: format!(
+                    "Too many failed authentication attempts. Try again in {seconds} s."
+                ),
+                auth_required: true,
+            }),
+        )
+            .into_response();
+        response.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        response
+    }
+
     fn forbidden() -> Response {
         (
             StatusCode::FORBIDDEN,
@@ -79,36 +97,186 @@ pub async fn auth_middleware(request: Request, next: Next) -> Response {
         return next.run(request).await;
     };
 
+    let client = client_ip(&request);
+    let now = Instant::now();
+    // While blocked, even the right token is refused: otherwise guessing would go on
+    if let Some(wait) = auth_limiter().blocked_for(client, now) {
+        return AuthError::too_many_attempts(wait);
+    }
+
+    match check_credentials(&request, expected_token) {
+        Credentials::Valid => {
+            auth_limiter().forget(client);
+            next.run(request).await
+        }
+        Credentials::Invalid => {
+            if let Some(ip) = client {
+                tracing::warn!("Invalid authentication token from {ip}");
+            }
+            // The attempt itself is answered normally; the next ones get 429 once blocked
+            auth_limiter().record_failure(client, now);
+            AuthError::forbidden()
+        }
+        Credentials::Missing => AuthError::unauthorized(),
+    }
+}
+
+enum Credentials {
+    Valid,
+    Invalid,
+    Missing,
+}
+
+fn check_credentials(request: &Request, expected_token: &str) -> Credentials {
     let auth_header = request.headers().get(AUTHORIZATION).and_then(|value| value.to_str().ok());
 
-    if let Some(header) = auth_header {
-        if let Some(provided_token) = header.strip_prefix("Bearer ") {
-            if constant_time_eq(provided_token.as_bytes(), expected_token.as_bytes()) {
-                return next.run(request).await;
-            }
-            return AuthError::forbidden();
-        }
+    if let Some(provided_token) = auth_header.and_then(|header| header.strip_prefix("Bearer ")) {
+        return if constant_time_eq(provided_token.as_bytes(), expected_token.as_bytes()) {
+            Credentials::Valid
+        } else {
+            Credentials::Invalid
+        };
     }
 
     if is_sse_request(request.method(), request.uri().path()) {
         match query_credential(request.uri().query()) {
             Some(QueryCredential::Ticket(ticket)) => {
-                if consume_stream_ticket(&ticket) {
-                    return next.run(request).await;
-                }
-                return AuthError::forbidden();
+                return if consume_stream_ticket(&ticket) {
+                    Credentials::Valid
+                } else {
+                    Credentials::Invalid
+                };
             }
             Some(QueryCredential::Token(token)) if legacy_query_token_allowed() => {
-                if constant_time_eq(token.as_bytes(), expected_token.as_bytes()) {
-                    return next.run(request).await;
-                }
-                return AuthError::forbidden();
+                return if constant_time_eq(token.as_bytes(), expected_token.as_bytes()) {
+                    Credentials::Valid
+                } else {
+                    Credentials::Invalid
+                };
             }
             _ => {}
         }
     }
 
-    AuthError::unauthorized()
+    Credentials::Missing
+}
+
+// =============================================================================
+// Failed attempts limit
+// =============================================================================
+
+/// Wrong tokens accepted from one address within [`FAILED_ATTEMPTS_WINDOW`].
+pub const MAX_FAILED_ATTEMPTS: usize = 3;
+pub const FAILED_ATTEMPTS_WINDOW: Duration = Duration::from_mins(1);
+/// Addresses tracked at most (oldest forgotten first), so the table cannot grow without end.
+const MAX_TRACKED_CLIENTS: usize = 10_000;
+
+/// Failed authentication attempts per client address (sliding window).
+///
+/// After [`MAX_FAILED_ATTEMPTS`] wrong tokens within [`FAILED_ATTEMPTS_WINDOW`], every request
+/// with credentials from that address gets `429 Too Many Requests` until the oldest failure
+/// leaves the window. A valid token clears the count.
+#[derive(Default)]
+pub struct AuthLimiter {
+    failures: Mutex<HashMap<Option<IpAddr>, VecDeque<Instant>>>,
+}
+
+impl AuthLimiter {
+    /// Time left before `client` may try again, when it is blocked.
+    pub fn blocked_for(&self, client: Option<IpAddr>, now: Instant) -> Option<Duration> {
+        let Ok(mut failures) = self.failures.lock() else {
+            return None;
+        };
+        let attempts = failures.get_mut(&client)?;
+        prune(attempts, now);
+        if attempts.is_empty() {
+            failures.remove(&client);
+            return None;
+        }
+        wait_time(attempts, now)
+    }
+
+    /// Records a wrong token; returns the wait time when this attempt reaches the limit.
+    pub fn record_failure(&self, client: Option<IpAddr>, now: Instant) -> Option<Duration> {
+        let Ok(mut failures) = self.failures.lock() else {
+            return None;
+        };
+        if failures.len() >= MAX_TRACKED_CLIENTS && !failures.contains_key(&client) {
+            failures.retain(|_, attempts| {
+                prune(attempts, now);
+                !attempts.is_empty()
+            });
+            if failures.len() >= MAX_TRACKED_CLIENTS {
+                let oldest = failures
+                    .iter()
+                    .min_by_key(|(_, attempts)| attempts.back().copied())
+                    .map(|(key, _)| *key);
+                if let Some(key) = oldest {
+                    failures.remove(&key);
+                }
+            }
+        }
+        let attempts = failures.entry(client).or_default();
+        prune(attempts, now);
+        attempts.push_back(now);
+        wait_time(attempts, now)
+    }
+
+    pub fn forget(&self, client: Option<IpAddr>) {
+        if let Ok(mut failures) = self.failures.lock() {
+            failures.remove(&client);
+        }
+    }
+}
+
+fn prune(attempts: &mut VecDeque<Instant>, now: Instant) {
+    while attempts.front().is_some_and(|first| now.duration_since(*first) >= FAILED_ATTEMPTS_WINDOW)
+    {
+        attempts.pop_front();
+    }
+}
+
+/// Once the limit is reached, the time until the oldest failure leaves the window.
+fn wait_time(attempts: &VecDeque<Instant>, now: Instant) -> Option<Duration> {
+    if attempts.len() < MAX_FAILED_ATTEMPTS {
+        return None;
+    }
+    let oldest = attempts.get(attempts.len() - MAX_FAILED_ATTEMPTS)?;
+    Some(FAILED_ATTEMPTS_WINDOW.saturating_sub(now.duration_since(*oldest)))
+}
+
+fn auth_limiter() -> &'static AuthLimiter {
+    static LIMITER: OnceLock<AuthLimiter> = OnceLock::new();
+    LIMITER.get_or_init(AuthLimiter::default)
+}
+
+/// Address of the client. Behind a reverse proxy every request comes from the proxy: with
+/// `TRUST_PROXY_HEADERS=true`, the last address of `X-Forwarded-For` (the one written by the
+/// proxy itself) or `X-Real-IP` is used instead. Leave it off when the server is reachable
+/// without the proxy, since a client could then pick its own address.
+fn client_ip(request: &Request) -> Option<IpAddr> {
+    let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0.ip());
+    if !trust_proxy_headers() {
+        return peer;
+    }
+    forwarded_ip(request.headers()).or(peer)
+}
+
+fn forwarded_ip(headers: &HeaderMap) -> Option<IpAddr> {
+    let from_header = |name: &str, last: bool| {
+        let value = headers.get(name)?.to_str().ok()?;
+        let entry = if last { value.rsplit(',').next() } else { value.split(',').next() };
+        entry?.trim().parse::<IpAddr>().ok()
+    };
+    from_header("x-forwarded-for", true).or_else(|| from_header("x-real-ip", false))
+}
+
+fn trust_proxy_headers() -> bool {
+    static TRUSTED: OnceLock<bool> = OnceLock::new();
+    *TRUSTED.get_or_init(|| {
+        std::env::var("TRUST_PROXY_HEADERS")
+            .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+    })
 }
 
 /// Headers added to every response.
@@ -312,6 +480,48 @@ mod tests {
         assert!(!consume_stream_ticket(&ticket));
         assert!(!consume_stream_ticket("unknown"));
         assert_ne!(issue_stream_ticket(), issue_stream_ticket());
+    }
+
+    #[test]
+    fn test_limiter_allows_three_failures_per_minute() {
+        let limiter = AuthLimiter::default();
+        let client = Some(IpAddr::from([192, 0, 2, 1]));
+        let other = Some(IpAddr::from([192, 0, 2, 2]));
+        let start = Instant::now();
+
+        assert_eq!(limiter.blocked_for(client, start), None);
+        assert_eq!(limiter.record_failure(client, start), None);
+        assert_eq!(limiter.record_failure(client, start + Duration::from_secs(10)), None);
+        // Third failure reaches the limit: blocked until the first one is a minute old
+        assert_eq!(
+            limiter.record_failure(client, start + Duration::from_secs(20)),
+            Some(Duration::from_secs(40))
+        );
+        assert_eq!(
+            limiter.blocked_for(client, start + Duration::from_secs(30)),
+            Some(Duration::from_secs(30))
+        );
+        // Another address is not affected
+        assert_eq!(limiter.blocked_for(other, start + Duration::from_secs(30)), None);
+        // The first failure leaves the window: one more try is allowed
+        assert_eq!(limiter.blocked_for(client, start + Duration::from_mins(1)), None);
+        assert!(limiter.record_failure(client, start + Duration::from_secs(61)).is_some());
+
+        limiter.forget(client);
+        assert_eq!(limiter.blocked_for(client, start + Duration::from_secs(62)), None);
+    }
+
+    #[test]
+    fn test_forwarded_ip_uses_the_proxy_entry() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(forwarded_ip(&headers), None);
+        headers.insert("x-real-ip", "198.51.100.7".parse().unwrap_or_else(|_| unreachable!()));
+        assert_eq!(forwarded_ip(&headers), Some(IpAddr::from([198, 51, 100, 7])));
+        headers.insert(
+            "x-forwarded-for",
+            "1.2.3.4, 203.0.113.9".parse().unwrap_or_else(|_| unreachable!()),
+        );
+        assert_eq!(forwarded_ip(&headers), Some(IpAddr::from([203, 0, 113, 9])));
     }
 
     #[test]
