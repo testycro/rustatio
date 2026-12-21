@@ -6,6 +6,7 @@
   import { t } from '$lib/daemon/i18n.svelte.js';
   import { btnDanger, btnRestart, btnStart, badgeBase, badgeTones } from '$lib/daemon/ui.js';
   import DaemonSection from './DaemonSection.svelte';
+  import DaemonWatcherRules from './DaemonWatcherRules.svelte';
 
   const REFRESH_MS = 5000;
 
@@ -70,12 +71,16 @@
 
   function statusTone(status) {
     if (status === 'paused') return badgeTones.paused;
+    if (status === 'stopped') return badgeTones.stopped;
+    if (status === 'tagged') return badgeTones.neutral;
     if (status === 'announce') return badgeTones.announce;
     return badgeTones.running;
   }
 
   function statusLabel(status) {
     if (status === 'paused') return t('paused');
+    if (status === 'stopped') return t('wr_status_stopped');
+    if (status === 'tagged') return t('wr_status_tagged');
     if (status === 'announce') return t('announce');
     return t('obs');
   }
@@ -143,6 +148,9 @@
             <td class="max-w-[16rem] break-all px-2.5 py-1.5 font-medium text-foreground">{tag}</td>
             <td class="px-2.5 py-1.5">
               <span class="{badgeBase} {statusTone(info.status)}">{statusLabel(info.status)}</span>
+              {#if info.rule}
+                <div class="mt-0.5 font-mono text-muted-foreground">R{info.rule}</div>
+              {/if}
             </td>
             <td class="px-2.5 py-1.5">
               <span class="font-semibold text-stat-ratio">
@@ -168,4 +176,6 @@
       </tbody>
     </table>
   </div>
+
+  <DaemonWatcherRules />
 </DaemonSection>

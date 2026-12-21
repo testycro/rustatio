@@ -257,6 +257,9 @@ fn build_daemon(data_dir: &str, port: u16) -> Option<Arc<DaemonService>> {
     if let Err(e) = rustatio_daemon::ensure_default_rules(&paths.rules) {
         tracing::warn!("Could not create the default rules file: {}", e);
     }
+    if let Err(e) = rustatio_daemon::ensure_default_watch_rules(&paths.watcher_rules) {
+        tracing::warn!("Could not create the default watcher rules file: {}", e);
+    }
 
     let config = Arc::new(ConfigManager::new(&paths, &ConfigManager::env_overrides()));
     let log = Arc::new(DaemonLog::new(Level::Info));

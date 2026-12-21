@@ -42,14 +42,31 @@
     firstRules,
     rulesToGraph,
   } from '$lib/daemon/workflow.js';
+  import {
+    WATCH_ATOM_OPERATORS,
+    WATCH_DIALECT,
+    createWatchAction,
+    createWatchAtom,
+    watchSummary,
+  } from '$lib/daemon/watchWorkflow.js';
+  import { WATCH_ACTIONS, WATCH_FIELDS } from '$lib/daemon/watchRules.js';
   import { btn, field } from '$lib/daemon/ui.js';
+  import WatchActionPanel from './WatchActionPanel.svelte';
   import WorkflowBlock from './WorkflowBlock.svelte';
   import { blockIcon } from './workflowIcons.js';
 
-  let { source, onchange } = $props();
+  // `profile`: 'daemon' (rules.txt) or 'watcher' (watcher_rules.txt)
+  let { source, onchange, profile = 'daemon' } = $props();
+  const watcher = untrack(() => profile === 'watcher');
+  const dialect = watcher ? WATCH_DIALECT : undefined;
+  const fields = watcher ? WATCH_FIELDS : FIELDS;
+  const operators = watcher ? WATCH_ATOM_OPERATORS : OPERATORS;
+  const actions = watcher ? WATCH_ACTIONS : ACTIONS;
+  const newAction = watcher ? createWatchAction : createAction;
+  const newAtom = watcher ? createWatchAtom : () => createAtom();
 
   const { screenToFlowPosition, fitView } = useSvelteFlow();
-  const initial = untrack(() => rulesToGraph(source));
+  const initial = untrack(() => rulesToGraph(source, dialect));
   const nodeTypes = { block: WorkflowBlock };
 
   let nodes = $state.raw(initial.nodes);
@@ -60,19 +77,21 @@
   let hoverLink = $state('');
   let notice = $state('');
 
-  let result = $derived(graphToRules(nodes, edges));
+  let result = $derived(graphToRules(nodes, edges, dialect));
   let issueById = $derived(new Map(result.issues.map(issue => [issue.id, issue.key])));
   let selectedNodes = $derived(nodes.filter(n => n.selected));
   let selectedEdges = $derived(edges.filter(e => e.selected));
   let current = $derived(
     selectedNodes.length === 1 && !selectedEdges.length ? selectedNodes[0] : null
   );
-  let risks = $derived(impact(nodes));
+  let risks = $derived(watcher ? {} : impact(nodes));
   let ruleCount = $derived(Object.keys(result.order).length);
 
   setContext('daemonWorkflow', {
     issue: id => issueById.get(id),
     order: id => result.order[id],
+    summary: watcher ? watchSummary : null,
+    start: watcher ? 'wf_start_log' : 'wf_start',
   });
 
   $effect(() => {
@@ -84,19 +103,21 @@
     { group: 'wf_palette_cond', kind: 'and', label: 'wf_and', short: 'wf_and_short' },
     { group: 'wf_palette_cond', kind: 'or', label: 'wf_or', short: 'wf_or_short' },
     { group: 'wf_palette_cond', kind: 'expr', label: 'wf_expr' },
-    ...ACTIONS.map(action => ({ group: 'wf_palette_act', kind: 'action', action })),
+    ...actions.map(action => ({ group: 'wf_palette_act', kind: 'action', action })),
   ];
 
   function dataFor(item) {
-    if (item.kind === 'cond') return { kind: 'cond', atom: createAtom() };
+    if (item.kind === 'cond') return { kind: 'cond', atom: newAtom() };
     if (item.kind === 'and' || item.kind === 'or') {
       return {
         kind: item.kind,
-        items: [createAtom('stats.ratio', '>=', '2'), createAtom('stats.leechers', '>', '0')],
+        items: watcher
+          ? [newAtom(), createAtom('log.level', '~', 'WARN')]
+          : [createAtom('stats.ratio', '>=', '2'), createAtom('stats.leechers', '>', '0')],
       };
     }
     if (item.kind === 'expr') return { kind: 'expr', text: '' };
-    return createAction(item.action);
+    return newAction(item.action);
   }
 
   // ---- History -------------------------------------------------------------------------
@@ -408,7 +429,9 @@
         </button>
       {:else if !current}
         <p class="text-xs text-muted-foreground">{t('wf_select_hint')}</p>
-        <p class="mt-2 text-xs text-muted-foreground">{t('wf_start_hint')}</p>
+        <p class="mt-2 text-xs text-muted-foreground">
+          {t(watcher ? 'wf_start_hint_log' : 'wf_start_hint')}
+        </p>
         <p class="mt-2 text-xs text-muted-foreground">{t('wf_hint')}</p>
       {:else}
         {@const data = current.data}
@@ -419,7 +442,9 @@
         {/if}
 
         {#if data.kind === 'start'}
-          <p class="text-xs text-muted-foreground">{t('wf_start_hint')}</p>
+          <p class="text-xs text-muted-foreground">
+            {t(watcher ? 'wf_start_hint_log' : 'wf_start_hint')}
+          </p>
         {:else if data.kind === 'cond' || data.kind === 'and' || data.kind === 'or'}
           {#if data.kind !== 'cond'}
             <label class="mb-2 block text-xs">
@@ -455,7 +480,7 @@
                     editAtom(index, { field: e.currentTarget.value });
                   }}
                 >
-                  {#each withCurrent(FIELDS, atom.field) as name (name)}
+                  {#each withCurrent(fields, atom.field) as name (name)}
                     <option value={name}>{name}</option>
                   {/each}
                 </select>
@@ -485,7 +510,7 @@
                     editAtom(index, { op: e.currentTarget.value });
                   }}
                 >
-                  {#each withCurrent(OPERATORS, atom.op) as op (op)}
+                  {#each withCurrent(operators, atom.op) as op (op)}
                     <option value={op}>{op}</option>
                   {/each}
                 </select>
@@ -507,7 +532,9 @@
               class="{btn} mt-2 w-full"
               onclick={() => {
                 remember();
-                edit({ items: [...data.items, createAtom('tags', '!=', 'TAG')] });
+                edit({
+                  items: [...data.items, watcher ? newAtom() : createAtom('tags', '!=', 'TAG')],
+                });
               }}
             >
               <Plus size={12} />{t('wf_add_item')}
@@ -522,6 +549,8 @@
             value={data.text}
             onfocus={remember}
             oninput={e => edit({ text: e.currentTarget.value.replace(/\n/g, ' ') })}></textarea>
+        {:else if data.kind === 'action' && watcher}
+          <WatchActionPanel {data} {edit} {remember} />
         {:else if data.kind === 'action'}
           <label class="mb-2 block text-xs">
             {t('wf_action')}

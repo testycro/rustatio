@@ -20,6 +20,7 @@
     withCurrent,
   } from '$lib/daemon/rules.js';
   import { btn, btnPrimary, field } from '$lib/daemon/ui.js';
+  import DaemonHelp from './DaemonHelp.svelte';
   import DaemonSection from './DaemonSection.svelte';
   import DaemonWorkflow from './DaemonWorkflow.svelte';
 
@@ -162,6 +163,7 @@
     <div class="text-xs text-stat-danger">{loadError}</div>
   {:else}
     <p class="mb-2 text-xs text-muted-foreground">{t('rules_desc')}</p>
+    <DaemonHelp kind="rules" />
 
     <div class="mb-2 inline-flex border border-border" role="tablist" aria-label={t('rules_title')}>
       {#each MODES as name (name)}

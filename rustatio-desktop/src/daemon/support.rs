@@ -39,6 +39,7 @@ pub fn parse_ids(ids: &[String]) -> Vec<u32> {
 pub struct DaemonPaths {
     pub dir: PathBuf,
     pub rules: PathBuf,
+    pub watcher_rules: PathBuf,
     pub log: PathBuf,
     pub check_logs: PathBuf,
     pub archive: PathBuf,
@@ -53,6 +54,7 @@ impl DaemonPaths {
     pub fn for_daemon(&self) -> rustatio_daemon::config::DaemonPaths {
         rustatio_daemon::config::DaemonPaths {
             rules: self.rules.clone(),
+            watcher_rules: self.watcher_rules.clone(),
             defaults: self.defaults.clone(),
             log: self.log.clone(),
             check_logs: self.check_logs.clone(),
@@ -72,6 +74,7 @@ pub fn daemon_paths(state_file: &Path) -> DaemonPaths {
     let dir = state_dir.join("daemon");
     DaemonPaths {
         rules: dir.join("rules.txt"),
+        watcher_rules: dir.join("watcher_rules.txt"),
         log: dir.join("rustatio_daemon.log"),
         check_logs: dir.join("check_logs.json"),
         archive: dir.join("archived"),
@@ -221,7 +224,7 @@ mod tests {
 
     #[test]
     fn only_daemon_options_are_saved() {
-        for key in ["REFRESH_INTERVAL", "DRY_RUN", "RUST_DAEMON_LOG", "WATCHER_MAX_STRIKE"] {
+        for key in ["REFRESH_INTERVAL", "DRY_RUN", "RUST_DAEMON_LOG", "LOGS_WATCHER"] {
             assert!(is_saveable_env_key(key), "{key} should be saved");
         }
         for key in ["RULES_FILE", "LOGFILE", "ARCHIVE_FOLDER", "", "lower", "A B", "PATH="] {

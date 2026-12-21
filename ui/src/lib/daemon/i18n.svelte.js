@@ -2,6 +2,7 @@
 // lib/i18n); French and English are defined here, the other languages in i18n.locales.js.
 import { getLanguage } from '../i18n/index.js';
 import { EXTRA_DICT } from './i18n.locales.js';
+import { HELP_DICT } from './i18n.help.js';
 
 const DICT = {
   fr: {
@@ -111,6 +112,40 @@ const DICT = {
     obs: 'Observation',
     announce: 'Annonce',
     strikes: 'Total strikes :',
+    wr_title: 'Règles du watcher',
+    wr_desc:
+      "Détection dans les logs ➔ nombre de strikes dans une fenêtre ➔ action temporisée. L'action est annulée à la fin de la durée (resume, start, retrait des tags).",
+    wr_raw_hint:
+      'Format : condition | pause, stop ou addtags | tags | strikes=3 window=1h duration=30min announce=130 announce_on=announcing reset_on=complete/successfully (réglages propres à chaque règle ; duration=0 : définitif ; "" : mots-clés désactivés)',
+    wr_empty: 'Aucune règle : le watcher observe sans agir.',
+    wr_detect: 'Détection',
+    wr_contains: 'contient',
+    wr_ph_text: 'mot ou phrase',
+    wr_strikes: 'Strikes',
+    wr_within: 'en',
+    wr_strikes_hint: 'Nombre de détections avant l’action',
+    wr_window_hint:
+      'Les strikes sont oubliés après ce délai sans détection : 3600, 30min, 1h, 1h30',
+    wr_ph_tags: 'tag1, tag2',
+    wr_tags_hint: 'Tags ajoutés au torrent, séparés par des virgules. {time} = heure de l’action',
+    wr_for: 'pendant',
+    wr_duration_hint: 'Durée de l’action avant annulation : 3600, 30min, 1h. 0 = définitif',
+    wr_announce: 'annonce',
+    wr_announce_hint:
+      'Durée pendant laquelle log.announcing reste vrai après « announcing » (filtre les erreurs hors annonce) : 130, 2min',
+    wr_keywords: 'Mots-clés (lignes INFO)',
+    wr_announce_on: 'annonce',
+    wr_reset_on: 'reset',
+    wr_none: 'aucun',
+    wr_announce_on_hint:
+      'Mots qui ouvrent une annonce (log.announcing). Séparés par /, ex. announcing. Vide : désactivé',
+    wr_reset_on_hint:
+      'Mots d’une annonce réussie qui effacent les strikes de la règle. Séparés par /, ex. complete/successfully. Vide : désactivé',
+    wr_save: 'Sauvegarder les règles du watcher',
+    wr_saved: 'Règles du watcher sauvegardées et appliquées.',
+    wr_saved_problems: 'Règles sauvegardées, {n} ligne(s) ignorée(s) : voir les erreurs.',
+    wr_status_stopped: 'Arrêté',
+    wr_status_tagged: 'Taggé',
     rule_saved: 'Règles sauvegardées avec succès !',
     rule_save_err: 'Erreur lors de la sauvegarde des règles',
     confirm_clear: 'Voulez-vous vraiment vider le fichier de logs ?',
@@ -262,6 +297,41 @@ const DICT = {
     obs: 'Observing',
     announce: 'Announce',
     strikes: 'Total strikes:',
+    wr_title: 'Watcher rules',
+    wr_desc:
+      'Detection in the logs ➔ number of strikes within a window ➔ timed action. The action is undone when the duration is over (resume, start, tags removed).',
+    wr_raw_hint:
+      'Format: condition | pause, stop or addtags | tags | strikes=3 window=1h duration=30min announce=130 announce_on=announcing reset_on=complete/successfully (own settings of each rule; duration=0: for good; "": keywords off)',
+    wr_empty: 'No rule: the watcher observes without acting.',
+    wr_detect: 'Detection',
+    wr_contains: 'contains',
+    wr_ph_text: 'word or sentence',
+    wr_strikes: 'Strikes',
+    wr_within: 'within',
+    wr_strikes_hint: 'Detections before the action',
+    wr_window_hint:
+      'Strikes are forgotten after this time without a detection: 3600, 30min, 1h, 1h30',
+    wr_ph_tags: 'tag1, tag2',
+    wr_tags_hint: 'Tags put on the torrent, comma separated. {time} = time of the action',
+    wr_for: 'for',
+    wr_duration_hint:
+      'How long the action lasts before it is undone: 3600, 30min, 1h. 0 = for good',
+    wr_announce: 'announce',
+    wr_announce_hint:
+      'How long log.announcing stays true after "announcing" (filters errors outside announces): 130, 2min',
+    wr_keywords: 'Keywords (INFO lines)',
+    wr_announce_on: 'announce',
+    wr_reset_on: 'reset',
+    wr_none: 'none',
+    wr_announce_on_hint:
+      'Words that open an announce (log.announcing). Separated by /, e.g. announcing. Empty: off',
+    wr_reset_on_hint:
+      'Words of a successful announce that clear the strikes of the rule. Separated by /, e.g. complete/successfully. Empty: off',
+    wr_save: 'Save watcher rules',
+    wr_saved: 'Watcher rules saved and applied.',
+    wr_saved_problems: 'Rules saved, {n} line(s) skipped: see the errors.',
+    wr_status_stopped: 'Stopped',
+    wr_status_tagged: 'Tagged',
     rule_saved: 'Rules successfully saved!',
     rule_save_err: 'Error while saving the rules',
     confirm_clear: 'Are you sure you want to clear the logs file?',
@@ -309,7 +379,12 @@ const DICT = {
   },
 };
 
-const ALL = { ...DICT, ...EXTRA_DICT };
+export const ALL = Object.fromEntries(
+  Object.keys({ ...DICT, ...EXTRA_DICT }).map(lang => [
+    lang,
+    { ...DICT[lang], ...EXTRA_DICT[lang], ...HELP_DICT[lang] },
+  ])
+);
 
 // The language is fixed for the session (changing it reloads the page).
 export const daemonI18n = { lang: getLanguage() };

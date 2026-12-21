@@ -14,6 +14,10 @@
 //   action : { action, conf, value, text } (same fields as the list view, see rules.js)
 // An atom is { field, op, val, raw }: `raw` keeps the original text of a comparison that was
 // never edited, so that saving does not rewrite it.
+//
+// Everything about conditions is shared by the editors of the daemon rules and of the watcher
+// rules. What differs is the rest of the line and the check of the action blocks: a dialect
+// `{ parseLine, formatLine, actionIssue }` (the daemon one is DAEMON_DIALECT, the default).
 
 import { createRule, isSimpleAction } from './rules.js';
 
@@ -244,7 +248,7 @@ function blockKey(data) {
  * A rule that starts with the same condition blocks as the rule just before it branches off
  * that rule's blocks (only consecutive rules: the order of the rules never changes).
  */
-export function rulesToGraph(text) {
+export function rulesToGraph(text, dialect = DAEMON_DIALECT) {
   const nodes = [node(START_ID, { kind: 'start' })];
   const edges = [];
   let skipped = 0;
@@ -252,7 +256,7 @@ export function rulesToGraph(text) {
   let previous = []; // [{ key, id }] condition blocks of the previous rule
   for (const line of String(text ?? '').split('\n')) {
     if (line.trim().startsWith('#')) comments++;
-    const rule = parseLine(line);
+    const rule = dialect.parseLine(line);
     if (!rule) {
       if (line.trim() && !line.trim().startsWith('#')) skipped++;
       continue;
@@ -346,7 +350,27 @@ export function firstRules(nodes, count = 6) {
   return nodes.filter(n => n.position.y < count * LANE).map(n => ({ id: n.id }));
 }
 
-function blockIssue(data) {
+/** Problem of a daemon action block (`''` when it is fine). */
+function daemonActionIssue(data) {
+  if (data.action === 'update') {
+    return data.conf?.trim() && String(data.value ?? '').trim() ? '' : 'wf_err_param';
+  }
+  if (data.action === 'delete') {
+    return /instance|watchfile|archive/.test(data.text ?? '') ? '' : 'wf_err_delete';
+  }
+  if (!isSimpleAction(data.action) && !(data.text ?? '').trim()) return 'wf_err_param';
+  if (data.text?.includes('\n')) return 'wf_err_param';
+  return '';
+}
+
+/** The rules of the daemon: `condition | action | assignment`. */
+export const DAEMON_DIALECT = {
+  parseLine,
+  formatLine,
+  actionIssue: daemonActionIssue,
+};
+
+function blockIssue(data, dialect) {
   if (data.kind === 'cond') return atomIssue(data.atom);
   if (data.kind === 'and' || data.kind === 'or') {
     if (!data.items?.length) return 'wf_err_empty_group';
@@ -357,16 +381,7 @@ function blockIssue(data) {
     if (!text) return 'wf_err_value';
     return splitTopLevel(text) ? '' : 'wf_err_expr';
   }
-  if (data.kind === 'action') {
-    if (data.action === 'update') {
-      return data.conf?.trim() && String(data.value ?? '').trim() ? '' : 'wf_err_param';
-    }
-    if (data.action === 'delete') {
-      return /instance|watchfile|archive/.test(data.text ?? '') ? '' : 'wf_err_delete';
-    }
-    if (!isSimpleAction(data.action) && !(data.text ?? '').trim()) return 'wf_err_param';
-    if (data.text?.includes('\n')) return 'wf_err_param';
-  }
+  if (data.kind === 'action') return dialect.actionIssue(data);
   return '';
 }
 
@@ -380,7 +395,7 @@ function atomIssue(atom) {
  * Graph -> rules. Returns the text, the rule number of each action block (`order`, from 1),
  * and the problems found ({ id, key }): a rule is written only when its whole path is valid.
  */
-export function graphToRules(nodes, edges) {
+export function graphToRules(nodes, edges, dialect = DAEMON_DIALECT) {
   const byId = new Map(nodes.map(n => [n.id, n]));
   const children = orderedChildren(nodes, edges);
   const lines = [];
@@ -393,7 +408,7 @@ export function graphToRules(nodes, edges) {
     visited.add(id);
     const current = byId.get(id);
     const data = current.data;
-    const issue = blockIssue(data);
+    const issue = blockIssue(data, dialect);
     if (issue) issues.push({ id, key: issue });
     const ok = pathOk && !issue;
     const kids = children.get(id) ?? [];
@@ -402,7 +417,7 @@ export function graphToRules(nodes, edges) {
       if (!path.length) {
         issues.push({ id, key: 'wf_err_no_condition' });
       } else if (ok) {
-        lines.push(formatLine(path, data));
+        lines.push(dialect.formatLine(path, data));
         order[id] = lines.length;
       }
       return;

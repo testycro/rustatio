@@ -86,6 +86,8 @@ fn prepare_files(paths: &DaemonPaths) -> Result<(), String> {
         std::fs::write(&paths.rules, rustatio_daemon::DEFAULT_RULES)
             .map_err(|e| format!("Cannot create {}: {e}", paths.rules.display()))?;
     }
+    rustatio_daemon::ensure_default_watch_rules(&paths.watcher_rules)
+        .map_err(|e| format!("Cannot create {}: {e}", paths.watcher_rules.display()))?;
     Ok(())
 }
 

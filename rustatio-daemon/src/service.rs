@@ -140,6 +140,10 @@ impl DaemonService {
             "watcher/status" if get => self.watcher_status().await,
             "watcher/state" if get => self.watcher_state().await,
             "watcher/clear_resume" if post => self.clear_resume(body).await,
+            "watcher/rules" if get => {
+                Self::read_watch_rules(&self.config.settings().watcher_rules_file)
+            }
+            "watcher/rules" if post => self.write_watch_rules(body).await,
             "env" if get => (200, self.config.to_json()),
             "env" if post => self.update_env(body),
             "env/reset" if post => {
@@ -258,6 +262,32 @@ impl DaemonService {
         ok()
     }
 
+    /// The watcher rules file (the default rules when there is none yet) and its problems.
+    fn read_watch_rules(path: &std::path::Path) -> Reply {
+        let content = std::fs::read_to_string(path)
+            .unwrap_or_else(|_| crate::watch_rules::DEFAULT_WATCH_RULES.to_string());
+        let problems = watch_rule_problems(&content);
+        (200, json!({ "content": content, "problems": problems }))
+    }
+
+    async fn write_watch_rules(&self, body: Option<Value>) -> Reply {
+        let content = body.as_ref().and_then(|b| b.get("content")).and_then(Value::as_str);
+        let Some(content) = content else {
+            return failure(400, "JSON invalide");
+        };
+        let path = self.config.settings().watcher_rules_file;
+        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Err(e) = std::fs::write(&path, content) {
+            return failure(500, &e.to_string());
+        }
+        if let Some(engine) = self.engine().await {
+            engine.load_watch_rules();
+        }
+        (200, json!({ "success": true, "problems": watch_rule_problems(content) }))
+    }
+
     fn read_logs(&self, query: &str) -> Reply {
         let limit = query
             .split('&')
@@ -319,4 +349,18 @@ impl DaemonService {
             Err(message) => (403, json!({ "status": "forbidden", "message": message })),
         }
     }
+}
+
+/// The lines of a watcher rules file that will be skipped, with the reason.
+fn watch_rule_problems(content: &str) -> Vec<Value> {
+    crate::watch_rules::parse_watch_rules(content)
+        .1
+        .into_iter()
+        .map(|problem| match problem {
+            crate::rules::RuleProblem::Syntax { line, error } => {
+                json!({ "line": line, "error": error })
+            }
+            crate::rules::RuleProblem::Invalid(line) => json!({ "line": line, "error": "invalid" }),
+        })
+        .collect()
 }

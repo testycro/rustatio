@@ -62,7 +62,7 @@ fn instance(id: &str, name: &str, state: &str, announce: &str, ratio: f64) -> Va
 struct Setup {
     engine: Arc<Engine>,
     fake: Arc<Fake>,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 fn setup(rules: &str, instances: Value) -> Setup {
@@ -82,7 +82,7 @@ fn setup_with(rules: &str, instances: Value, dry_run: bool) -> Setup {
     let log = Arc::new(DaemonLog::new(Level::Error));
     let engine = Engine::new(backend, config, log);
     engine.load_configs();
-    Setup { engine, fake, _dir: dir }
+    Setup { engine, fake, dir }
 }
 
 fn writes(fake: &Fake) -> Vec<Call> {
@@ -156,6 +156,25 @@ async fn a_rule_with_an_unknown_key_is_skipped() {
 }
 
 #[tokio::test]
+async fn a_watcher_rule_stops_and_tags_a_torrent() {
+    let s = setup("", json!([instance("a", "Ubuntu", "Running", "http://x/1", 1.0)]));
+    let rules = "log.message ~ \"unregistered torrent\" | stop | Dead | strikes=2 duration=0";
+    std::fs::write(s.dir.path().join("watcher_rules.txt"), rules).unwrap();
+    s.engine.load_watch_rules();
+    s.engine.process_rules().await;
+
+    let line = json!({ "level": "error", "message": "[Ubuntu] Unregistered torrent" }).to_string();
+    s.engine.handle_log_event(&line).await;
+    assert_eq!(writes(&s.fake), Vec::<Call>::new());
+    s.engine.handle_log_event(&line).await;
+    let calls = writes(&s.fake);
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].1, "faker/a/stop");
+    assert_eq!(calls[1].1, "grid/tag");
+    assert_eq!(calls[1].2.as_ref().unwrap()["add_tags"], json!(["Dead"]));
+}
+
+#[tokio::test]
 async fn the_admin_api_answers_like_the_panel() {
     let dir = tempfile::tempdir().unwrap();
     let paths = DaemonPaths::in_data_dir(dir.path());
@@ -192,6 +211,18 @@ async fn the_admin_api_answers_like_the_panel() {
     assert_eq!((status, body["success"].clone()), (200, json!(false)));
     assert_eq!(service.handle("POST", "/watcher/clear_resume", "", Some(json!({}))).await.0, 409);
     assert_eq!(service.handle("GET", "/watcher/state", "", None).await.1, json!({ "state": {} }));
+
+    // Watcher rules: the default ones until a file is saved, kept on disk, problems listed
+    let body = service.handle("GET", "/watcher/rules", "", None).await.1;
+    assert!(body["content"].as_str().unwrap().contains("| pause |"));
+    let rules = "log.message ~ \"unregistered\" | stop | Dead | strikes=1\nx = | pause |";
+    let (status, body) =
+        service.handle("POST", "/watcher/rules", "", Some(json!({ "content": rules }))).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["problems"].as_array().map(Vec::len), Some(1));
+    assert_eq!(std::fs::read_to_string(&paths.watcher_rules).unwrap(), rules);
+    assert_eq!(service.handle("GET", "/watcher/rules", "", None).await.1["content"], rules);
+    assert_eq!(service.handle("POST", "/watcher/rules", "", Some(json!({}))).await.0, 400);
 
     // Logs: the file is created at start-up
     assert_eq!(service.handle("GET", "/logs", "lines=5", None).await.0, 200);

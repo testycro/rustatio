@@ -1,0 +1,14 @@
+# Règles du watcher : condition | action | tags | options
+# Champs : log.level, log.message, log.error, log.torrent, log.announcing, tags, stats.state...
+# Actions : pause, stop, addtags (annulées à la fin de la durée). {time} = heure de l'action.
+# Options propres à chaque règle :
+#   strikes : détections avant l'action ; window : oubli des strikes sans détection ;
+#   duration : durée de l'action (0 = définitif) ; announce : durée d'une annonce (log.announcing) ;
+#   announce_on : mots d'une ligne INFO qui ouvre une annonce ;
+#   reset_on : mots d'une ligne INFO qui oublie les strikes de la règle (annonce réussie).
+#   Mots séparés par /, entre guillemets s'ils ont des espaces, "" pour désactiver.
+#
+# Watcher d'avant la refonte : une ligne WARN pendant une annonce (ouverte par « announcing »)
+# compte un strike, par torrent et par message d'erreur ; « complete » ou « successfully »
+# efface les strikes ; au 3e strike en moins d'1 h, pause 1 h avec le tag « Err <heure> ».
+log.level ~ WARN AND log.announcing = true | pause | Err {time} | strikes=3 window=1h duration=1h announce=130 announce_on=announcing reset_on=complete/successfully

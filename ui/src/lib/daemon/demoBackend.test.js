@@ -124,16 +124,17 @@ test('env: read, update, refuse read-only keys, reset', async () => {
   const { call } = makeDaemon();
 
   const env = (await call('/env')).data;
-  assert.equal(env.config.WATCHER_MAX_STRIKE, 3);
+  assert.equal(env.config.REFRESH_INTERVAL, 0);
+  assert.equal('WATCHER_MAX_STRIKE' in env.config, false);
   assert.ok(env.readonly.includes('RULES_FILE'));
 
   const saved = await call('/env', {
     method: 'POST',
-    body: { WATCHER_MAX_STRIKE: '5', DRY_RUN: 'true', RUST_DAEMON_LOG: 'debug' },
+    body: { REFRESH_INTERVAL: '5', DRY_RUN: 'true', RUST_DAEMON_LOG: 'debug' },
   });
   assert.equal(saved.data.status, 'success');
   const updated = (await call('/env')).data.config;
-  assert.equal(updated.WATCHER_MAX_STRIKE, 5);
+  assert.equal(updated.REFRESH_INTERVAL, 5);
   assert.equal(updated.DRY_RUN, true);
   assert.equal(updated.RUST_DAEMON_LOG, 'DEBUG');
 
@@ -146,7 +147,7 @@ test('env: read, update, refuse read-only keys, reset', async () => {
   assert.equal(badLevel.status, 403);
 
   await call('/env/reset', { method: 'POST' });
-  assert.equal((await call('/env')).data.config.WATCHER_MAX_STRIKE, 3);
+  assert.equal((await call('/env')).data.config.REFRESH_INTERVAL, 0);
 });
 
 test('unknown routes answer 404 and restart is acknowledged', async () => {

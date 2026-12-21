@@ -17,7 +17,14 @@ use crate::backend::{Backend, Method};
 use crate::config::ConfigManager;
 use crate::logger::{global_rust_log_level, DaemonLog, Level};
 use crate::rules::{get_path, parse_rules, EvalContext, RandomCache, Rule, RuleProblem};
-use crate::watcher::{err_tag, format_duration, LogEvent, Params, WatcherState};
+use crate::watch_rules::{
+    parse_watch_rules, WatchAction, WatchRule, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES,
+};
+use crate::watcher::{format_duration, LogEvent, Params, Revert, Trigger, WatcherState};
+
+/// Watcher settings of earlier versions, now options of each watcher rule.
+const RETIRED_WATCHER_KEYS: [&str; 4] =
+    ["WATCHER_MAX_STRIKE", "WATCHER_STRIKE_TIME", "WATCHER_PAUSE_TIME", "WATCHER_ANNOUNCE_TIMEOUT"];
 
 /// Delay before the first cycle, and minimum duration of a cycle.
 const INITIAL_INTERVAL: u64 = 10;
@@ -48,7 +55,12 @@ fn state_of(instance: &Value) -> String {
 }
 
 fn name_of(instance: &Value) -> String {
-    get_path(instance, "torrent.name").and_then(Value::as_str).unwrap_or_default().to_string()
+    name_str(instance).to_string()
+}
+
+/// The name of a torrent, without copying it.
+fn name_str(instance: &Value) -> &str {
+    get_path(instance, "torrent.name").and_then(Value::as_str).unwrap_or_default()
 }
 
 fn id_of(instance: &Value) -> Value {
@@ -133,6 +145,7 @@ pub struct Engine {
     watcher: Mutex<WatcherState>,
     defaults: Mutex<Value>,
     rules: Mutex<Arc<Vec<Rule>>>,
+    watch_rules: Mutex<Arc<Vec<WatchRule>>>,
     random: Mutex<RandomCache>,
     stop: CancellationToken,
     watcher_stop: Mutex<CancellationToken>,
@@ -156,6 +169,7 @@ impl Engine {
             watcher: Mutex::new(WatcherState::load(&state_file)),
             defaults: Mutex::new(json!({})),
             rules: Mutex::new(Arc::new(Vec::new())),
+            watch_rules: Mutex::new(Arc::new(Vec::new())),
             random: Mutex::new(RandomCache::default()),
             stop: CancellationToken::new(),
             watcher_stop: Mutex::new(CancellationToken::new()),
@@ -180,15 +194,12 @@ impl Engine {
     }
 
     fn params(&self) -> Params {
-        let settings = self.config.settings();
         let rust_log = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into());
-        Params {
-            max_strike: settings.watcher_max_strike,
-            strike_time: settings.watcher_strike_time,
-            pause_time: settings.watcher_pause_time,
-            announce_timeout: settings.watcher_announce_timeout,
-            info_capable: global_rust_log_level(&rust_log) <= Level::Info,
-        }
+        let announce_timeout = lock(&self.watch_rules)
+            .iter()
+            .map(|rule| rule.announce)
+            .fold(DEFAULT_ANNOUNCE, f64::max);
+        Params { announce_timeout, info_capable: global_rust_log_level(&rust_log) <= Level::Info }
     }
 
     // -----------------------------------------------------------------------------------
@@ -248,6 +259,44 @@ impl Engine {
                 .log
                 .log(&format!("Rules file {} not found", settings.rules_file.display()), "error"),
         }
+
+        self.load_watch_rules();
+    }
+
+    /// Reads the watcher rules file; without one, the watcher keeps its original behaviour.
+    pub fn load_watch_rules(&self) {
+        let path = self.config.settings().watcher_rules_file;
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| {
+            self.log.log(
+                &format!("Watcher rules file {} not found, default rules used", path.display()),
+                "warning",
+            );
+            DEFAULT_WATCH_RULES.to_string()
+        });
+        let (rules, problems) = parse_watch_rules(&text);
+        for problem in problems {
+            let (line, error) = match problem {
+                RuleProblem::Syntax { line, error } => (line, error),
+                RuleProblem::Invalid(line) => (line, "invalid".to_string()),
+            };
+            self.log.log(&format!("Watcher rule skipped: {line} ({error})"), "error");
+        }
+        if rules.is_empty() {
+            self.log.log("No watcher rule: the log watcher will not act", "warning");
+        }
+        for key in RETIRED_WATCHER_KEYS {
+            if std::env::var_os(key).is_some() {
+                self.log.log(
+                    &format!("{key} is ignored: set it on each watcher rule instead"),
+                    "warning",
+                );
+            }
+        }
+        self.log.log(
+            &format!("{} watcher rule(s) loaded from {}", rules.len(), path.display()),
+            "start",
+        );
+        *lock(&self.watch_rules) = Arc::new(rules);
     }
 
     fn save_watcher_state(&self) {
@@ -740,7 +789,8 @@ impl Engine {
         }
     }
 
-    async fn handle_log_event(&self, json_text: &str) {
+    /// One line of the log stream of the app (`{"level", "message"}`).
+    pub async fn handle_log_event(&self, json_text: &str) {
         let Ok(event) = serde_json::from_str::<LogEvent>(json_text) else {
             return;
         };
@@ -749,21 +799,29 @@ impl Engine {
         }
         let params = self.params();
         let timestamp = now();
+        let rules = lock(&self.watch_rules).clone();
 
-        let instances: Vec<(String, String)> =
-            lock(&self.instances).iter().map(|i| (name_of(i), state_of(i))).collect();
-        let lookup = |tag: &str| {
-            instances.iter().find(|(name, _)| name == tag).map(|(_, state)| state.clone())
-        };
+        // Only the torrent of the line is copied (not every torrent at each line), and outside
+        // the lock of the watcher
+        let torrent = crate::watcher::extract_bracket(&event.message).and_then(|(tag, _)| {
+            lock(&self.instances).iter().find(|instance| name_str(instance) == tag).cloned()
+        });
+        let lookup = |_: &str| torrent.clone();
 
-        let outcome = lock(&self.watcher).on_event(&event, &lookup, &params, timestamp);
+        let outcome = lock(&self.watcher).on_event(&event, &lookup, &rules, &params, timestamp);
         if outcome.save {
             self.save_watcher_state();
         }
-        if let Some(detail) = outcome.pause {
+        if outcome.trigger.is_some() || !outcome.tagging.is_empty() {
             let tag = crate::watcher::extract_bracket(&event.message).map(|(tag, _)| tag);
             if let Some(tag) = tag {
-                self.watcher_apply(&tag, "pause", timestamp, Some(&detail)).await;
+                // Tags first, then the pause or stop (which has its own)
+                for trigger in &outcome.tagging {
+                    self.watcher_act(&tag, trigger).await;
+                }
+                if let Some(trigger) = &outcome.trigger {
+                    self.watcher_act(&tag, trigger).await;
+                }
             }
         }
     }
@@ -783,68 +841,136 @@ impl Engine {
         if outcome.save {
             self.save_watcher_state();
         }
-        for (tag, action_time) in outcome.resume {
-            self.watcher_apply(&tag, "resume", action_time, None).await;
+        for revert in outcome.revert {
+            self.log.log("Watcher action ended. Try to undo it and remove tags", "watcher");
+            self.watcher_revert(&revert).await;
         }
     }
 
-    /// Pauses (and tags `Err ...`) or resumes (and untags) the torrent named `tag`.
-    async fn watcher_apply(&self, tag: &str, action: &str, action_time: f64, detail: Option<&str>) {
+    /// `faker/<id>/start`, with the torrent and its configuration.
+    async fn start_instance(&self, instance: &mut Value) -> bool {
+        let id = id_of(instance);
+        let payload = json!({
+            "torrent": instance.get("torrent").cloned().unwrap_or_else(|| json!({})),
+            "config": instance.get("config").cloned().unwrap_or_else(|| json!({})),
+        });
+        let path = format!("faker/{}/start", id_text(&id));
+        if self.backend.request(Method::Post, &path, Some(payload)).await.is_none() {
+            return false;
+        }
+        Self::set_state(instance, "Running");
+        self.store(instance);
+        true
+    }
+
+    async fn stop_instance(&self, instance: &mut Value) -> bool {
+        let path = format!("faker/{}/stop", id_text(&id_of(instance)));
+        if self.backend.request(Method::Post, &path, None).await.is_none() {
+            return false;
+        }
+        Self::set_state(instance, "Stopped");
+        self.store(instance);
+        true
+    }
+
+    /// Does what a watcher rule asks to the torrent named `tag`.
+    async fn watcher_act(&self, tag: &str, trigger: &Trigger) {
         let Some(mut instance) = self.find_by_name(tag) else {
             return;
         };
-        if !is_action_valid(action, &state_of(&instance)) {
+        let state = state_of(&instance);
+        let action = trigger.action.as_str();
+        if !is_action_valid(action, &state) {
+            self.log
+                .log(&format!("Watcher {action} skipped for '{tag}' (state: {state})"), "trace");
             return;
         }
         let settings = self.config.settings();
-        let pausing = action == "pause";
-        let tag_name = err_tag(action_time);
-
-        if pausing {
-            self.log.log(
-                &format!(
-                    "Repeated error detected (x{}). Try to pause for {} and add tag",
-                    settings.watcher_max_strike,
-                    format_duration(settings.watcher_pause_time as u64)
-                ),
-                "watcher",
-            );
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let lasting = if trigger.duration > 0.0 {
+            format!("for {}", format_duration(trigger.duration as u64))
         } else {
-            self.log.log("Pause ended. Try to resume and remove tag", "watcher");
-        }
-        self.log.log(&format!("Torrent name : {tag}"), "f_marked");
-        if let Some(detail) = detail {
-            self.log.log(detail, "f_data");
-        }
-
-        if settings.dry_run {
-            let op = if pausing { "addtags" } else { "removetags" };
-            self.log.log(&format!("Would {action} '{tag}' and {op} '{tag_name}'"), "f_recycle");
-            return;
-        }
-        if !self.grid_action(&mut instance, action).await {
-            return;
-        }
-        let mut label = action.to_string();
-        label[..1].make_ascii_uppercase();
-        self.log.log(&format!("{label} succeeded"), "f_success");
-
-        let names = [tag_name.clone()];
-        let changed = if pausing {
-            self.update_tags(&mut instance, &names, &[]).await
-        } else {
-            self.update_tags(&mut instance, &[], &names).await
+            "for good".to_string()
         };
-        if changed {
-            let done = if pausing { "applied" } else { "removed" };
-            self.log.log(&format!("Tags {done} ({tag_name})"), "f_success");
+        self.log.log(
+            &format!(
+                "Watcher rule R{} matched (x{}). Try to {action} {lasting} and add tags",
+                trigger.rule, trigger.strikes
+            ),
+            "watcher",
+        );
+        self.log.log(&format!("Torrent name : {tag}"), "f_marked");
+        self.log.log(&trigger.detail, "f_data");
+
+        let tags = trigger.tags.join(", ");
+        if settings.dry_run {
+            self.log.log(&format!("Would {action} '{tag}' and addtags '{tags}'"), "f_recycle");
+            return;
+        }
+        let done = match trigger.action {
+            WatchAction::Pause => self.grid_action(&mut instance, "pause").await,
+            WatchAction::Stop => self.stop_instance(&mut instance).await,
+            WatchAction::AddTags => true,
+        };
+        if !done {
+            self.log.log(&format!("Watcher {action} failed"), "f_error");
+            return;
+        }
+        if trigger.action != WatchAction::AddTags {
+            let mut label = action.to_string();
+            label[..1].make_ascii_uppercase();
+            self.log.log(&format!("{label} succeeded"), "f_success");
+        }
+        if self.update_tags(&mut instance, &trigger.tags, &[]).await {
+            self.log.log(&format!("Tags applied ({tags})"), "f_success");
         }
     }
 
-    /// Forgets the strikes of a torrent, removes its `Err` tags and resumes it.
+    /// Undoes what the watcher did to a torrent: resume, start, and remove its tags.
+    async fn watcher_revert(&self, revert: &Revert) {
+        let Some(mut instance) = self.find_by_name(&revert.torrent) else {
+            return;
+        };
+        self.log.log(&format!("Torrent name : {}", revert.torrent), "f_marked");
+        let undo = revert.action.revert();
+        let tags = revert.tags.join(", ");
+        if self.config.settings().dry_run {
+            self.log.log(
+                &format!("Would {undo} '{}' and removetags '{tags}'", revert.torrent),
+                "f_recycle",
+            );
+            return;
+        }
+
+        let state = state_of(&instance);
+        let undone = match revert.action {
+            WatchAction::Pause if is_action_valid("resume", &state) => {
+                Some(self.grid_action(&mut instance, "resume").await)
+            }
+            WatchAction::Stop if is_action_valid("start", &state) => {
+                Some(self.start_instance(&mut instance).await)
+            }
+            _ => None,
+        };
+        match undone {
+            Some(true) => {
+                let mut label = undo.to_string();
+                label[..1].make_ascii_uppercase();
+                self.log.log(&format!("{label} succeeded"), "f_success");
+            }
+            Some(false) => self.log.log(&format!("{undo} failed"), "f_error"),
+            None => {}
+        }
+        if self.update_tags(&mut instance, &[], &revert.tags).await {
+            self.log.log(&format!("Tags removed ({tags})"), "f_success");
+        }
+    }
+
+    /// Forgets the strikes of a torrent, removes the tags of the watcher and undoes its action
+    /// (resume a paused torrent, start a torrent the watcher stopped).
     pub async fn clear_strike_and_resume(&self, tag: &str) -> bool {
         let cleared = lock(&self.watcher).clear(tag);
-        if cleared {
+        if cleared.is_some() {
             self.save_watcher_state();
             self.log.log(&format!("Strikes manually cleared for tag : {tag}"), "warning");
         }
@@ -852,17 +978,31 @@ impl Engine {
             return false;
         };
         let id = id_of(&instance);
+        let (active, tagged) = cleared.map_or_default(|state| (state.active, state.tagged));
 
-        let err_tags: Vec<String> =
-            tags_of(&instance).into_iter().filter(|t| t.starts_with("Err ")).collect();
-        if !err_tags.is_empty() && self.update_tags(&mut instance, &[], &err_tags).await {
+        let mut watcher_tags = active.as_ref().map_or_default(|active| active.tags.clone());
+        watcher_tags.extend(tagged.into_iter().flat_map(|tagged| tagged.tags));
+        let tags: Vec<String> = tags_of(&instance)
+            .into_iter()
+            .filter(|t| t.starts_with("Err ") || watcher_tags.contains(t))
+            .collect();
+        if !tags.is_empty() && self.update_tags(&mut instance, &[], &tags).await {
             self.log.log(
-                &format!("Tags deleted ({}) for instance ID : {id}", err_tags.join(", ")),
+                &format!("Tags deleted ({}) for instance ID : {id}", tags.join(", ")),
                 "f_success",
             );
         }
 
         let state = state_of(&instance);
+        if active.is_some_and(|active| active.action == WatchAction::Stop)
+            && is_action_valid("start", &state)
+        {
+            if self.start_instance(&mut instance).await {
+                self.log.log(&format!("Start sent for instance ID : {id}"), "f_success");
+                return true;
+            }
+            return false;
+        }
         if !is_action_valid("resume", &state) {
             self.log
                 .log(&format!("Resume skipped for instance ID : {id} (state: {state})"), "trace");

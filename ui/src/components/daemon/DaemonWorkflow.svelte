@@ -4,9 +4,9 @@
   import '@xyflow/svelte/dist/style.css';
   import WorkflowEditor from './WorkflowEditor.svelte';
 
-  let { source, onchange } = $props();
+  let { source, onchange, profile = 'daemon' } = $props();
 </script>
 
 <SvelteFlowProvider>
-  <WorkflowEditor {source} {onchange} />
+  <WorkflowEditor {source} {onchange} {profile} />
 </SvelteFlowProvider>

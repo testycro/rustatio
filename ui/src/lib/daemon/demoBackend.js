@@ -39,28 +39,31 @@ const DEFAULT_ENV = {
   REFRESH_INTERVAL: 0,
   ARCHIVE_FOLDER: '/data/archived',
   RULES_FILE: '/data/rules.txt',
+  WATCHER_RULES_FILE: '/data/watcher_rules.txt',
   DEFAULTS_FILE: '/data/state.json',
   DRY_RUN: false,
   LOGFILE: '/data/rustatio_daemon.log',
   CHECK_LOGS_FILE: '/data/check_logs.json',
   LOGS_WATCHER: 1,
   RUST_DAEMON_LOG: '',
-  WATCHER_MAX_STRIKE: 3,
-  WATCHER_STRIKE_TIME: 3600,
-  WATCHER_PAUSE_TIME: 3600,
-  WATCHER_ANNOUNCE_TIMEOUT: 130,
   TOR_KEEP_LAST: 1,
 };
 
 const READONLY_KEYS = [
   'ARCHIVE_FOLDER',
   'RULES_FILE',
+  'WATCHER_RULES_FILE',
   'DEFAULTS_FILE',
   'LOGFILE',
   'CHECK_LOGS_FILE',
 ];
 
 const LOG_LEVELS = ['', 'TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR'];
+
+// Watcher rules of the demo (same as the default file of the daemon).
+const DEMO_WATCH_RULES =
+  'log.level ~ WARN AND log.announcing = true | pause | Err {time} | strikes=3 window=1h duration=1h announce=130 announce_on=announcing reset_on=complete/successfully\n' +
+  'log.message ~ "unregistered torrent" | stop | Dead {time} | strikes=1 window=1h duration=0 announce=130 announce_on=announcing reset_on=complete/successfully\n';
 
 // Fictional torrents the demo watcher "observes" (offsets in seconds from the demo start).
 const WATCHER_SAMPLES = [
@@ -130,6 +133,7 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
 
   let running = true;
   let watcherRunning = true;
+  let watchRulesText = DEMO_WATCH_RULES;
   let rules = DEMO_RULES;
   let env = { ...DEFAULT_ENV };
   let logs = [];
@@ -326,6 +330,17 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
       cleared.add(String(payload.tag));
       addLog(`♻️ Strikes cleared and torrent resumed: ${payload.tag}`);
       return reply({ success: true });
+    }
+    if (route === '/watcher/rules' && verb === 'GET') {
+      return reply({ content: watchRulesText, problems: [] });
+    }
+    if (route === '/watcher/rules' && verb === 'POST') {
+      if (typeof payload.content !== 'string') {
+        return reply({ success: false, error: 'JSON invalide' }, 400);
+      }
+      watchRulesText = payload.content;
+      addLog('💾 Watcher rules saved (demo)');
+      return reply({ success: true, problems: [] });
     }
     const watcherAction = route.match(/^\/watcher\/([^/]+)$/);
     if (watcherAction && verb === 'POST') return manageWatcher(watcherAction[1]);

@@ -13,7 +13,9 @@
   let issue = $derived(workflow.issue(id));
   let order = $derived(workflow.order(id));
   let group = $derived(data.kind === 'and' || data.kind === 'or');
-  let param = $derived(data.kind === 'action' ? assignmentOf(data) : '');
+  let param = $derived(
+    data.kind === 'action' ? (workflow.summary ? workflow.summary(data) : assignmentOf(data)) : ''
+  );
 </script>
 
 <div
@@ -30,7 +32,7 @@
     <Icon size={15} class="mt-0.5 shrink-0" aria-hidden="true" />
     <div class="min-w-0 flex-1">
       {#if data.kind === 'start'}
-        <strong>{t('wf_start')}</strong>
+        <strong>{t(workflow.start ?? 'wf_start')}</strong>
       {:else if data.kind === 'cond'}
         <div class="wf-text">{formatAtom(data.atom)}</div>
       {:else if group}
