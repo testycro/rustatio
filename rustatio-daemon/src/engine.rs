@@ -1,12 +1,12 @@
 //! The daemon itself: reads the instances of the app, applies the rules, and runs the log
 //! watcher. One [`Engine`] lives from a start of the daemon to its stop.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -28,6 +28,17 @@ const RETIRED_WATCHER_KEYS: [&str; 4] =
 
 /// Delay before the first cycle, and minimum duration of a cycle.
 const INITIAL_INTERVAL: u64 = 10;
+/// The instances are read again when they are older than 20 times what reading them took
+/// (so reading never costs more than about 5 % of the time), within these bounds.
+const AGE_FACTOR: u32 = 20;
+const MIN_AGE: Duration = Duration::from_secs(1);
+const MAX_AGE: Duration = Duration::from_secs(10);
+
+/// How old the instances may get, from the time the last reading took.
+fn age_limit(read: Duration) -> Duration {
+    (read * AGE_FACTOR).clamp(MIN_AGE, MAX_AGE)
+}
+
 const STREAM_SILENCE: Duration = Duration::from_mins(1);
 const RECONNECT_DELAY: Duration = Duration::from_secs(5);
 
@@ -137,6 +148,63 @@ fn quote(text: &str) -> String {
     out
 }
 
+/// How long the last rules took to process, to notice when the app slows down.
+///
+/// A rule is compared with the average of the last [`Window::SIZE`] rules *of the same kind*:
+/// those that applied an action (a call to the app, slow) and those that did not (quick). A rule
+/// more than 50 % slower than its kind means the instances may have changed meanwhile: they are
+/// read again before the next rule. Normally a cycle reads them once; at worst once per rule.
+#[derive(Debug, Default)]
+struct RuleTimes {
+    idle: Window,
+    acting: Window,
+}
+
+impl RuleTimes {
+    /// Adds the duration of a rule. `true` when it is much slower than the previous rules that
+    /// did the same (an action or not).
+    fn record(&mut self, took: Duration, acted: bool) -> bool {
+        if acted { &mut self.acting } else { &mut self.idle }.record(took)
+    }
+}
+
+#[derive(Debug, Default)]
+struct Window {
+    recent: VecDeque<Duration>,
+    total: Duration,
+}
+
+impl Window {
+    const SIZE: usize = 100;
+    /// No judgment before this many rules were timed.
+    const MIN_SAMPLES: usize = 5;
+    /// A rule is slow above this multiple of the average (+50 %).
+    const SLOWDOWN: f64 = 1.5;
+    /// Below this, a rule is never slow: reading the list would cost more than it protects.
+    const FLOOR: Duration = Duration::from_millis(20);
+
+    fn record(&mut self, took: Duration) -> bool {
+        let slow = self.recent.len() >= Self::MIN_SAMPLES
+            && took > Self::FLOOR
+            && took.as_secs_f64() > self.average().as_secs_f64() * Self::SLOWDOWN;
+        self.recent.push_back(took);
+        self.total += took;
+        if self.recent.len() > Self::SIZE {
+            if let Some(old) = self.recent.pop_front() {
+                self.total = self.total.saturating_sub(old);
+            }
+        }
+        slow
+    }
+
+    fn average(&self) -> Duration {
+        u32::try_from(self.recent.len())
+            .ok()
+            .filter(|n| *n > 0)
+            .map_or(Duration::ZERO, |n| self.total / n)
+    }
+}
+
 pub struct Engine {
     backend: Arc<dyn Backend>,
     config: Arc<ConfigManager>,
@@ -147,6 +215,9 @@ pub struct Engine {
     rules: Mutex<Arc<Vec<Rule>>>,
     watch_rules: Mutex<Arc<Vec<WatchRule>>>,
     random: Mutex<RandomCache>,
+    rule_times: Mutex<RuleTimes>,
+    /// How long the last reading of the instances took.
+    read_time: Mutex<Duration>,
     stop: CancellationToken,
     watcher_stop: Mutex<CancellationToken>,
     watcher_task: Mutex<Option<JoinHandle<()>>>,
@@ -171,6 +242,8 @@ impl Engine {
             rules: Mutex::new(Arc::new(Vec::new())),
             watch_rules: Mutex::new(Arc::new(Vec::new())),
             random: Mutex::new(RandomCache::default()),
+            rule_times: Mutex::new(RuleTimes::default()),
+            read_time: Mutex::new(Duration::ZERO),
             stop: CancellationToken::new(),
             watcher_stop: Mutex::new(CancellationToken::new()),
             watcher_task: Mutex::new(None),
@@ -368,18 +441,30 @@ impl Engine {
     // Rules
     // -----------------------------------------------------------------------------------
 
-    pub async fn process_rules(&self) {
-        self.log.log("Starting process_rules cycle", "trace");
-        let Some(response) = self.backend.request(Method::Get, "instances", None).await else {
-            self.log.log("process_rules aborted: no response from instances endpoint", "trace");
-            return;
-        };
+    /// Reads the instances of the app. The number of instances, `None` when the app did not
+    /// answer (the list we have is then kept).
+    async fn fetch_instances(&self) -> Option<usize> {
+        let started = Instant::now();
+        let response = self.backend.request(Method::Get, "instances", None).await?;
+        let list_time = started.elapsed();
         let list = response.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
         let count = list.len();
         *lock(&self.instances) = list;
+        *lock(&self.read_time) = list_time;
+        Some(count)
+    }
+
+    pub async fn process_rules(&self) {
+        self.log.log("Starting process_rules cycle", "trace");
+        let Some(count) = self.fetch_instances().await else {
+            self.log.log("process_rules aborted: no response from instances endpoint", "trace");
+            return;
+        };
         if count == 0 {
             return;
         }
+        let mut stale = false;
+        let mut fetched = Instant::now();
 
         let rules = lock(&self.rules).clone();
         let defaults = lock(&self.defaults).clone();
@@ -389,54 +474,76 @@ impl Engine {
         };
 
         for rule in rules.iter() {
+            // The instances may have been changed by hand meanwhile: they are read again after a
+            // rule that was much slower than usual, and when they get too old
+            if stale || fetched.elapsed() > age_limit(*lock(&self.read_time)) {
+                self.fetch_instances().await;
+                stale = false;
+                fetched = Instant::now();
+            }
+            let started = Instant::now();
+            let mut acted = false;
             if !self.validate_rule_keys(rule, &sample, &defaults) {
                 continue;
             }
+            let count = lock(&self.instances).len();
             for index in 0..count {
                 if self.stop.is_cancelled() {
                     return;
                 }
-                let Some(mut instance) = lock(&self.instances).get(index).cloned() else {
-                    break;
-                };
-                if instance.get("_deleted").and_then(Value::as_bool).unwrap_or(false) {
-                    continue;
-                }
-                if !is_action_valid(&rule.action, &state_of(&instance)) {
-                    continue;
-                }
-                if settings.tor_keep_last && matches!(rule.action.as_str(), "stop" | "delete") {
-                    let announce = announce_of(&instance);
-                    let same = lock(&self.instances)
-                        .iter()
-                        .filter(|i| {
-                            !i.get("_deleted").and_then(Value::as_bool).unwrap_or(false)
-                                && announce_of(i) == announce
-                        })
-                        .count();
-                    if same <= 1 {
-                        self.log.log(
-                            &format!(
-                                "TOR_KEEP_LAST triggered: skipping action '{}' for instance {}.",
-                                rule.action,
-                                id_of(&instance)
-                            ),
-                            "trace",
-                        );
+                // The instance is only read under the lock (nothing is awaited there): it is
+                // copied when a rule matches, not once per rule and per instance
+                let (mut instance, used) = {
+                    let list = lock(&self.instances);
+                    let Some(current) = list.get(index) else {
+                        break;
+                    };
+                    if current.get("_deleted").and_then(Value::as_bool).unwrap_or(false) {
                         continue;
                     }
-                }
+                    if !is_action_valid(&rule.action, &state_of(current)) {
+                        continue;
+                    }
+                    if settings.tor_keep_last && self.is_last_of_tracker(&list, current, rule) {
+                        continue;
+                    }
 
-                let mut used = Vec::new();
-                let matched = {
-                    let context = EvalContext { instance: &instance, defaults: &defaults };
-                    rule.expr.eval(&context, &mut lock(&self.random), &mut used)
+                    let mut used = Vec::new();
+                    let context = EvalContext { instance: current, defaults: &defaults };
+                    if !rule.expr.eval(&context, &mut lock(&self.random), &mut used) {
+                        continue;
+                    }
+                    (current.clone(), used)
                 };
-                if matched {
-                    self.apply_action(&mut instance, rule, &used, &defaults, &settings).await;
-                }
+                acted = true;
+                self.apply_action(&mut instance, rule, &used, &defaults, &settings).await;
+            }
+            if lock(&self.rule_times).record(started.elapsed(), acted) {
+                stale = true;
             }
         }
+    }
+
+    /// `TOR_KEEP_LAST`: a `stop` or `delete` is skipped for the last instance of its tracker.
+    fn is_last_of_tracker(&self, list: &[Value], current: &Value, rule: &Rule) -> bool {
+        if !matches!(rule.action.as_str(), "stop" | "delete") {
+            return false;
+        }
+        let announce = announce_of(current);
+        let deleted = |i: &Value| i.get("_deleted").and_then(Value::as_bool).unwrap_or(false);
+        let same = list.iter().filter(|i| !deleted(i) && announce_of(i) == announce).count();
+        if same > 1 {
+            return false;
+        }
+        self.log.log(
+            &format!(
+                "TOR_KEEP_LAST triggered: skipping action '{}' for instance {}.",
+                rule.action,
+                id_of(current)
+            ),
+            "trace",
+        );
+        true
     }
 
     fn validate_rule_keys(&self, rule: &Rule, sample: &Value, defaults: &Value) -> bool {
@@ -1095,6 +1202,73 @@ fn id_text(id: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rule_much_slower_than_the_average_is_noticed() {
+        let ms = Duration::from_millis;
+        let mut times = RuleTimes::default();
+        // Not enough rules timed yet: no judgment
+        assert!(!times.record(ms(500), false));
+        for _ in 0..10 {
+            times.record(ms(100), false);
+        }
+        assert!(!times.record(ms(100), false));
+        assert!(!times.record(ms(140), false), "+40 % is normal");
+        assert!(times.record(ms(400), false), "far above +50 %");
+        // Tiny durations are never slow, whatever the ratio
+        let mut quick = RuleTimes::default();
+        for _ in 0..10 {
+            quick.record(Duration::from_micros(10), false);
+        }
+        assert!(!quick.record(ms(15), false));
+    }
+
+    #[test]
+    fn rules_with_and_without_action_have_their_own_average() {
+        let ms = Duration::from_millis;
+        let mut times = RuleTimes::default();
+        for _ in 0..10 {
+            times.record(ms(30), false);
+            times.record(ms(300), true);
+        }
+        // 60 ms is slow for a rule that does not act (average 30 ms), nothing for one that does
+        let mut other = RuleTimes { idle: Window::default(), acting: Window::default() };
+        for _ in 0..10 {
+            other.record(ms(30), false);
+            other.record(ms(300), true);
+        }
+        assert!(other.record(ms(60), false));
+        assert!(!times.record(ms(60), true));
+        // 320 ms is normal for a rule that acts, far too much for one that does not
+        assert!(!times.record(ms(320), true));
+        assert!(times.record(ms(320), false));
+        assert!(times.record(ms(700), true));
+    }
+
+    #[test]
+    fn the_average_only_looks_at_the_last_hundred_rules() {
+        let ms = Duration::from_millis;
+        let mut times = Window::default();
+        for _ in 0..Window::SIZE {
+            times.record(ms(10));
+        }
+        // The app is slow for good: after 100 rules this is the new normal
+        for _ in 0..Window::SIZE {
+            times.record(ms(200));
+        }
+        assert_eq!(times.recent.len(), Window::SIZE);
+        assert_eq!(times.average(), ms(200));
+        assert!(!times.record(ms(250)));
+    }
+
+    #[test]
+    fn the_age_limit_follows_the_time_of_a_reading() {
+        let ms = Duration::from_millis;
+        assert_eq!(age_limit(ms(5)), Duration::from_secs(1));
+        assert_eq!(age_limit(ms(60)), ms(1200));
+        assert_eq!(age_limit(ms(400)), Duration::from_secs(8));
+        assert_eq!(age_limit(Duration::from_secs(3)), Duration::from_secs(10));
+    }
 
     #[test]
     fn actions_depend_on_the_state() {
