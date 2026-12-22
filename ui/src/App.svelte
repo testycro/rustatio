@@ -56,7 +56,7 @@
   import { setClientCatalog } from './lib/clients/clientCatalog.js';
 
   // Import grid store
-  import { viewMode, gridInstances } from './lib/grid/gridStore.js';
+  import { viewMode, gridActions, gridInstances } from './lib/grid/gridStore.js';
   import { focusWatchQuery } from './lib/watch/watchViewState.js';
   import { createBatcher } from './lib/core/batcher.js';
   import { aggregateInstances, aggregateSummaries } from './lib/core/aggregate.js';
@@ -1487,22 +1487,14 @@
     // Start all instances via single bulk command
     const ids = instancesToStart.map(inst => inst.id);
     try {
-      await api.gridStart(ids);
+      await gridActions.startMany(ids);
     } catch (error) {
       console.error('Failed to bulk start instances:', error);
       return;
     }
 
-    // Update UI state and start polling for each
+    // startMany() updated the UI state: start polling for each
     for (const instance of instancesToStart) {
-      instanceActions.updateInstance(instance.id, {
-        isRunning: true,
-        isPaused: false,
-        statusMessage: t('Actively faking ratio...'),
-        statusType: 'running',
-        statusIcon: 'rocket',
-      });
-
       const intervalSeconds = instance.updateIntervalSeconds ?? 5;
       startPollingForInstance(instance.id, intervalSeconds);
     }
@@ -1517,7 +1509,7 @@
 
     const ids = instancesToStop.map(inst => inst.id);
     try {
-      await api.gridStop(ids);
+      await gridActions.stopMany(ids);
     } catch (error) {
       console.error('Failed to bulk stop instances:', error);
       return;
@@ -1529,57 +1521,57 @@
       if (sameId(activeLiveStatsInstanceId, instance.id)) {
         stopLiveStats();
       }
+    }
+    instanceActions.updateInstances(ids, {
+      isRunning: false,
+      updateInterval: null,
+      statusMessage: t('Stopped successfully'),
+      statusType: 'success',
+      statusIcon: null,
+    });
+  }
 
-      instanceActions.updateInstance(instance.id, {
-        isRunning: false,
-        updateInterval: null,
-        statusMessage: t('Stopped successfully'),
-        statusType: 'success',
-        statusIcon: null,
-      });
+  function logFailedActions(action, result) {
+    for (const { id, error } of result?.failed ?? []) {
+      console.error(`Failed to ${action} instance ${id}:`, error);
     }
   }
 
-  // Pause all running instances (parallel)
+  // Pause all running instances (bulk)
   async function pauseAllInstances() {
-    const currentInstances = get(instances);
-    const instancesToPause = currentInstances.filter(inst => inst.isRunning && !inst.isPaused);
+    const ids = get(instances)
+      .filter(inst => inst.isRunning && !inst.isPaused)
+      .map(inst => inst.id);
+    if (ids.length === 0) return;
 
-    if (instancesToPause.length === 0) return;
-
-    const results = await Promise.allSettled(
-      instancesToPause.map(async instance => {
-        await api.pauseFaker(instance.id);
-        instanceActions.updateInstance(instance.id, {
-          isPaused: true,
-          ...getPausedStatus(),
-        });
-      })
-    );
-
-    results.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        console.error(`Failed to pause instance ${instancesToPause[index].id}:`, result.reason);
-      }
-    });
+    try {
+      logFailedActions('pause', await gridActions.pauseMany(ids));
+    } catch (error) {
+      console.error('Failed to bulk pause instances:', error);
+    }
   }
 
-  // Resume all paused instances (parallel)
+  // Resume all paused instances (bulk)
   async function resumeAllInstances() {
-    const currentInstances = get(instances);
-    const instancesToResume = currentInstances.filter(inst => inst.isRunning && inst.isPaused);
+    const ids = get(instances)
+      .filter(inst => inst.isRunning && inst.isPaused)
+      .map(inst => inst.id);
+    if (ids.length === 0) return;
 
-    if (instancesToResume.length === 0) return;
-
-    const results = await Promise.allSettled(
-      instancesToResume.map(instance => resumeInstance(instance.id))
-    );
-
-    results.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        console.error(`Failed to resume instance ${instancesToResume[index].id}:`, result.reason);
-      }
-    });
+    try {
+      logFailedActions('resume', await gridActions.resumeMany(ids));
+    } catch (error) {
+      console.error('Failed to bulk resume instances:', error);
+      return;
+    }
+    const activeId = get(activeInstanceId);
+    if (
+      getRunMode() === 'desktop' &&
+      get(viewMode) === 'standard' &&
+      ids.some(id => sameId(id, activeId))
+    ) {
+      startLiveStatsForInstance(activeId);
+    }
   }
 
   // Manual update

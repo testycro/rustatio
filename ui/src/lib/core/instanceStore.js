@@ -4,7 +4,12 @@ import { api } from '$lib/api';
 import { getDefaultPreset } from '$lib/presets/defaultPreset.js';
 import { normalizePreset, presetInstanceSettings } from '$lib/presets/customPreset.js';
 import { getRunMode } from '$lib/api.js';
-import { getIdlingStatus, getStatusFromStats, getTrackerIssue } from '$lib/core/status.js';
+import {
+  getIdlingStatus,
+  getPausedStatus,
+  getStatusFromStats,
+  getTrackerIssue,
+} from '$lib/core/status.js';
 import { mergeSummary } from '$lib/core/instanceSync.js';
 import { hydrateInstances } from '$lib/core/instanceHydration.js';
 import {
@@ -736,6 +741,24 @@ export const instanceActions = {
     }
   },
 
+  // Apply the same updates to many instances at once: updateInstance() redraws everything that
+  // shows the list each time it is called
+  updateInstances: (ids, updates) => {
+    const wanted = new Set(ids.map(String));
+    const keys = Object.keys(updates);
+    let changed = false;
+    const next = get(instances).map(inst => {
+      if (!wanted.has(String(inst.id)) || keys.every(key => inst[key] === updates[key])) {
+        return inst;
+      }
+      changed = true;
+      return { ...inst, ...updates };
+    });
+    if (!changed) return;
+    instances.set(next);
+    updateActiveInstanceStore();
+  },
+
   // Update the currently active instance
   updateActiveInstance: updates => {
     const currentId = get(activeInstanceId);
@@ -1108,36 +1131,22 @@ export const instanceActions = {
 
   // Sync runtime state (isRunning, isPaused, stats) for a single instance from the backend.
   // Used by grid actions to propagate state changes to the standard view store.
-  syncInstanceState: async (id, { isRunning, isPaused, stats } = {}) => {
-    const currentInstances = get(instances);
-    const existing = currentInstances.find(inst => sameId(inst.id, id));
-    if (!existing) return;
-
-    const updates = {};
-    if (isRunning !== undefined) updates.isRunning = isRunning;
-    if (isPaused !== undefined) updates.isPaused = isPaused;
-    if (stats !== undefined) updates.stats = stats;
-
-    const trackerIssue = getTrackerIssue(stats);
-    if (trackerIssue) {
-      updates.statusMessage = trackerIssue.statusMessage;
-      updates.statusType = trackerIssue.statusType;
-      updates.statusIcon = trackerIssue.statusIcon;
-    } else if (isPaused) {
-      updates.statusMessage = t('Paused');
-      updates.statusType = 'paused';
-      updates.statusIcon = 'pause';
+  syncInstanceStates: (ids, { isRunning, isPaused }) => {
+    let status = {
+      statusMessage: t('Ready to start faking'),
+      statusType: 'idle',
+      statusIcon: null,
+    };
+    if (isPaused) {
+      status = getPausedStatus();
     } else if (isRunning) {
-      updates.statusMessage = t('Actively faking ratio...');
-      updates.statusType = 'running';
-      updates.statusIcon = 'rocket';
-    } else if (isRunning === false) {
-      updates.statusMessage = t('Ready to start faking');
-      updates.statusType = 'idle';
-      updates.statusIcon = null;
+      status = {
+        statusMessage: t('Actively faking ratio...'),
+        statusType: 'running',
+        statusIcon: 'rocket',
+      };
     }
-
-    instanceActions.updateInstance(id, updates);
+    instanceActions.updateInstances(ids, { isRunning, isPaused, ...status });
   },
 
   // Sync all instance states and stats from the backend summaries.
