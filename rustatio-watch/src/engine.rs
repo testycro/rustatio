@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};
+use tokio::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceSource {
@@ -570,7 +571,33 @@ pub struct WatchRunner<E: WatchEngine> {
     shutdown_rx: mpsc::Receiver<()>,
 }
 
+/// A file is read when nothing was written to it for this long: one copy sends several events,
+/// and files dropped together wait together instead of one after the other.
+const SETTLE_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+
 impl<E: WatchEngine> WatchRunner<E> {
+    /// Loads the files of `pending` that are complete.
+    async fn load_settled(&self, pending: &mut HashMap<PathBuf, Instant>) {
+        let now = Instant::now();
+        let mut ready: Vec<PathBuf> =
+            pending.iter().filter(|(_, due)| **due <= now).map(|(path, _)| path.clone()).collect();
+        ready.sort();
+
+        let context = WatchContext {
+            auto_start: &self.auto_start,
+            engine: &self.engine,
+            loaded_hashes: &self.loaded_hashes,
+            path_to_hash: &self.path_to_hash,
+            watch_dir: &self.watch_dir,
+        };
+        for path in ready {
+            pending.remove(&path);
+            if let Err(e) = process_torrent_file(&path, &context).await {
+                tracing::warn!("Failed to process {:?}: {}", path, e);
+            }
+        }
+    }
+
     async fn run(mut self) -> Result<(), String> {
         let (tx, mut rx) = mpsc::channel(100);
 
@@ -588,10 +615,19 @@ impl<E: WatchEngine> WatchRunner<E> {
             .watch(&self.watch_dir, RecursiveMode::Recursive)
             .map_err(|e| format!("Failed to watch directory: {e}"))?;
 
+        // Files to load, with the time from which they are considered complete
+        let mut pending: HashMap<PathBuf, Instant> = HashMap::new();
+
         loop {
+            let next = pending.values().min().copied();
             tokio::select! {
                 _ = self.shutdown_rx.recv() => {
                     break;
+                }
+                () = async { tokio::time::sleep_until(next.unwrap_or_else(Instant::now)).await },
+                    if next.is_some() =>
+                {
+                    self.load_settled(&mut pending).await;
                 }
                 Some(event) = rx.recv() => {
                     if matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) {
@@ -600,19 +636,7 @@ impl<E: WatchEngine> WatchRunner<E> {
                             if is_torrent_file(&path)
                                 && crate::paths::is_within_depth(&self.watch_dir, &path, max_depth, false)
                             {
-                                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-
-                                let context = WatchContext {
-                                    auto_start: &self.auto_start,
-                                    engine: &self.engine,
-                                    loaded_hashes: &self.loaded_hashes,
-                                    path_to_hash: &self.path_to_hash,
-                                    watch_dir: &self.watch_dir,
-                                };
-
-                                if let Err(e) = process_torrent_file(&path, &context).await {
-                                    tracing::warn!("Failed to process {:?}: {}", path, e);
-                                }
+                                pending.insert(path, Instant::now() + SETTLE_DELAY);
                             }
                         }
                     } else if matches!(event.kind, EventKind::Remove(_)) {
@@ -623,6 +647,7 @@ impl<E: WatchEngine> WatchRunner<E> {
                         };
 
                         for path in event.paths {
+                            pending.remove(&path);
                             let (info_hash, matched_path) = {
                                 let mapping = self.path_to_hash.read().await;
                                 let relative = relative_watch_path(&self.watch_dir, &path).ok();
@@ -888,6 +913,53 @@ mod tests {
         assert!(!service.loaded_hashes.read().await.contains(&[7; 20]));
         // File already gone: no error, nothing archived
         assert_eq!(service.archive_by_info_hash(&[7; 20], &archive).await?, None);
+        Ok(())
+    }
+
+    fn torrent_bytes(name: &str) -> Vec<u8> {
+        let mut data = format!(
+            "d8:announce21:http://127.0.0.1:1/an4:infod6:lengthi1e4:name{}:{name}\
+             12:piece lengthi16384e6:pieces20:",
+            name.len()
+        )
+        .into_bytes();
+        data.extend_from_slice(&[7; 20]);
+        data.extend_from_slice(b"ee");
+        data
+    }
+
+    #[tokio::test]
+    async fn files_dropped_together_are_loaded_together() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = TempDir::new()?;
+        let config = EngineConfig {
+            watch_dir: temp.path().to_path_buf(),
+            auto_start: false,
+            enabled: true,
+            max_depth: 1,
+        };
+        let mut service = WatchService::new(config, Arc::new(MockEngine::default()));
+        service.start().await?;
+        // Let the watcher start
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+        for i in 0..40 {
+            let name = format!("t{i:02}");
+            std::fs::write(temp.path().join(format!("{name}.torrent")), torrent_bytes(&name))?;
+        }
+        std::fs::remove_file(temp.path().join("t00.torrent"))?;
+
+        // One after the other, they took at least 20 s
+        let mut loaded = 0;
+        for _ in 0..50 {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            loaded = service.loaded_hashes.read().await.len();
+            if loaded == 39 {
+                break;
+            }
+        }
+        assert_eq!(loaded, 39, "all the files but the removed one are loaded within 5 s");
+        service.stop().await;
         Ok(())
     }
 }
