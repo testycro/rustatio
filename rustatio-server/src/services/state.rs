@@ -814,6 +814,22 @@ impl AppState {
     }
 
     async fn create_instance_internal(&self, context: InstanceBuildContext) -> Result<(), String> {
+        self.add_instance(context, Vec::new()).await?;
+
+        if let Err(e) = self.save_state().await {
+            tracing::warn!("Failed to save state after creating instance: {}", e);
+        }
+
+        Ok(())
+    }
+
+    /// Build an instance and keep it in memory, without saving. An empty `tags` leaves the tags
+    /// of the instance it replaces, if any.
+    async fn add_instance(
+        &self,
+        context: InstanceBuildContext,
+        tags: Vec<String>,
+    ) -> Result<(), String> {
         let label = context.summary.name.clone();
         rustatio_core::logger::with_instance_context(label, async move {
             if let Some(existing_id) =
@@ -827,8 +843,12 @@ impl AppState {
             let id = context.id.clone();
             let existing = self.collect_existing_instance_state(&context).await;
             let faker_config = Self::build_faker_config(&context, &existing);
-            let instance = self.build_instance(context, faker_config, existing).await?;
-            self.insert_instance(id, instance).await
+            let mut instance = self.build_instance(context, faker_config, existing).await?;
+            if !tags.is_empty() {
+                instance.tags = tags;
+            }
+            self.instances.write().await.insert(id, instance);
+            Ok(())
         })
         .await
     }
@@ -1135,24 +1155,16 @@ impl AppState {
         }
     }
 
-    pub async fn create_instance_with_tags(
+    /// Create one instance of a bulk import, with its tags. It is not saved: the caller calls
+    /// [`Self::save_state`] once after the whole batch, instead of rewriting the state file for
+    /// each torrent.
+    pub async fn import_instance(
         &self,
-        context: InstanceBuildContext,
+        mut context: InstanceBuildContext,
         tags: Vec<String>,
     ) -> Result<(), String> {
-        let mut context = context;
         self.apply_forwarded_port_to_config(&mut context.config);
-        let id = context.id.clone();
-        self.create_instance_internal(context).await?;
-
-        if !tags.is_empty() {
-            let mut instances = self.instances.write().await;
-            if let Some(instance) = instances.get_mut(&id) {
-                instance.tags = tags;
-            }
-        }
-
-        Ok(())
+        self.add_instance(context, tags).await
     }
 
     async fn collect_existing_instance_state(
@@ -1234,16 +1246,6 @@ impl AppState {
             source: existing.source,
             tags: existing.tags,
         })
-    }
-
-    async fn insert_instance(&self, id: String, instance: FakerInstance) -> Result<(), String> {
-        self.instances.write().await.insert(id, instance);
-
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after creating instance: {}", e);
-        }
-
-        Ok(())
     }
 
     pub async fn delete_instance_by_info_hash(&self, info_hash: &[u8; 20]) -> Result<(), String> {
@@ -1987,6 +1989,30 @@ mod tests {
             restored.list_instances().await.into_iter().map(|inst| inst.id).collect();
         let expected: BTreeSet<String> = (5..10u8).map(|i| format!("inst-{i}")).collect();
         assert_eq!(remaining, expected, "bulk delete must not touch unselected instances");
+    }
+
+    #[tokio::test]
+    async fn an_import_is_saved_once_with_its_tags() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().to_string_lossy().to_string();
+        let state = AppState::new(&path);
+        let tags = vec!["SR".to_string()];
+
+        for i in 0..5u8 {
+            let context = InstanceBuildContext::new(
+                &format!("inst-{i}"),
+                torrent_with_hash(i + 1),
+                FakerConfig::default(),
+                InstanceSource::Manual,
+            );
+            assert!(state.import_instance(context, tags.clone()).await.is_ok());
+        }
+        assert!(!temp.path().join("state.json").exists(), "nothing is written per torrent");
+
+        assert!(state.save_state().await.is_ok());
+        let restored = AppState::new(&path);
+        assert_eq!(restored.load_saved_state().await.unwrap_or(0), 5);
+        assert!(restored.list_instances().await.iter().all(|inst| inst.tags == tags));
     }
 
     #[tokio::test]
