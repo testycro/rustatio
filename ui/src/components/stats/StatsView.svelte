@@ -93,11 +93,20 @@
   onMount(() => {
     load();
     timer = setInterval(() => {
-      if (!applying) load();
+      if (!applying && !document.hidden) load();
     }, REFRESH_MS);
+    document.addEventListener('visibilitychange', refreshWhenShown);
   });
 
-  onDestroy(() => clearInterval(timer));
+  onDestroy(() => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', refreshWhenShown);
+  });
+
+  // Nothing is fetched while the tab is hidden: catch up as soon as it is shown again
+  function refreshWhenShown() {
+    if (!applying && !document.hidden) load();
+  }
 
   function updateSetting(key, value) {
     statsSettings.update(current => ({ ...current, [key]: value }));
