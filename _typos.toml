@@ -16,5 +16,5 @@ extend-exclude = [
 # Translations of the interface (French, Spanish, German, Russian): not English, not spell-checked.
 # A file type (not files.extend-exclude) so it also applies when hk passes the file explicitly.
 [type.daemon-i18n]
-extend-glob = ["i18n.svelte.js", "i18n.locales.js", "i18n.help.js", "default_watcher_rules.txt", "fr.js", "es.js", "de.js", "ru.js", "DaemonDemoBanner.svelte"]
+extend-glob = ["default_watcher_rules.txt", "fr.js", "es.js", "de.js", "ru.js", "DaemonDemoBanner.svelte"]
 check-file = false

@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
-import { DICTIONARIES, LANGUAGES, detectLanguage, interpolate, matchLanguage } from './index.js';
+import {
+  LANGUAGES,
+  LOADERS,
+  detectLanguage,
+  interpolate,
+  loadDictionary,
+  matchLanguage,
+} from './index.js';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CALL = /\b(tn?)\(\s*('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)/g;
@@ -54,6 +61,10 @@ const placeholders = text =>
     .join(',');
 const forms = text => text.split('|');
 
+const dictionaries = await Promise.all(
+  Object.entries(LOADERS).map(async ([code, load]) => [code, (await load()).default])
+);
+
 describe('i18n dictionaries', () => {
   const keys = usedKeys();
 
@@ -61,7 +72,7 @@ describe('i18n dictionaries', () => {
     assert.ok(keys.size > 500);
   });
 
-  for (const [code, dictionary] of Object.entries(DICTIONARIES)) {
+  for (const [code, dictionary] of dictionaries) {
     describe(code, () => {
       it('translates every text used by the interface', () => {
         const missing = [...keys.keys()].filter(key => !(key in dictionary));
@@ -128,6 +139,24 @@ describe('language helpers', () => {
     assert.equal(detectLanguage(['ja-JP', 'es-MX', 'fr']), 'es');
     assert.equal(detectLanguage(['ja']), 'en');
     assert.equal(detectLanguage([]), 'en');
+  });
+
+  it('has a dictionary for every language but English', () => {
+    assert.deepEqual(
+      ['en', ...Object.keys(LOADERS)],
+      LANGUAGES.map(language => language.code)
+    );
+  });
+
+  it('falls back to English when a dictionary cannot be loaded', async t => {
+    t.mock.method(console, 'warn', () => {});
+    const loaders = {
+      fr: () => Promise.resolve({ default: { a: 'b' } }),
+      de: () => Promise.reject(new Error('gone')),
+    };
+    assert.deepEqual(await loadDictionary(loaders, 'fr'), { a: 'b' });
+    assert.equal(await loadDictionary(loaders, 'de'), null);
+    assert.equal(await loadDictionary(loaders, 'en'), null);
   });
 
   it('fills the placeholders and leaves unknown ones alone', () => {

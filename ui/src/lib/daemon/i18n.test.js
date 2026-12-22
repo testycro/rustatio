@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 // The i18n module reads the language of the app: give it a minimal browser
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 
-const { ALL } = await import('./i18n.svelte.js');
+const { LOADERS } = await import('./i18n.svelte.js');
+const ALL = { en: (await import('./locales/en.js')).default };
+for (const [lang, load] of Object.entries(LOADERS)) ALL[lang] = (await load()).default;
 
 test('every language has every key of the English dictionary', () => {
   const english = Object.keys(ALL.en);
