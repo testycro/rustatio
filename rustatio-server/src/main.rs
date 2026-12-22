@@ -65,6 +65,9 @@ fn cors_layer() -> CorsLayer {
     CorsLayer::new().allow_origin(allow_origin).allow_methods(Any).allow_headers(Any)
 }
 
+/// Time left to the requests in progress once the server is stopping.
+const CLOSE_CONNECTIONS_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
+
 #[tokio::main]
 async fn main() {
     tracing_log::LogTracer::init().expect("Failed to set logger");
@@ -186,6 +189,7 @@ async fn main() {
     }
 
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
+    let (closing_tx, closing_rx) = oneshot::channel::<()>();
     let state_for_shutdown = state.clone();
     let watch_for_shutdown = Arc::clone(&watch_service);
     let scheduler_for_shutdown = Arc::clone(&scheduler);
@@ -195,6 +199,12 @@ async fn main() {
 
     tokio::spawn(async move {
         shutdown_signal().await;
+
+        // Everything below waits for the trackers for some seconds: save first, in case the
+        // server is killed before the final save (`docker stop` waits 10 s)
+        if let Err(e) = state_for_shutdown.save_state().await {
+            tracing::warn!("Failed to save state before stopping: {}", e);
+        }
 
         if let Some(daemon) = daemon_for_shutdown {
             tracing::info!("Stopping admin daemon...");
@@ -233,12 +243,24 @@ async fn main() {
         daemon.start().await;
     }
     // The client address is needed to limit failed authentication attempts
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+    let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async {
             let _ = shutdown_rx.await;
-        })
-        .await
-        .expect("server error");
+            let _ = closing_tx.send(());
+        });
+
+    // The event stream of an open page never ends by itself: once the state is saved, the
+    // requests in progress get a moment to finish, then the connections are closed
+    tokio::select! {
+        result = async { server.await } => result.expect("server error"),
+        () = async {
+            // An error means the server ended without being asked to: nothing to wait for here
+            if closing_rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+            tokio::time::sleep(CLOSE_CONNECTIONS_AFTER).await;
+        } => tracing::info!("Closing the connections still open"),
+    }
 
     tracing::info!("Server shutdown complete");
 }
