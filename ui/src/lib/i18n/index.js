@@ -7,11 +7,9 @@
 //
 // The language is chosen once at startup (stored choice, else the language of the browser or
 // the system, else English). Changing it reloads the page, so nothing has to be reactive.
-
-import fr from './locales/fr.js';
-import es from './locales/es.js';
-import de from './locales/de.js';
-import ru from './locales/ru.js';
+//
+// Only the dictionary of that language is downloaded, before the modules that import this one
+// run: `t` can be called anywhere, even at the top level of a module.
 
 // Same key as the daemon view (it shares the choice).
 export const LANGUAGE_STORAGE_KEY = 'rustatio_lang';
@@ -24,7 +22,24 @@ export const LANGUAGES = Object.freeze([
   { code: 'ru', name: 'Русский', locale: 'ru-RU' },
 ]);
 
-export const DICTIONARIES = Object.freeze({ fr, es, de, ru });
+// One loader per translated language (English needs none). Each file is its own chunk.
+export const LOADERS = Object.freeze({
+  fr: () => import('./locales/fr.js'),
+  es: () => import('./locales/es.js'),
+  de: () => import('./locales/de.js'),
+  ru: () => import('./locales/ru.js'),
+});
+
+/** Dictionary of a language, or null: the interface then stays in English. */
+export async function loadDictionary(loaders, code) {
+  try {
+    return (await loaders[code]?.())?.default ?? null;
+  } catch (error) {
+    // Never keep the app from starting (network cut, file gone after an update)
+    console.warn(`Failed to load the "${code}" translations:`, error);
+    return null;
+  }
+}
 
 const CODES = new Set(LANGUAGES.map(language => language.code));
 
@@ -66,15 +81,22 @@ export function interpolate(text, params) {
   );
 }
 
-let current = readStored() ?? detectLanguage(browserTags());
+const current = readStored() ?? detectLanguage(browserTags());
 
 if (typeof document !== 'undefined') document.documentElement.lang = current;
 
+const dictionary = await loadDictionary(LOADERS, current);
+
+/** Entry of a text in the dictionary, the text itself (English) when there is none. */
+function lookup(key) {
+  return dictionary && Object.prototype.hasOwnProperty.call(dictionary, key)
+    ? dictionary[key]
+    : key;
+}
+
 /** Translate an interface text (the English text is the key). */
 export function t(key, params) {
-  const table = DICTIONARIES[current];
-  const text = table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : key;
-  return interpolate(text, params);
+  return interpolate(lookup(key), params);
 }
 
 const PLURAL_INDEX = {
@@ -89,9 +111,7 @@ const PLURAL_INDEX = {
  * `{count}` is always available as a parameter.
  */
 export function tn(key, count, params) {
-  const table = DICTIONARIES[current];
-  const entry = table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : key;
-  const forms = entry.split('|');
+  const forms = lookup(key).split('|');
   let index;
   if (forms.length === 1) index = 0;
   else {
