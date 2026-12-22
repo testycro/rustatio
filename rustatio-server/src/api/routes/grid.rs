@@ -233,22 +233,47 @@ pub async fn grid_import(State(state): State<ServerState>, mut multipart: Multip
     save_import(&state, imported.len()).await;
 
     if config.auto_start {
-        for inst in &imported {
-            if let Some(stagger) = config.stagger_start_secs {
-                if stagger > 0 {
-                    let idx = imported.iter().position(|i| i.id == inst.id).unwrap_or(0);
-                    if idx > 0 {
-                        tokio::time::sleep(tokio::time::Duration::from_secs(stagger)).await;
-                    }
-                }
-            }
-            if let Err(e) = state.app.start_instance(&inst.id).await {
-                errors.push(format!("{}: failed to start: {}", inst.name, e));
-            }
-        }
+        start_imported(&state, &imported, config.stagger_start_secs, &mut errors).await;
     }
 
     ApiSuccess::response(GridImportResponse { imported, duplicates, errors })
+}
+
+/// Starts instances all at once. The announces are paced per tracker (see
+/// `rustatio_core::tracker_gate`), so a tracker that does not answer only delays its own
+/// torrents.
+async fn start_all<'a>(
+    state: &ServerState,
+    ids: &'a [String],
+) -> Vec<(&'a String, Result<(), String>)> {
+    let starts = ids.iter().map(|id| async move { (id, state.app.start_instance(id).await) });
+    futures::future::join_all(starts).await
+}
+
+/// Auto-start of an import: one torrent every `stagger_secs`, or all at once without a delay.
+async fn start_imported(
+    state: &ServerState,
+    imported: &[GridImportedInstance],
+    stagger_secs: Option<u64>,
+    errors: &mut Vec<String>,
+) {
+    let mut results = Vec::with_capacity(imported.len());
+    if let Some(stagger) = stagger_secs.filter(|secs| *secs > 0) {
+        for (idx, inst) in imported.iter().enumerate() {
+            if idx > 0 {
+                tokio::time::sleep(tokio::time::Duration::from_secs(stagger)).await;
+            }
+            results.push(state.app.start_instance(&inst.id).await);
+        }
+    } else {
+        let ids: Vec<String> = imported.iter().map(|inst| inst.id.clone()).collect();
+        results.extend(start_all(state, &ids).await.into_iter().map(|(_, result)| result));
+    }
+    for (inst, result) in imported.iter().zip(results) {
+        if let Err(e) = result {
+            errors.push(format!("{}: failed to start: {}", inst.name, e));
+        }
+    }
 }
 
 /// Writes the state file once for the whole import (before the torrents start, which may take
@@ -375,16 +400,7 @@ pub async fn grid_import_folder(
     save_import(&state, imported.len()).await;
 
     if config.auto_start {
-        for (idx, inst) in imported.iter().enumerate() {
-            if let Some(stagger) = config.stagger_start_secs {
-                if stagger > 0 && idx > 0 {
-                    tokio::time::sleep(tokio::time::Duration::from_secs(stagger)).await;
-                }
-            }
-            if let Err(e) = state.app.start_instance(&inst.id).await {
-                errors.push(format!("{}: failed to start: {}", inst.name, e));
-            }
-        }
+        start_imported(&state, &imported, config.stagger_start_secs, &mut errors).await;
     }
 
     ApiSuccess::response(GridImportResponse { imported, duplicates, errors })
@@ -396,8 +412,8 @@ pub async fn grid_start(
 ) -> Response {
     let ids = request.ids;
     tokio::spawn(async move {
-        for id in &ids {
-            if let Err(e) = state.app.start_instance(id).await {
+        for (id, result) in start_all(&state, &ids).await {
+            if let Err(e) = result {
                 tracing::warn!("Background grid_start failed for {}: {}", id, e);
             }
         }
