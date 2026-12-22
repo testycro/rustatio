@@ -50,11 +50,9 @@ impl AppState {
         }
     }
 
-    /// Save, update the peer listener port and notify the clients after a state change.
-    async fn after_state_change(&self, id: &str, action: &str) {
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after {}: {}", action, e);
-        }
+    /// Save (shortly after, with the other changes of a bulk action), update the peer listener port and notify the clients after a state change.
+    async fn after_state_change(&self, id: &str) {
+        self.save_soon();
         self.refresh_peer_listener_port().await;
         self.emit_instance_summaries(&[id.to_string()]).await;
     }
@@ -83,7 +81,7 @@ impl InstanceLifecycle for AppState {
             });
             if restore { faker.restore_running().await } else { faker.start().await }
                 .map_err(|e| e.to_string())?;
-            self.after_state_change(id, "starting instance").await;
+            self.after_state_change(id).await;
             Ok(())
         })
         .await
@@ -93,7 +91,7 @@ impl InstanceLifecycle for AppState {
         self.with_faker(id, |faker| async move {
             let stats = faker.recover_tracker().await.map_err(|e| e.to_string())?;
             self.sync_instance_totals(id, &stats).await;
-            self.after_state_change(id, "tracker recovery attempt").await;
+            self.after_state_change(id).await;
             Ok(stats)
         })
         .await
@@ -104,7 +102,7 @@ impl InstanceLifecycle for AppState {
             faker.stop().await.map_err(|e| e.to_string())?;
             let stats = faker.stats_snapshot();
             self.sync_instance_totals(id, &stats).await;
-            self.after_state_change(id, "stopping instance").await;
+            self.after_state_change(id).await;
             Ok(stats)
         })
         .await
@@ -113,7 +111,7 @@ impl InstanceLifecycle for AppState {
     async fn pause_instance(&self, id: &str) -> Result<(), String> {
         self.with_faker(id, |faker| async move {
             faker.pause().await.map_err(|e| e.to_string())?;
-            self.after_state_change(id, "pausing instance").await;
+            self.after_state_change(id).await;
             Ok(())
         })
         .await
@@ -122,7 +120,7 @@ impl InstanceLifecycle for AppState {
     async fn resume_instance(&self, id: &str) -> Result<(), String> {
         self.with_faker(id, |faker| async move {
             faker.resume().await.map_err(|e| e.to_string())?;
-            self.after_state_change(id, "resuming instance").await;
+            self.after_state_change(id).await;
             Ok(())
         })
         .await
