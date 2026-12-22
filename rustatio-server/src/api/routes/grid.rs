@@ -205,7 +205,7 @@ pub async fn grid_import(State(state): State<ServerState>, mut multipart: Multip
 
         let context =
             InstanceBuildContext::new(id, summary.to_info(), faker_config, InstanceSource::Manual);
-        match state.app.create_instance_with_tags(context, config.tags.clone()).await {
+        match state.app.import_instance(context, config.tags.clone()).await {
             Ok(()) => {
                 imported.push(GridImportedInstance {
                     id: id.clone(),
@@ -230,6 +230,8 @@ pub async fn grid_import(State(state): State<ServerState>, mut multipart: Multip
         }
     }
 
+    save_import(&state, imported.len()).await;
+
     if config.auto_start {
         for inst in &imported {
             if let Some(stagger) = config.stagger_start_secs {
@@ -247,6 +249,17 @@ pub async fn grid_import(State(state): State<ServerState>, mut multipart: Multip
     }
 
     ApiSuccess::response(GridImportResponse { imported, duplicates, errors })
+}
+
+/// Writes the state file once for the whole import (before the torrents start, which may take
+/// long when they are staggered).
+async fn save_import(state: &ServerState, imported: usize) {
+    if imported == 0 {
+        return;
+    }
+    if let Err(e) = state.app.save_state().await {
+        tracing::warn!("Failed to save state after importing {} torrent(s): {}", imported, e);
+    }
 }
 
 pub async fn grid_import_folder(
@@ -334,7 +347,7 @@ pub async fn grid_import_folder(
 
         let context =
             InstanceBuildContext::new(id, summary.to_info(), faker_config, InstanceSource::Manual);
-        match state.app.create_instance_with_tags(context, config.tags.clone()).await {
+        match state.app.import_instance(context, config.tags.clone()).await {
             Ok(()) => {
                 imported.push(GridImportedInstance {
                     id: id.clone(),
@@ -358,6 +371,8 @@ pub async fn grid_import_folder(
             }
         }
     }
+
+    save_import(&state, imported.len()).await;
 
     if config.auto_start {
         for (idx, inst) in imported.iter().enumerate() {
