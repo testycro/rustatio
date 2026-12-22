@@ -6,6 +6,7 @@ use rustatio_core::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -318,6 +319,19 @@ impl AppState {
         }
         let persisted = self.build_persisted_state().await;
         persistence::save_state(&persisted)
+    }
+
+    /// A number that changes when an instance is added or removed, or when its state or its
+    /// tags change. The totals do not count.
+    pub async fn change_marker(&self) -> u64 {
+        // Added up: the order of the map does not matter
+        self.fakers.read().await.iter().fold(0, |sum: u64, (id, instance)| {
+            let mut hasher = DefaultHasher::new();
+            id.hash(&mut hasher);
+            std::mem::discriminant(&instance.faker.state()).hash(&mut hasher);
+            instance.tags.hash(&mut hasher);
+            sum.wrapping_add(hasher.finish())
+        })
     }
 
     /// The save of the exit: the later ones are ignored.
@@ -654,6 +668,28 @@ mod tests {
         assert!(json.get("config").is_some());
         assert!(json.get("stats").is_some());
         assert_eq!(json.get("source").and_then(serde_json::Value::as_str), Some("watch_folder"));
+    }
+
+    #[tokio::test]
+    async fn the_change_marker_follows_the_instances_their_state_and_their_tags() {
+        let state = app_state();
+        let mut seen = vec![state.change_marker().await];
+        insert_instance(&state, 5, FakerConfig::default()).await;
+        seen.push(state.change_marker().await);
+        insert_instance(&state, 6, FakerConfig::default()).await;
+        seen.push(state.change_marker().await);
+        assert_eq!(seen.last(), Some(&state.change_marker().await), "no change, same number");
+
+        let faker = state.fakers.read().await.get(&5).map(|i| Arc::clone(&i.faker));
+        assert!(faker.unwrap_or_else(|| unreachable!()).pause().await.is_ok());
+        seen.push(state.change_marker().await);
+        if let Some(instance) = state.fakers.write().await.get_mut(&6) {
+            instance.tags.push("SR".to_string());
+        }
+        seen.push(state.change_marker().await);
+
+        let distinct: std::collections::HashSet<u64> = seen.iter().copied().collect();
+        assert_eq!(distinct.len(), seen.len());
     }
 
     #[tokio::test]

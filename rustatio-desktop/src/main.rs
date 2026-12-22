@@ -58,6 +58,30 @@ fn save_state_sync(state: &AppState) {
     }
 }
 
+/// How often the instances are checked for a change to save.
+const CHANGE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+/// The totals change all the time: they are saved at this interval.
+const AUTO_SAVE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Saves the state when an instance was added, removed, tagged, started, paused or stopped
+/// (whoever did it: the window, the daemon, the watch folder), and regularly for the totals.
+/// Changes made together are saved together.
+async fn auto_save(state: AppState) {
+    let mut saved = state.change_marker().await;
+    let mut last_save = std::time::Instant::now();
+    loop {
+        tokio::time::sleep(CHANGE_CHECK_INTERVAL).await;
+        let marker = state.change_marker().await;
+        if marker == saved && last_save.elapsed() < AUTO_SAVE_INTERVAL {
+            continue;
+        }
+        saved = marker;
+        last_save = std::time::Instant::now();
+        let state = state.clone();
+        let _ = tokio::task::spawn_blocking(move || save_state_blocking(state)).await;
+    }
+}
+
 fn save_state_blocking(state: AppState) {
     let rt = tokio::runtime::Handle::current();
     let result = rt.block_on(async move { state.save_state().await });
@@ -463,27 +487,14 @@ fn main() {
 
                 // Start after the watch service is installed so scheduled
                 // watch-folder deletions can update its loaded hashes.
-                scheduler::spawn(scheduler_state, app_handle);
+                scheduler::spawn(scheduler_state.clone(), app_handle);
+
+                // Not before every saved instance is back: a save would lose the missing ones
+                auto_save(scheduler_state).await;
             });
 
             // Embedded admin daemon (no-op when no compiled daemon is bundled)
             daemon::spawn(app.handle().clone());
-
-            // Periodic auto-save every 30 seconds
-            let state_for_save: tauri::State<'_, AppState> = app.state();
-            let state_for_save = state_for_save.inner().clone();
-
-            tauri::async_runtime::spawn(async move {
-                loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-
-                    let _ = tokio::task::spawn_blocking({
-                        let state = state_for_save.clone();
-                        move || save_state_blocking(state)
-                    })
-                    .await;
-                }
-            });
 
             Ok(())
         })
