@@ -58,6 +58,7 @@
   // Import grid store
   import { viewMode, gridInstances } from './lib/grid/gridStore.js';
   import { focusWatchQuery } from './lib/watch/watchViewState.js';
+  import { createBatcher } from './lib/core/batcher.js';
   import { aggregateInstances, aggregateSummaries } from './lib/core/aggregate.js';
   import { resetZoom, zoomIn, zoomOut } from './lib/core/zoomStore.svelte.js';
 
@@ -634,24 +635,7 @@
         if (event.type === 'created') {
           if (runMode !== 'server') return;
 
-          // Fetch full instance info from server
-          try {
-            const serverInstances = await api.listInstances();
-            const newInstance = serverInstances.find(inst => sameId(inst.id, event.id));
-
-            if (newInstance) {
-              const wasAdded = instanceActions.mergeServerInstance(newInstance);
-              if (
-                wasAdded &&
-                (newInstance.stats.state === 'Running' || newInstance.stats.state === 'Starting')
-              ) {
-                // Start polling for the new running instance
-                startPollingForInstance(event.id, newInstance.config.update_interval || 5);
-              }
-            }
-          } catch (error) {
-            console.error('Failed to fetch new instance:', error);
-          }
+          createdInstances.add(event.id);
         } else if (event.type === 'deleted') {
           // Remove instance from frontend store
           instanceActions.removeInstanceFromStore(event.id);
@@ -677,6 +661,31 @@
     // Mark as initialized to show UI
     isInitialized = true;
   }
+
+  // Created instances are fetched together: a bulk import sends one event per torrent, and each
+  // fetch returns the whole list
+  const createdInstances = createBatcher(async ids => {
+    try {
+      const serverInstances = await api.listInstances();
+      const byId = new Map(serverInstances.map(inst => [String(inst.id), inst]));
+
+      for (const id of ids) {
+        const newInstance = byId.get(String(id));
+        if (!newInstance) continue;
+
+        const wasAdded = instanceActions.mergeServerInstance(newInstance);
+        if (
+          wasAdded &&
+          (newInstance.stats.state === 'Running' || newInstance.stats.state === 'Starting')
+        ) {
+          // Start polling for the new running instance
+          startPollingForInstance(id, newInstance.config.update_interval || 5);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch new instances:', error);
+    }
+  }, 200);
 
   // Handle successful authentication
   async function handleAuthenticated() {
@@ -758,6 +767,7 @@
       window.removeEventListener('beforeunload', beforeUnloadHandler);
     }
 
+    createdInstances.stop();
     stopNetworkStatusPolling();
     stopTrackerRetryPolling();
 
