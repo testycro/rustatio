@@ -40,7 +40,15 @@ pub struct AppState {
     /// Set by the final save of the shutdown: a task still finishing afterwards must not
     /// overwrite it with the states the shutdown produced (everything stopped).
     final_state_saved: Arc<AtomicBool>,
+    /// Held from the snapshot to the end of the write: an older snapshot never replaces a
+    /// newer one.
+    save_lock: Arc<tokio::sync::Mutex<()>>,
+    /// A save asked by [`AppState::save_soon`] is waiting for its delay.
+    save_scheduled: Arc<AtomicBool>,
 }
+
+/// How long [`AppState::save_soon`] waits for other changes to write them together.
+const SAVE_DELAY: Duration = Duration::from_secs(1);
 
 pub struct InstanceBuildContext {
     id: String,
@@ -144,6 +152,8 @@ impl AppState {
             peer_listener: Arc::new(RwLock::new(None)),
             peer_listener_status: Arc::new(RwLock::new(PeerListenerStatus::default())),
             final_state_saved: Arc::new(AtomicBool::new(false)),
+            save_lock: Arc::default(),
+            save_scheduled: Arc::default(),
         }
     }
 
@@ -570,7 +580,27 @@ impl AppState {
         tracing::info!("Auto-start of {} restored instance(s) finished", count);
     }
 
+    /// Saves within [`SAVE_DELAY`], together with every change made meanwhile. For the actions
+    /// that often come in number (start, stop, pause, watch folder): the state file holds all
+    /// the instances, so one write per instance would be very expensive.
+    pub fn save_soon(&self) {
+        if self.save_scheduled.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let state = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(SAVE_DELAY).await;
+            // Before the save: a change made while it runs asks for another one
+            state.save_scheduled.store(false, Ordering::Release);
+            if let Err(e) = state.save_state().await {
+                tracing::warn!("Failed to save state: {}", e);
+            }
+        });
+    }
+
     pub async fn save_state(&self) -> Result<(), String> {
+        let _guard = self.save_lock.lock().await;
+        // Checked under the lock: the final save may have been asked while waiting for it
         if self.final_state_saved.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -586,6 +616,7 @@ impl AppState {
         states_before_shutdown: &HashMap<String, FakerState>,
     ) -> Result<(), String> {
         self.final_state_saved.store(true, Ordering::Release);
+        let _guard = self.save_lock.lock().await;
         self.write_state(states_before_shutdown).await
     }
 
@@ -801,7 +832,8 @@ impl AppState {
         self.apply_forwarded_port_to_config(&mut config);
         let context = InstanceBuildContext::new(id, torrent, config, InstanceSource::WatchFolder);
         let torrent = Arc::clone(&context.torrent);
-        self.create_instance_internal(context).await?;
+        self.add_instance(context, Vec::new()).await?;
+        self.save_soon();
 
         self.emit_instance_event(InstanceEvent::Created {
             id: id.to_string(),
@@ -1057,10 +1089,7 @@ impl AppState {
         instance.source = source;
         drop(instances);
 
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after updating instance source: {}", e);
-        }
-
+        self.save_soon();
         Ok(())
     }
 
@@ -1268,9 +1297,7 @@ impl AppState {
             self.emit_instance_event(InstanceEvent::Deleted { id: id.clone() });
         }
 
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after deleting instance: {}", e);
-        }
+        self.save_soon();
 
         self.refresh_peer_listener_port().await;
 
@@ -2013,6 +2040,44 @@ mod tests {
         let restored = AppState::new(&path);
         assert_eq!(restored.load_saved_state().await.unwrap_or(0), 5);
         assert!(restored.list_instances().await.iter().all(|inst| inst.tags == tags));
+    }
+
+    #[tokio::test]
+    async fn changes_made_together_are_saved_once_after_the_delay() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let state = AppState::new(&temp.path().to_string_lossy());
+        for i in 0..5u8 {
+            let id = format!("inst-{i}");
+            let torrent = torrent_with_hash(i + 1);
+            let created =
+                state.create_instance_with_event(&id, torrent, FakerConfig::default(), false).await;
+            assert!(created.is_ok());
+        }
+        assert!(!temp.path().join("state.json").exists(), "nothing is written per instance");
+
+        tokio::time::sleep(SAVE_DELAY + Duration::from_millis(500)).await;
+        assert_eq!(state.persistence.load().await.instances.len(), 5);
+        assert!(!state.save_scheduled.load(Ordering::Acquire), "a next change is saved too");
+    }
+
+    #[tokio::test]
+    async fn a_save_never_overwrites_the_final_one() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let state = AppState::new(&temp.path().to_string_lossy());
+        assert!(state.create_instance("a", torrent(), FakerConfig::default()).await.is_ok());
+
+        // The final save is asked, then a late one, while another save is running
+        let running = state.save_lock.lock().await;
+        let (last, late) = (state.clone(), state.clone());
+        let before = HashMap::from([("a".to_string(), FakerState::Running)]);
+        let last = tokio::spawn(async move { last.save_final_state(&before).await });
+        tokio::task::yield_now().await;
+        let late = tokio::spawn(async move { late.save_state().await });
+        tokio::task::yield_now().await;
+        drop(running);
+        assert!(last.await.is_ok_and(|saved| saved.is_ok()));
+        assert!(late.await.is_ok_and(|saved| saved.is_ok()));
+        assert_eq!(state.persistence.load().await.instances["a"].state, FakerState::Running);
     }
 
     #[tokio::test]

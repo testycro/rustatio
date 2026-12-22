@@ -494,15 +494,9 @@ pub async fn grid_update_config(
 ) -> Response {
     let faker_config: FakerConfig = request.config.into();
 
-    let mut succeeded = Vec::new();
-    let mut failed = Vec::new();
-
-    for id in &request.ids {
-        match state.app.update_instance_config(id, faker_config.clone()).await {
-            Ok(()) => succeeded.push(id.clone()),
-            Err(e) => failed.push(GridActionError { id: id.clone(), error: e }),
-        }
-    }
+    let entries = request.ids.into_iter().map(|id| (id, faker_config.clone())).collect();
+    let (succeeded, failed) = state.app.bulk_update_configs(entries).await;
+    let failed = failed.into_iter().map(|(id, error)| GridActionError { id, error }).collect();
 
     ApiSuccess::response(GridActionResponse { succeeded, failed })
 }
