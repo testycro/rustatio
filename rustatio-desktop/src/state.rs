@@ -6,8 +6,9 @@ use rustatio_core::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{Mutex, RwLock};
 
 use crate::persistence;
@@ -100,6 +101,12 @@ pub struct AppState {
     pub close_prompt_open: Arc<AtomicBool>,
     pub peer_listener: Arc<RwLock<Option<PeerListenerHandle>>>,
     pub peer_listener_status: Arc<RwLock<PeerListenerStatus>>,
+    /// Set by the save of the exit: nothing may overwrite it afterwards with the states the
+    /// exit produced (everything stopped).
+    pub final_state_saved: Arc<AtomicBool>,
+    /// Held from the snapshot to the end of the write: an older snapshot never replaces a
+    /// newer one.
+    pub save_lock: Arc<Mutex<()>>,
 }
 
 impl AppState {
@@ -305,8 +312,41 @@ impl AppState {
     }
 
     pub async fn save_state(&self) -> Result<(), String> {
+        let _guard = self.save_lock.lock().await;
+        if self.final_state_saved.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let persisted = self.build_persisted_state().await;
         persistence::save_state(&persisted)
+    }
+
+    /// The save of the exit: the later ones are ignored.
+    pub fn save_final_state_blocking(&self) -> Result<(), String> {
+        self.final_state_saved.store(true, Ordering::Release);
+        let _guard = self.save_lock.blocking_lock();
+        persistence::save_state(&self.build_persisted_state_blocking())
+    }
+
+    /// Tells the trackers that the active torrents stop, as a client does when it is closed.
+    /// All at once (paced per tracker), for at most `limit`.
+    pub async fn stop_all(&self, limit: Duration) {
+        let mut stops = tokio::task::JoinSet::new();
+        for instance in self.fakers.read().await.values() {
+            let faker = Arc::clone(&instance.faker);
+            if matches!(
+                faker.state(),
+                FakerState::Starting | FakerState::Running | FakerState::Paused
+            ) {
+                stops.spawn(async move { faker.stop().await });
+            }
+        }
+        let count = stops.len();
+        let all = async { while stops.join_next().await.is_some() {} };
+        if tokio::time::timeout(limit, all).await.is_err() {
+            log::warn!("Some trackers did not answer the stop announce in time");
+        } else {
+            log::info!("{count} active instance(s) stopped");
+        }
     }
 
     pub async fn apply_instance_config(
@@ -426,6 +466,8 @@ mod tests {
             close_prompt_open: Arc::new(AtomicBool::new(false)),
             peer_listener: Arc::new(RwLock::new(None)),
             peer_listener_status: Arc::new(RwLock::new(PeerListenerStatus::default())),
+            final_state_saved: Arc::default(),
+            save_lock: Arc::default(),
         }
     }
 
@@ -612,6 +654,32 @@ mod tests {
         assert!(json.get("config").is_some());
         assert!(json.get("stats").is_some());
         assert_eq!(json.get("source").and_then(serde_json::Value::as_str), Some("watch_folder"));
+    }
+
+    #[tokio::test]
+    async fn the_exit_keeps_the_states_and_stops_everything() {
+        let _guard = state_path_test_lock().lock().await;
+        let temp = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
+        persistence::set_test_state_file_path(Some(temp.path().join("desktop-state.json")));
+
+        let state = app_state();
+        insert_instance(&state, 5, FakerConfig::default()).await;
+        let faker = state.fakers.read().await.get(&5).map(|i| Arc::clone(&i.faker));
+        let faker = faker.unwrap_or_else(|| unreachable!());
+        assert!(faker.pause().await.is_ok());
+        let before = faker.state();
+        assert_ne!(before, rustatio_core::FakerState::Stopped);
+
+        let exiting = state.clone();
+        let saved = tokio::task::spawn_blocking(move || exiting.save_final_state_blocking()).await;
+        assert!(saved.is_ok_and(|result| result.is_ok()));
+        state.stop_all(std::time::Duration::from_secs(5)).await;
+        assert_ne!(faker.state(), before);
+        assert!(state.save_state().await.is_ok());
+
+        let restored = persistence::load_state().instances.remove(&5);
+        assert_eq!(restored.map(|instance| instance.state), Some(before));
+        persistence::set_test_state_file_path(None);
     }
 
     #[tokio::test]

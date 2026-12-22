@@ -67,6 +67,15 @@ pub fn quit_app(app: tauri::AppHandle) {
     state.should_exit.store(true, Ordering::Relaxed);
     state.close_prompt_open.store(false, Ordering::Relaxed);
 
+    hide_and_exit(&app);
+}
+
+/// Closes the application. The window is hidden first: the exit still tells the trackers that
+/// the torrents stop, which may take some seconds.
+pub fn hide_and_exit(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
     app.exit(0);
 }
 

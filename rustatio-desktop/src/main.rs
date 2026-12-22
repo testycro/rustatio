@@ -47,12 +47,12 @@ impl PeerLookup for DesktopPeerLookup {
     }
 }
 
+/// How long the exit waits for the trackers. The window is already hidden.
+const EXIT_ANNOUNCE_LIMIT: std::time::Duration = std::time::Duration::from_secs(8);
+
 /// Synchronous save for the exit handler (tokio runtime may be winding down)
 fn save_state_sync(state: &AppState) {
-    let persisted = state.build_persisted_state_blocking();
-    let result = persistence::save_state(&persisted);
-
-    match result {
+    match state.save_final_state_blocking() {
         Ok(()) => log::info!("Final state saved successfully"),
         Err(e) => log::error!("Exit save failed: {e}"),
     }
@@ -230,7 +230,7 @@ fn handle_tray_menu_event(app: &tauri::AppHandle, id: &str, should_exit: &Atomic
         "tray-show" => toggle_main_window(app),
         "tray-quit" => {
             should_exit.store(true, Ordering::Relaxed);
-            app.exit(0);
+            commands::hide_and_exit(app);
         }
         _ => {}
     }
@@ -306,6 +306,8 @@ fn main() {
         close_prompt_open: Arc::clone(&close_prompt_open),
         peer_listener: Arc::new(RwLock::new(None)),
         peer_listener_status: Arc::new(RwLock::new(PeerListenerStatus::default())),
+        final_state_saved: Arc::default(),
+        save_lock: Arc::default(),
     };
 
     let should_exit_for_tray = Arc::clone(&should_exit);
@@ -508,6 +510,8 @@ fn main() {
             let state = app_handle.state::<AppState>();
             save_state_sync(state.inner());
             daemon::shutdown(app_handle);
+            // Last: the state is already saved, whatever happens to the application meanwhile
+            tauri::async_runtime::block_on(state.stop_all(EXIT_ANNOUNCE_LIMIT));
         }
     });
 }
