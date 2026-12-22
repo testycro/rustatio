@@ -78,13 +78,8 @@ async fn scheduler_loop(
                     state.emit_instance_summaries(&updated).await;
                 }
 
-                if dirty {
-                    if let Err(e) = state.save_state().await {
-                        tracing::warn!("Scheduler: failed to save state after runtime change: {}", e);
-                    }
-                }
-
-                if last_save.elapsed() >= save_interval {
+                // One write even when a runtime change falls on the periodic save
+                if dirty || last_save.elapsed() >= save_interval {
                     if let Err(e) = state.save_state().await {
                         tracing::warn!("Scheduler: failed to save state: {}", e);
                     }
