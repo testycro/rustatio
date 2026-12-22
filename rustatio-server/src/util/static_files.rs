@@ -4,7 +4,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use flate2::{write::GzEncoder, Compression};
-use rust_embed::{Embed, EmbeddedFile};
+use rust_embed::Embed;
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -31,7 +31,7 @@ pub async fn static_handler(uri: Uri, headers: HeaderMap) -> impl IntoResponse {
 
     // Try to serve the exact path first
     if let Some(file) = Assets::get(path) {
-        return file_response(path, file, &headers);
+        return file_response(path, file.metadata.sha256_hash(), file.data, &headers);
     }
 
     // For SPA routing, serve index.html for non-asset paths
@@ -40,7 +40,7 @@ pub async fn static_handler(uri: Uri, headers: HeaderMap) -> impl IntoResponse {
             return Redirect::temporary(&root).into_response();
         }
         if let Some(file) = Assets::get("index.html") {
-            return file_response("index.html", file, &headers);
+            return file_response("index.html", file.metadata.sha256_hash(), file.data, &headers);
         }
     }
 
@@ -48,8 +48,13 @@ pub async fn static_handler(uri: Uri, headers: HeaderMap) -> impl IntoResponse {
     (StatusCode::NOT_FOUND, "Not Found").into_response()
 }
 
-fn file_response(path: &str, file: EmbeddedFile, request: &HeaderMap) -> Response {
-    let hash = file.metadata.sha256_hash();
+/// `hash` is the SHA-256 of `data`.
+fn file_response(
+    path: &str,
+    hash: [u8; 32],
+    data: Cow<'static, [u8]>,
+    request: &HeaderMap,
+) -> Response {
     // Weak: the same tag stands for the plain and the compressed file
     let etag = format!("W/\"{}\"", hex::encode(&hash[..16]));
     let cache = if path.starts_with("assets/") { CACHE_FOREVER } else { CACHE_REVALIDATE };
@@ -59,7 +64,7 @@ fn file_response(path: &str, file: EmbeddedFile, request: &HeaderMap) -> Respons
         StatusCode::NOT_MODIFIED.into_response()
     } else {
         let mime = mime_guess::from_path(path).first_or_octet_stream();
-        let data = match file.data {
+        let data = match data {
             Cow::Borrowed(data) => Bytes::from_static(data),
             Cow::Owned(data) => Bytes::from(data),
         };
@@ -182,11 +187,11 @@ mod tests {
         assert!(!response.status().is_redirection());
     }
 
-    fn file(content: &'static str) -> EmbeddedFile {
-        // Any embedded file gives the metadata; only its content matters here
-        let mut file = Assets::get("index.html").expect("the UI is built");
-        file.data = Cow::Borrowed(content.as_bytes());
-        file
+    /// Not an embedded file: the UI is not built when the tests run in the CI.
+    fn respond(path: &str, content: &'static str, request: &HeaderMap) -> Response {
+        let mut hash = [0; 32];
+        hash[..8].copy_from_slice(&(content.len() as u64).to_le_bytes());
+        file_response(path, hash, Cow::Borrowed(content.as_bytes()), request)
     }
 
     fn request(name: header::HeaderName, value: &'static str) -> HeaderMap {
@@ -197,7 +202,7 @@ mod tests {
     async fn text_is_compressed_when_the_browser_accepts_it() {
         let text: &'static str = Box::leak("rustatio ".repeat(1000).into_boxed_str());
         let accepts = request(header::ACCEPT_ENCODING, "br, gzip;q=0.8");
-        let response = file_response("assets/app-abc.js", file(text), &accepts);
+        let response = respond("assets/app-abc.js", text, &accepts);
         assert_eq!(response.headers()[header::CONTENT_ENCODING], "gzip");
         assert_eq!(response.headers()[header::VARY], "accept-encoding");
         let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("body");
@@ -207,11 +212,11 @@ mod tests {
             .expect("valid gzip");
         assert_eq!(plain, text);
 
-        let plain = file_response("assets/app-abc.js", file(text), &HeaderMap::new());
+        let plain = respond("assets/app-abc.js", text, &HeaderMap::new());
         assert!(!plain.headers().contains_key(header::CONTENT_ENCODING));
-        let image = file_response("icon.png", file(text), &accepts);
+        let image = respond("icon.png", text, &accepts);
         assert!(!image.headers().contains_key(header::CONTENT_ENCODING));
-        let small = file_response("assets/tiny-abc.js", file("1"), &accepts);
+        let small = respond("assets/tiny-abc.js", "1", &accepts);
         assert!(!small.headers().contains_key(header::CONTENT_ENCODING));
     }
 
@@ -226,16 +231,16 @@ mod tests {
     #[test]
     fn hashed_files_are_kept_and_the_others_revalidated() {
         let none = HeaderMap::new();
-        let asset = file_response("assets/app-abc.js", file("x"), &none);
+        let asset = respond("assets/app-abc.js", "x", &none);
         assert_eq!(asset.headers()[header::CACHE_CONTROL], CACHE_FOREVER);
-        let index = file_response("index.html", file("x"), &none);
+        let index = respond("index.html", "x", &none);
         assert_eq!(index.headers()[header::CACHE_CONTROL], CACHE_REVALIDATE);
 
         let mut again = HeaderMap::new();
         again.insert(header::IF_NONE_MATCH, index.headers()[header::ETAG].clone());
-        let response = file_response("index.html", file("x"), &again);
+        let response = respond("index.html", "x", &again);
         assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
         let changed = request(header::IF_NONE_MATCH, "W/\"other\"");
-        assert_eq!(file_response("index.html", file("x"), &changed).status(), StatusCode::OK);
+        assert_eq!(respond("index.html", "x", &changed).status(), StatusCode::OK);
     }
 }
