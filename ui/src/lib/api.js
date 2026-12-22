@@ -1,3 +1,4 @@
+import { coalesceSummaries } from './core/summaryCoalescer.js';
 import { createEventStream } from './serverStream.js';
 import {
   browserStorage,
@@ -362,7 +363,17 @@ export async function listenToLogs(callback) {
 // Instance events subscription (for real-time sync)
 // Server mode: SSE for watch folder events and pushed summaries
 // Tauri mode: listens for restored instances plus scheduler summaries/deletions.
+// Bursts of summaries are grouped (see coalesceSummaries).
 export function listenToInstanceEvents(callback) {
+  const live = coalesceSummaries(callback);
+  const unsubscribe = subscribeInstanceEvents(live.push);
+  return () => {
+    unsubscribe();
+    live.stop();
+  };
+}
+
+function subscribeInstanceEvents(callback) {
   if (isTauri) {
     let disposed = false;
     const unlisteners = [];
