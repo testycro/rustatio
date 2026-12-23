@@ -1959,7 +1959,7 @@ mod tests {
         // earlier only sends its own change
         let page = serde_json::json!({ "progressive_rates": true, "target_upload_rate": 50 });
         let (_, failed) = state.bulk_update_configs(vec![("a".to_string(), page)]).await;
-        assert!(failed.is_empty());
+        assert_eq!(failed, Vec::new());
         let daemon = serde_json::json!({ "upload_rate": 0 });
         assert!(state.change_instance_config("a", &daemon).await.is_ok());
         assert!(state

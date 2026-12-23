@@ -8,6 +8,7 @@ import {
   normalizeAnnounceUrl,
   patchToConfig,
 } from './statsModel.js';
+import { formatLongDuration } from '../core/format.js';
 import {
   DEFAULT_STATS_SETTINGS,
   kbpsToMbps,
@@ -162,4 +163,13 @@ test('a saved stop ratio of 5 is only kept when it was chosen', () => {
   assert.equal(readStatsSettings('{"maxStopRatio":3}').maxStopRatio, 3);
   assert.equal(readStatsSettings(null).maxStopRatio, 2);
   assert.equal(readStatsSettings(serializeStatsSettings({ maxStopRatio: 5 })).maxStopRatio, 5);
+});
+
+test('the duration is read from the backend and written in two units', () => {
+  const server = serverInstance('1');
+  server.stats.elapsed_time = { secs: 273_900, nanos: 5 };
+  assert.equal(fromServerInstance(server).seconds, 273_900);
+  assert.equal(formatLongDuration(273_900), '3 d 4 h');
+  assert.equal(formatLongDuration(3_720), '1 h 2 min');
+  assert.equal(formatLongDuration(undefined), '0 min');
 });

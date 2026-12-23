@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js';
+
 function formatNumber(value, digits = 1) {
   return parseFloat(value.toFixed(digits));
 }
@@ -33,4 +35,14 @@ export function formatRateCompact(rate) {
   if (rate >= 1000000) return `${formatNumber(rate / 1024 / 1024, 1)}G`;
   if (rate >= 1000) return `${formatNumber(rate / 1024, 1)}M`;
   return `${formatNumber(rate, 1)}K`;
+}
+
+/** Time in the units of the interface language, the two largest ones: "3 d 4 h", "12 min". */
+export function formatLongDuration(seconds) {
+  const minutes = Math.floor(Math.max(0, Number(seconds) || 0) / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return t('{days} d {hours} h', { days, hours: hours % 24 });
+  if (hours > 0) return t('{hours} h {minutes} min', { hours, minutes: minutes % 60 });
+  return t('{minutes} min', { minutes });
 }

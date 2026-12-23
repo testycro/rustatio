@@ -233,22 +233,18 @@ function checkOverdo(instances, ctx) {
       !instance.stopAtSeedTimeEnabled;
     if (!none && !high) continue;
 
-    // The limit applies to the total ratio: on a torrent already past it, it would end the
-    // torrent at once (and the daemon rules may then delete it). Never proposed.
+    const patch = none ? { stopAtRatioEnabled: true, stopAtRatio: max } : { stopAtRatio: max };
+    // The limit applies to the total ratio: a torrent already past it would stop at once. Left
+    // out of the fix, the confirmation lists it apart for the user to decide.
     if (instance.ratio >= lowestStop(instance, max)) {
       const ratio = instance.ratio.toFixed(2);
-      findings.push(
-        finding(instance, t('already at ratio {ratio}: this limit would end it at once', { ratio }))
-      );
+      const message = t('already at ratio {ratio}: this limit would end it at once', { ratio });
+      findings.push({ ...finding(instance, message), stopPatch: patch });
     } else if (none) {
-      findings.push(
-        finding(instance, t('no stop condition'), { stopAtRatioEnabled: true, stopAtRatio: max })
-      );
+      findings.push(finding(instance, t('no stop condition'), patch));
     } else {
       const ratio = instance.stopAtRatio;
-      findings.push(
-        finding(instance, t('stops only at ratio {ratio}', { ratio }), { stopAtRatio: max })
-      );
+      findings.push(finding(instance, t('stops only at ratio {ratio}', { ratio }), patch));
     }
   }
   return { findings };
@@ -298,6 +294,14 @@ export function evaluateDetection(instances, ctx) {
 /** Proposals of one check, one entry per torrent. */
 export function proposalsOf(check) {
   return mergeProposals(check.fixable.map(({ instance, patch }) => ({ instance, patch })));
+}
+
+/** Fixes that would stop their torrent at once: only applied when the user asks for it. */
+export function stoppingOf(checks) {
+  return checks
+    .flatMap(check => check.findings)
+    .filter(entry => entry.stopPatch)
+    .map(({ instance, stopPatch }) => ({ instance, patch: stopPatch }));
 }
 
 /**

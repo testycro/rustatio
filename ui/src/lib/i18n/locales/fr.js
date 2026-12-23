@@ -694,8 +694,6 @@ export default {
   'Avg download': 'Téléchargement moy.',
   'Session ratio': 'Ratio de session',
   'Failed to load instances.': 'Échec du chargement des instances.',
-  '{label}\n\n{count} torrent(s) will be updated. Continue?':
-    '{label}\n\n{count} torrent(s) seront mis à jour. Continuer ?',
   '{count} torrent(s) could not be updated: {error}':
     "{count} torrent(s) n'ont pas pu être mis à jour : {error}",
   'unknown error': 'erreur inconnue',
@@ -706,8 +704,6 @@ export default {
   'Reduce the rates so each announce URL stays under the limit.':
     "Réduire les débits pour que chaque URL d'announce reste sous la limite.",
   'Enable rate randomization.': 'Activer la randomisation des débits.',
-  'Enable progressive rates (starting at half of the configured rate).':
-    'Activer les débits progressifs (à partir de la moitié du débit configuré).',
   'Shift the round rates by a few KB/s.': 'Décaler les débits ronds de quelques Ko/s.',
   'Mark the torrents as complete (100%).': 'Marquer les torrents comme terminés (100 %).',
   'Stop at ratio {maxStopRatio}.': 'Arrêter au ratio {maxStopRatio}.',
@@ -765,6 +761,18 @@ export default {
     "déjà au ratio {ratio} : cette limite l'arrêterait aussitôt",
   'no stop condition': "aucune condition d'arrêt",
   'stops only at ratio {ratio}': "ne s'arrête qu'au ratio {ratio}",
+  Changes: 'Changements',
+  '{count} torrent(s) already past the limit would stop at once.':
+    "{count} torrent(s) déjà au-delà de la limite s'arrêteraient aussitôt.",
+  'Stop these torrents too': 'Arrêter aussi ces torrents',
+  '{count} torrent(s) will be updated:': '{count} torrent(s) seront mis à jour :',
+  'Apply to {count} torrent(s)': 'Appliquer à {count} torrent(s)',
+  'Review {length}': 'Examiner {length}',
+  '{days} d {hours} h': '{days} j {hours} h',
+  '{hours} h {minutes} min': '{hours} h {minutes} min',
+  '{minutes} min': '{minutes} min',
+  'Enable progressive rates (from half of the configured rate up to it).':
+    "Activer les débits progressifs (de la moitié du débit réglé jusqu'à ce débit).",
   '{length} torrent(s) concerned': '{length} torrent(s) concerné(s)',
   'Fix {length}': 'Corriger {length}',
   Problem: 'Problème',

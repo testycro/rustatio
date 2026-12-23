@@ -53,6 +53,7 @@ function common(base, config, stats, torrent) {
     uploaded,
     downloaded: toNumber(stats?.downloaded),
     size,
+    seconds: toNumber(stats?.elapsed_time?.secs ?? stats?.elapsed_time),
     ratio: size > 0 ? uploaded / size : toNumber(stats?.ratio),
     currentUp: toNumber(stats?.current_upload_rate),
     currentDown: toNumber(stats?.current_download_rate),

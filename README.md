@@ -289,7 +289,7 @@ handle_path /rustatio/* {
 
 ## Statistics page
 
-The **Statistics** entry of the left menu gives a global view of all your torrents (key figures, trackers, clients, states, top uploads, with the same colors as the grid) and checks them for anything a tracker could find suspicious. Nothing is changed until you press a **Fix** button, and a confirmation shows how many torrents will be updated.
+The **Statistics** entry of the left menu gives a global view of all your torrents (key figures, trackers, clients, states, top uploads, with the same colors as the grid) and checks them for anything a tracker could find suspicious. Nothing is changed until you press a **Fix** button, and a confirmation lists every torrent with its ratio, its seed time and what changes (old and new values).
 
 **Detection tips.** Every torrent is checked against the guidelines of *Settings > Detection tips*. Each tip keeps its level (**Critical**, **Important**, **Recommended**) and its color everywhere. A tip that fails lists the torrents concerned, the problem and what the fix would change.
 
@@ -302,7 +302,7 @@ The **Statistics** entry of the left menu gives a global view of all your torren
 | Use Progressive Rates | Recommended | Torrents without progressive rates, including those at 0 KB/s, or that climb although their rate is 0 | Enable progressive rates, from half of the configured rate up to it (configured rate unchanged) |
 | Avoid Round Numbers | Recommended | Rates that are multiples of 5 (such as 50 or 100 KB/s) on torrents whose randomization is off or under 5 % | Lower the rate by 1 to 4 KB/s (always the same value for a torrent) |
 | Match Completion State | Recommended | Torrents under 100 % that upload but never download (stuck at the same percentage) | Mark them as complete |
-| Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (2 by default); torrents already past it are only listed, since the limit applies to the total ratio and would end them at once |
+| Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (2 by default); torrents already past it would stop at once: the confirmation lists them apart and leaves them alone unless you tick the box |
 
 **Fix all** applies every fix in one pass, each one on top of the previous ones (so the rates are reduced last, once they are progressive and non-round). Torrents with a problem are also marked in the *Top uploaded torrents* table. The consistency check and the bandwidth table below keep their detailed view, with the same level badge.
 

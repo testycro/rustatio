@@ -685,8 +685,6 @@ export default {
   'Avg download': 'Ср. загрузка',
   'Session ratio': 'Рейтинг сессии',
   'Failed to load instances.': 'Не удалось загрузить экземпляры.',
-  '{label}\n\n{count} torrent(s) will be updated. Continue?':
-    '{label}\n\nБудет обновлено torrent: {count}. Продолжить?',
   '{count} torrent(s) could not be updated: {error}':
     'Не удалось обновить torrent ({count}): {error}',
   'unknown error': 'неизвестная ошибка',
@@ -697,8 +695,6 @@ export default {
   'Reduce the rates so each announce URL stays under the limit.':
     'Снизить скорости, чтобы каждый URL анонса оставался в пределах лимита.',
   'Enable rate randomization.': 'Включить случайные скорости.',
-  'Enable progressive rates (starting at half of the configured rate).':
-    'Включить постепенные скорости (начиная с половины заданной скорости).',
   'Shift the round rates by a few KB/s.': 'Сдвинуть круглые значения скоростей на несколько КБ/с.',
   'Mark the torrents as complete (100%).': 'Пометить torrent как завершённые (100%).',
   'Stop at ratio {maxStopRatio}.': 'Остановить при рейтинге {maxStopRatio}.',
@@ -755,6 +751,18 @@ export default {
     'рейтинг уже {ratio}: этот лимит сразу остановит его',
   'no stop condition': 'нет условия остановки',
   'stops only at ratio {ratio}': 'остановится только при рейтинге {ratio}',
+  Changes: 'Изменения',
+  '{count} torrent(s) already past the limit would stop at once.':
+    '{count} torrent уже превысили лимит и сразу остановятся.',
+  'Stop these torrents too': 'Остановить и эти торренты',
+  '{count} torrent(s) will be updated:': 'Будет обновлено torrent: {count}',
+  'Apply to {count} torrent(s)': 'Применить к {count} torrent',
+  'Review {length}': 'Проверить {length}',
+  '{days} d {hours} h': '{days} д {hours} ч',
+  '{hours} h {minutes} min': '{hours} ч {minutes} мин',
+  '{minutes} min': '{minutes} мин',
+  'Enable progressive rates (from half of the configured rate up to it).':
+    'Включить плавные скорости (от половины заданной скорости до неё).',
   '{length} torrent(s) concerned': 'Затронуто torrent: {length}',
   'Fix {length}': 'Исправить: {length}',
   Problem: 'Проблема',

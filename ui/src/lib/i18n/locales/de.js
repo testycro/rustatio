@@ -693,8 +693,6 @@ export default {
   'Avg download': 'Ø Download',
   'Session ratio': 'Sitzungs-Ratio',
   'Failed to load instances.': 'Instanzen konnten nicht geladen werden.',
-  '{label}\n\n{count} torrent(s) will be updated. Continue?':
-    '{label}\n\n{count} Torrent(s) werden aktualisiert. Fortfahren?',
   '{count} torrent(s) could not be updated: {error}':
     '{count} Torrent(s) konnten nicht aktualisiert werden: {error}',
   'unknown error': 'unbekannter Fehler',
@@ -705,8 +703,6 @@ export default {
   'Reduce the rates so each announce URL stays under the limit.':
     'Raten senken, damit jede Announce-URL unter dem Limit bleibt.',
   'Enable rate randomization.': 'Ratenvariation aktivieren.',
-  'Enable progressive rates (starting at half of the configured rate).':
-    'Progressive Raten aktivieren (beginnend bei der Hälfte der konfigurierten Rate).',
   'Shift the round rates by a few KB/s.': 'Runde Raten um einige KB/s verschieben.',
   'Mark the torrents as complete (100%).': 'Torrents als abgeschlossen markieren (100 %).',
   'Stop at ratio {maxStopRatio}.': 'Bei Ratio {maxStopRatio} stoppen.',
@@ -765,6 +761,18 @@ export default {
     'bereits bei Ratio {ratio}: dieses Limit würde ihn sofort beenden',
   'no stop condition': 'keine Stoppbedingung',
   'stops only at ratio {ratio}': 'stoppt erst bei Ratio {ratio}',
+  Changes: 'Änderungen',
+  '{count} torrent(s) already past the limit would stop at once.':
+    '{count} Torrent(s) über dem Limit würden sofort gestoppt.',
+  'Stop these torrents too': 'Diese Torrents ebenfalls stoppen',
+  '{count} torrent(s) will be updated:': '{count} Torrent(s) werden aktualisiert:',
+  'Apply to {count} torrent(s)': 'Auf {count} Torrent(s) anwenden',
+  'Review {length}': '{length} prüfen',
+  '{days} d {hours} h': '{days} T {hours} h',
+  '{hours} h {minutes} min': '{hours} h {minutes} min',
+  '{minutes} min': '{minutes} min',
+  'Enable progressive rates (from half of the configured rate up to it).':
+    'Progressive Raten aktivieren (von der Hälfte der eingestellten Rate bis zu ihr).',
   '{length} torrent(s) concerned': '{length} Torrent(s) betroffen',
   'Fix {length}': '{length} korrigieren',
   Problem: 'Problem',

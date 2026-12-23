@@ -8,6 +8,7 @@ import {
   isRoundRate,
   proposalsOf,
   proposeAllFixes,
+  stoppingOf,
   summarize,
   worstImportances,
 } from './detection.js';
@@ -273,7 +274,7 @@ test('completion looks at the rate reached, not only the starting one', () => {
   assert.equal(byId(evaluateDetection([instance], ctx), 'completion').findings.length, 0);
 });
 
-test('a stop ratio is never proposed to a torrent already past it', () => {
+test('a torrent already past the stop ratio is listed apart', () => {
   const past = clean({ id: 'past', stopAtRatioEnabled: false, ratio: 7.2 });
   // Drawn between 4.5 and 5.5: 4.6 could already be past it
   const near = clean({ id: 'near', stopAtRatio: 9, randomizeRatio: true, ratio: 4.6 });
@@ -283,6 +284,13 @@ test('a stop ratio is never proposed to a torrent already past it', () => {
   assert.deepEqual(
     check.fixable.map(({ instance }) => instance.id),
     ['below']
+  );
+  assert.deepEqual(
+    stoppingOf([check]).map(({ instance, patch }) => [instance.id, patch]),
+    [
+      ['past', { stopAtRatioEnabled: true, stopAtRatio: 5 }],
+      ['near', { stopAtRatio: 5 }],
+    ]
   );
   const all = proposeAllFixes([past, near, below], ctx);
   assert.deepEqual(

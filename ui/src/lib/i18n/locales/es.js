@@ -693,8 +693,6 @@ export default {
   'Avg download': 'Descarga prom.',
   'Session ratio': 'Ratio de sesión',
   'Failed to load instances.': 'Error al cargar las instancias.',
-  '{label}\n\n{count} torrent(s) will be updated. Continue?':
-    '{label}\n\nSe actualizarán {count} torrent(s). ¿Continuar?',
   '{count} torrent(s) could not be updated: {error}':
     'No se pudieron actualizar {count} torrent(s): {error}',
   'unknown error': 'error desconocido',
@@ -705,8 +703,6 @@ export default {
   'Reduce the rates so each announce URL stays under the limit.':
     'Reducir las velocidades para que cada URL de announce quede por debajo del límite.',
   'Enable rate randomization.': 'Activar la aleatorización de velocidades.',
-  'Enable progressive rates (starting at half of the configured rate).':
-    'Activar velocidades progresivas (a partir de la mitad de la velocidad configurada).',
   'Shift the round rates by a few KB/s.': 'Desplazar las velocidades redondas unos KB/s.',
   'Mark the torrents as complete (100%).': 'Marcar los torrents como completos (100 %).',
   'Stop at ratio {maxStopRatio}.': 'Detener al ratio {maxStopRatio}.',
@@ -765,6 +761,18 @@ export default {
     'ya en ratio {ratio}: este límite lo detendría de inmediato',
   'no stop condition': 'sin condición de parada',
   'stops only at ratio {ratio}': 'solo se detiene en ratio {ratio}',
+  Changes: 'Cambios',
+  '{count} torrent(s) already past the limit would stop at once.':
+    '{count} torrent(s) que ya superan el límite se detendrían de inmediato.',
+  'Stop these torrents too': 'Detener también estos torrents',
+  '{count} torrent(s) will be updated:': 'Se actualizarán {count} torrent(s):',
+  'Apply to {count} torrent(s)': 'Aplicar a {count} torrent(s)',
+  'Review {length}': 'Revisar {length}',
+  '{days} d {hours} h': '{days} d {hours} h',
+  '{hours} h {minutes} min': '{hours} h {minutes} min',
+  '{minutes} min': '{minutes} min',
+  'Enable progressive rates (from half of the configured rate up to it).':
+    'Activar las velocidades progresivas (de la mitad de la velocidad configurada hasta ella).',
   '{length} torrent(s) concerned': '{length} torrent(s) afectado(s)',
   'Fix {length}': 'Corregir {length}',
   Problem: 'Problema',

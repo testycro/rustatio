@@ -18,10 +18,12 @@
     evaluateDetection,
     proposalsOf,
     proposeAllFixes,
+    stoppingOf,
     summarize,
     worstImportances,
   } from '$lib/stats/detection.js';
   import { importanceText } from '$lib/stats/detectionTips.js';
+  import FixDialog from './FixDialog.svelte';
   import ImportanceBadge from '../common/ImportanceBadge.svelte';
   import { kbpsToMbps, settingsToLimits, statsSettings } from '$lib/stats/statsSettings.js';
   import {
@@ -115,28 +117,47 @@
     if (Number.isFinite(value) && value > 0) updateSetting(key, value);
   }
 
-  // `propose` gives the proposals from the instances shown at the time of the call
-  async function applyProposals(propose, label) {
-    const asked = mergeProposals(propose());
-    if (asked.length === 0 || applying) return;
-    if (
-      !confirm(
-        t('{label}\n\n{count} torrent(s) will be updated. Continue?', {
-          label,
-          count: asked.length,
-        })
-      )
-    )
-      return;
+  // Confirmation being shown: what is asked, and how to work it out again
+  let request = $state.raw(null);
 
+  // `propose` and `stops` give the fixes, and those that would stop their torrent at once, from
+  // the instances shown at the time of the call
+  function askFix(label, propose, stops = () => []) {
+    const fixes = mergeProposals(propose());
+    const stopping = mergeProposals(stops());
+    if (applying || fixes.length + stopping.length === 0) return;
+    request = { label, fixes, stopping, propose, stops };
+  }
+
+  async function applyRequest(includeStopping) {
+    const { fixes, stopping, propose, stops } = request;
+    request = null;
     applying = true;
     notice = { tone: 'info', text: '' };
     try {
       // The daemon may have changed or deleted torrents since the page was read: the fixes are
       // worked out again from the current settings, for the confirmed torrents only
       if (!(await load())) return;
-      const confirmed = new Set(asked.map(({ instance }) => instance.id));
-      const merged = mergeProposals(propose()).filter(({ instance }) => confirmed.has(instance.id));
+      const among = list => {
+        const ids = new Set(list.map(({ instance }) => instance.id));
+        return ({ instance }) => ids.has(instance.id);
+      };
+      const shown = new Map(
+        mergeProposals([...fixes, ...(includeStopping ? stopping : [])]).map(
+          ({ instance, patch }) => [instance.id, patch]
+        )
+      );
+      const merged = mergeProposals([
+        ...propose().filter(among(fixes)),
+        ...(includeStopping ? stops().filter(among(stopping)) : []),
+      ])
+        // Nothing that was not listed: a change that has become necessary since is left for later
+        .map(({ instance, patch }) => {
+          const listed = shown.get(instance.id) ?? {};
+          const kept = Object.entries(patch).filter(([key]) => key in listed);
+          return { instance, patch: Object.fromEntries(kept) };
+        })
+        .filter(({ patch }) => Object.keys(patch).length > 0);
       const result =
         merged.length > 0
           ? await api.bulkUpdateConfigs(
@@ -174,36 +195,36 @@
 
   // Without a key: every announce URL
   const fixConsistency = key =>
-    applyProposals(
-      () => consistency.filter(group => !key || group.key === key).flatMap(group => group.issues),
-      t('Align client and port with the majority of each announce URL.')
+    askFix(t('Align client and port with the majority of each announce URL.'), () =>
+      consistency.filter(group => !key || group.key === key).flatMap(group => group.issues)
     );
   const fixBandwidth = key =>
-    applyProposals(
-      () => overBandwidth.filter(group => !key || group.key === key).flatMap(g => g.patches),
-      t('Reduce the rates so each announce URL stays under the limit.')
+    askFix(t('Reduce the rates so each announce URL stays under the limit.'), () =>
+      overBandwidth.filter(group => !key || group.key === key).flatMap(group => group.patches)
     );
 
   const fixLabels = {
-    history: t('Align client and port with the majority of each announce URL.'),
-    rates: t('Reduce the rates so each announce URL stays under the limit.'),
-    randomize: t('Enable rate randomization.'),
-    progressive: t('Enable progressive rates (starting at half of the configured rate).'),
-    round: t('Shift the round rates by a few KB/s.'),
-    completion: t('Mark the torrents as complete (100%).'),
+    history: () => t('Align client and port with the majority of each announce URL.'),
+    rates: () => t('Reduce the rates so each announce URL stays under the limit.'),
+    randomize: () => t('Enable rate randomization.'),
+    progressive: () => t('Enable progressive rates (from half of the configured rate up to it).'),
+    round: () => t('Shift the round rates by a few KB/s.'),
+    completion: () => t('Mark the torrents as complete (100%).'),
     overdo: () => t('Stop at ratio {maxStopRatio}.', { maxStopRatio: settings.maxStopRatio }),
   };
   const fixDetection = id => {
-    const label = fixLabels[id];
-    return applyProposals(
-      () => proposalsOf(detection.find(check => check.id === id)),
-      typeof label === 'function' ? label() : label
+    const checks = () => detection.filter(check => check.id === id);
+    askFix(
+      fixLabels[id](),
+      () => checks().flatMap(proposalsOf),
+      () => stoppingOf(checks())
     );
   };
   const fixEverything = () =>
-    applyProposals(
+    askFix(
+      t('Apply every fix of the detection tips.'),
       () => proposeAllFixes(statsInstances, detectionContext),
-      t('Apply every fix of the detection tips.')
+      () => stoppingOf(detection)
     );
 
   const toneClass = {
@@ -408,7 +429,7 @@
                 OK
               {/if}
             </span>
-            {#if check.fixable.length > 0}
+            {#if check.fixable.length + stoppingOf([check]).length > 0}
               <Button
                 variant="outline"
                 size="sm"
@@ -419,7 +440,9 @@
                 disabled={applying}
               >
                 <Wrench size={12} />
-                {t('Fix {length}', { length: check.fixable.length })}
+                {check.fixable.length > 0
+                  ? t('Fix {length}', { length: check.fixable.length })
+                  : t('Review {length}', { length: stoppingOf([check]).length })}
               </Button>
             {/if}
           </summary>
@@ -816,3 +839,7 @@
     {/if}
   </section>
 </div>
+
+{#if request}
+  <FixDialog {request} onCancel={() => (request = null)} onConfirm={applyRequest} />
+{/if}
