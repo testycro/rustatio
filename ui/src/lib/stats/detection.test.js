@@ -372,3 +372,23 @@ test('fixing everything converges for any mix of torrents', () => {
     }
   }
 });
+
+test('a seed time or an upload limit does not replace the ratio limit', () => {
+  const check = byId(
+    evaluateDetection(
+      [
+        clean({ id: 'time', stopAtRatio: 2, stopAtSeedTimeEnabled: true, ratio: 0.8 }),
+        clean({ id: 'size', stopAtRatio: 2, stopAtUploadedEnabled: true, ratio: 0.8 }),
+      ],
+      { ...ctx, maxStopRatio: 1.5 }
+    ),
+    'overdo'
+  );
+  assert.deepEqual(
+    check.fixable.map(({ instance, patch }) => [instance.id, patch]),
+    [
+      ['time', { stopAtRatio: 1.5 }],
+      ['size', { stopAtRatio: 1.5 }],
+    ]
+  );
+});

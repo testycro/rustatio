@@ -760,7 +760,7 @@ export default {
   'already at ratio {ratio}: this limit would end it at once':
     'bereits bei Ratio {ratio}: dieses Limit würde ihn sofort beenden',
   'no stop condition': 'keine Stoppbedingung',
-  'stops only at ratio {ratio}': 'stoppt erst bei Ratio {ratio}',
+  'ratio limit is {ratio}': 'Ratio-Limit liegt bei {ratio}',
   Changes: 'Änderungen',
   '{count} torrent(s) already past the limit would stop at once.':
     '{count} Torrent(s) über dem Limit würden sofort gestoppt.',

@@ -760,7 +760,7 @@ export default {
   'already at ratio {ratio}: this limit would end it at once':
     'ya en ratio {ratio}: este límite lo detendría de inmediato',
   'no stop condition': 'sin condición de parada',
-  'stops only at ratio {ratio}': 'solo se detiene en ratio {ratio}',
+  'ratio limit is {ratio}': 'límite de ratio en {ratio}',
   Changes: 'Cambios',
   '{count} torrent(s) already past the limit would stop at once.':
     '{count} torrent(s) que ya superan el límite se detendrían de inmediato.',

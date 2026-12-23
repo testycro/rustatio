@@ -750,7 +750,7 @@ export default {
   'already at ratio {ratio}: this limit would end it at once':
     'рейтинг уже {ratio}: этот лимит сразу остановит его',
   'no stop condition': 'нет условия остановки',
-  'stops only at ratio {ratio}': 'остановится только при рейтинге {ratio}',
+  'ratio limit is {ratio}': 'лимит рейтинга: {ratio}',
   Changes: 'Изменения',
   '{count} torrent(s) already past the limit would stop at once.':
     '{count} torrent уже превысили лимит и сразу остановятся.',

@@ -226,11 +226,9 @@ function checkOverdo(instances, ctx) {
   const findings = [];
   for (const instance of instances) {
     const none = !hasStopCondition(instance);
-    const high =
-      instance.stopAtRatioEnabled &&
-      instance.stopAtRatio > max &&
-      !instance.stopAtUploadedEnabled &&
-      !instance.stopAtSeedTimeEnabled;
+    // The torrent stops at the first condition it meets: a seed time or an upload limit does not
+    // keep its ratio under the limit
+    const high = instance.stopAtRatioEnabled && instance.stopAtRatio > max;
     if (!none && !high) continue;
 
     const patch = none ? { stopAtRatioEnabled: true, stopAtRatio: max } : { stopAtRatio: max };
@@ -244,7 +242,7 @@ function checkOverdo(instances, ctx) {
       findings.push(finding(instance, t('no stop condition'), patch));
     } else {
       const ratio = instance.stopAtRatio;
-      findings.push(finding(instance, t('stops only at ratio {ratio}', { ratio }), patch));
+      findings.push(finding(instance, t('ratio limit is {ratio}', { ratio }), patch));
     }
   }
   return { findings };
