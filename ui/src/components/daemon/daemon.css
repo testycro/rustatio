@@ -165,6 +165,7 @@
   }
 }
 .dm-wf-tool {
+  border-radius: var(--radius-md);
   display: flex;
   width: 100%;
   align-items: center;
@@ -193,6 +194,7 @@
 }
 
 .wf-block {
+  border-radius: var(--radius-md);
   --tone: var(--wf-cond);
   width: 230px;
   padding: 0.5rem 0.625rem;
@@ -223,6 +225,7 @@
   overflow-wrap: anywhere;
 }
 .wf-order {
+  border-radius: var(--radius-sm);
   padding: 0 0.3rem;
   border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
   color: var(--tone);

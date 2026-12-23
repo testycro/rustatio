@@ -67,7 +67,7 @@
       padding: [12, 16],
       textStyle: {
         color: theme.textStrong,
-        fontSize: 12,
+        fontSize: 13,
       },
       axisPointer: {
         type: 'line',
@@ -82,7 +82,7 @@
       },
       formatter: function (params) {
         const timeLabel = params[0].axisValue;
-        let result = `<div style="font-size: 11px; color: ${theme.text}; margin-bottom: 8px; font-weight: 500;">${timeLabel}</div>`;
+        let result = `<div style="font-size: 12px; color: ${theme.text}; margin-bottom: 8px; font-weight: 500;">${timeLabel}</div>`;
         result += '<div style="display: flex; flex-direction: column; gap: 6px;">';
         params.forEach(param => {
           const value = param.value.toFixed(2);
@@ -91,9 +91,9 @@
           result += `<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px;">
             <div style="display: flex; align-items: center; gap: 8px;">
               <span style="width: 8px; height: 8px; border-radius: 2px; background: ${color};"></span>
-              <span style="font-size: 12px; color: ${theme.text};">${param.seriesName}</span>
+              <span style="font-size: 13px; color: ${theme.text};">${param.seriesName}</span>
             </div>
-            <span style="font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;">${value}${unit}</span>
+            <span style="font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;">${value}${unit}</span>
           </div>`;
         });
         result += '</div>';
@@ -116,7 +116,7 @@
         axisTick: { show: false },
         axisLabel: {
           color: theme.text,
-          fontSize: 10,
+          fontSize: 11,
           margin: 8,
           interval: Math.max(0, Math.floor(timeLabels.length / 6) - 1),
         },
@@ -138,7 +138,7 @@
         axisTick: { show: false },
         axisLabel: {
           color: theme.text,
-          fontSize: 10,
+          fontSize: 11,
           margin: 8,
           formatter: value => (value >= 1000 ? (value / 1000).toFixed(1) + 'k' : value.toFixed(0)),
         },
@@ -154,7 +154,7 @@
         axisTick: { show: false },
         axisLabel: {
           color: theme.text,
-          fontSize: 10,
+          fontSize: 11,
           margin: 8,
           formatter: value => value.toFixed(1),
         },
@@ -243,7 +243,7 @@
         handleSize: '80%',
         handleStyle: { color: COLORS.primary, borderColor: COLORS.primary },
         moveHandleStyle: { color: COLORS.primary },
-        textStyle: { color: theme.text, fontSize: 10 },
+        textStyle: { color: theme.text, fontSize: 11 },
         brushSelect: false,
         emphasis: {
           handleStyle: { color: COLORS.primary, borderColor: COLORS.primary },

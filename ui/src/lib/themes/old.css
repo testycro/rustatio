@@ -6,10 +6,9 @@
  * - Old Dark: the former dark theme (slate greys, indigo primary)
  * - Old Light: the former light theme (cool greys, indigo primary)
  *
- * Besides the palette, each block restores the geometry of the previous UI:
- * Tailwind's default rounded corners and soft shadows, which the current
- * default themes flatten to a square, shadowless panel language (see @theme in
- * ui/src/app.css).
+ * Besides the palette, each block restores the soft shadows of the previous UI,
+ * which the current default themes leave out. Rounded corners are the same for
+ * every theme (see @theme in ui/src/app.css).
  */
 
 /* ========================================
@@ -42,17 +41,6 @@
   --color-stat-ratio: hsl(38 80% 62%);
   --color-stat-leecher: #e8393f;
   --color-stat-danger: #c41e3a;
-
-  /* Soft geometry of the previous UI (Tailwind defaults) */
-  --radius: 0.5rem;
-  --radius-xs: 0.125rem;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-  --radius-3xl: 1.5rem;
-  --radius-4xl: 2rem;
 
   /* Soft elevation of the previous UI (Tailwind defaults) */
   --shadow-2xs: 0 1px rgb(0 0 0 / 0.05);
@@ -94,17 +82,6 @@
   --color-stat-ratio: hsl(38 80% 42%);
   --color-stat-leecher: #dc171e;
   --color-stat-danger: #ad0a2d;
-
-  /* Soft geometry of the previous UI (Tailwind defaults) */
-  --radius: 0.5rem;
-  --radius-xs: 0.125rem;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-  --radius-3xl: 1.5rem;
-  --radius-4xl: 2rem;
 
   /* Soft elevation of the previous UI (Tailwind defaults) */
   --shadow-2xs: 0 1px rgb(0 0 0 / 0.05);

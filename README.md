@@ -7,6 +7,7 @@
 > - Tracker errors no longer stop the torrent: it switches to a degraded mode and retries automatically.
 > - Overall progress shown in the grid view instead of download progress.
 > - Old dark and old light theme families.
+> - Built for 1000+ torrents: bulk actions show at once, a tracker that is down no longer delays the others, and the state survives restarts and crashes.
 > - Multiple security fixes and bug fixes (presets, seed time, torrent names in logs, trackers down...).
 > - Micromanagement, updates and restarts are no longer a problem :)
 >
@@ -129,7 +130,7 @@ The images follow the light or dark theme of your browser.
 - **Multilingual**: English, French, Spanish, German and Russian, picked from the browser or system language and changeable in Settings > General (see [Languages](#languages))
 - **Cross-platform**: Linux, Windows, and macOS
 - **Client emulation**: uTorrent, qBittorrent, Transmission, Deluge, BitTorrent, and rTorrent, plus your own client definitions (add, edit, duplicate, import/export)
-- **Multi-instance support**: Run and manage multiple torrents at the same time
+- **Multi-instance support**: Run and manage more than a thousand torrents at the same time
 - **Realistic statistics**: Randomize rates and ratio, or ramp them up progressively
 - **Presets**: Built-in and custom presets, editable, duplicable and importable/exportable (the client is checked on import)
 - **Stop conditions**: Stop automatically at a target ratio, upload/download amount, or seed time

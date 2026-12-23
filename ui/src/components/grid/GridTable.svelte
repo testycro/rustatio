@@ -198,17 +198,17 @@
 
   const columns = [
     { id: 'select', header: '', width: 1.5, sortable: false },
-    { id: 'name', header: t('Name'), width: 14, sortable: true },
-    { id: 'state', header: t('State'), width: 5, sortable: true },
-    { id: 'progress', header: t('Progress'), width: 5.75, sortable: true },
-    { id: 'totalSize', header: t('Size'), width: 4.25, sortable: true },
-    { id: 'uploaded', header: 'UL', width: 4.25, sortable: true },
-    { id: 'downloaded', header: 'DL', width: 4.25, sortable: true },
-    { id: 'ratio', header: t('Ratio'), width: 3, sortable: true },
-    { id: 'currentUploadRate', header: t('UL Rate'), width: 4.75, sortable: true },
-    { id: 'currentDownloadRate', header: t('DL Rate'), width: 4.75, sortable: true },
-    { id: 'seeders', header: 'S/L', width: 3.5, sortable: true },
-    { id: 'tags', header: t('Tags'), width: 4.75, sortable: false },
+    { id: 'name', header: t('Name'), width: 15.5, sortable: true },
+    { id: 'state', header: t('State'), width: 5.5, sortable: true },
+    { id: 'progress', header: t('Progress'), width: 6.25, sortable: true },
+    { id: 'totalSize', header: t('Size'), width: 4.75, sortable: true },
+    { id: 'uploaded', header: 'UL', width: 4.75, sortable: true },
+    { id: 'downloaded', header: 'DL', width: 4.75, sortable: true },
+    { id: 'ratio', header: t('Ratio'), width: 3.5, sortable: true },
+    { id: 'currentUploadRate', header: t('UL Rate'), width: 5.75, sortable: true },
+    { id: 'currentDownloadRate', header: t('DL Rate'), width: 5.75, sortable: true },
+    { id: 'seeders', header: 'S/L', width: 4, sortable: true },
+    { id: 'tags', header: t('Tags'), width: 5.25, sortable: false },
     { id: 'actions', header: '', width: 3, sortable: false },
   ];
 

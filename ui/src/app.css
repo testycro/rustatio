@@ -79,15 +79,16 @@ svg.lucide {
   --color-stat-leecher: light-dark(#cf222e, #f85149);
   --color-stat-danger: light-dark(#a40e26, #da3633);
 
-  /* Square system: the panel language has no soft geometry */
-  --radius-xs: 2px;
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --radius-lg: 2px;
-  --radius-xl: 2px;
-  --radius-2xl: 2px;
-  --radius-3xl: 2px;
-  --radius-4xl: 2px;
+  /* Rounded corners, shared by every theme */
+  --radius: 6px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 24px;
+  --radius-4xl: 32px;
 
   /* No soft elevation: separation comes from 1px borders, not shadows */
   --shadow-2xs: 0 0 0 0 rgb(0 0 0 / 0);
@@ -100,6 +101,15 @@ svg.lucide {
 }
 
 @layer base {
+  /* Boxes, buttons and fields are rounded even without a `rounded-*` class (which still wins) */
+  .border,
+  button,
+  input:not([type='range']),
+  select,
+  textarea {
+    border-radius: var(--radius-md);
+  }
+
   :root,
   :root.light,
   .light {
