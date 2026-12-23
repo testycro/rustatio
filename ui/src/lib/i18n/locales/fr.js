@@ -773,6 +773,25 @@ export default {
   '{minutes} min': '{minutes} min',
   'Enable progressive rates (from half of the configured rate up to it).':
     "Activer les débits progressifs (de la moitié du débit réglé jusqu'à ce débit).",
+  'Recent fixes': 'Corrections récentes',
+  'Can be undone for {hours} hours, from this browser.':
+    'Annulables pendant {hours} h, depuis ce navigateur.',
+  '{count} torrent(s)': '{count} torrent(s)',
+  Undo: 'Annuler la correction',
+  'Undo: {label}': 'Annuler : {label}',
+  'Nothing left to undo: these settings were changed again since, or deleted.':
+    'Plus rien à annuler : ces réglages ont encore changé depuis, ou les torrents ont été supprimés.',
+  '{count} torrent(s) changed again since: these newer values are kept.':
+    '{count} torrent(s) encore modifié(s) depuis : ces nouvelles valeurs sont gardées.',
+  '{count} torrent(s) deleted since: they cannot be brought back.':
+    '{count} torrent(s) supprimé(s) depuis : impossible de les rétablir.',
+  'A torrent stopped since then is not started again.':
+    "Un torrent arrêté (état « Arrêté ») depuis n'est pas redémarré.",
+  'This fix is too large to be undone later.':
+    'Cette correction est trop volumineuse pour pouvoir être annulée ensuite.',
+  'Fix undone on {count} torrent(s).': 'Correction annulée sur {count} torrent(s).',
+  'You can undo this fix for {hours} hours from this page, in this browser. A torrent deleted meanwhile cannot be brought back.':
+    'Vous pourrez annuler cette correction pendant {hours} h depuis cette page, dans ce navigateur. Un torrent supprimé entre-temps ne peut pas être rétabli.',
   '{length} torrent(s) concerned': '{length} torrent(s) concerné(s)',
   'Fix {length}': 'Corriger {length}',
   Problem: 'Problème',

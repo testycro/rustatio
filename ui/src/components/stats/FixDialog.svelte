@@ -7,7 +7,8 @@
   import { describePatch } from '$lib/stats/detection.js';
   import { TriangleAlert } from '@lucide/svelte';
 
-  // `request`: { label, fixes, stopping }, two lists of { instance, patch }. The second one holds
+  // `request`: { label, fixes, stopping, undoHours, notes }: `fixes` and `stopping` are lists of
+  // { instance, patch }. The second one holds
   // the torrents that the fix would stop at once: left alone unless the box is ticked.
   let { request, onCancel, onConfirm } = $props();
 
@@ -95,8 +96,25 @@
       </section>
     {/if}
   </div>
+  {#if request.undoHours || request.notes}
+    <ul class="space-y-0.5 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+      {#each request.notes ?? [] as note (note)}
+        <li>{note}</li>
+      {/each}
+      {#if request.undoHours}
+        <li>
+          {t(
+            'You can undo this fix for {hours} hours from this page, in this browser. A torrent deleted meanwhile cannot be brought back.',
+            { hours: request.undoHours }
+          )}
+        </li>
+      {/if}
+    </ul>
+  {/if}
   <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
-    <Button variant="outline" size="sm" onclick={onCancel}>{t('Cancel')}</Button>
+    <Button variant="outline" size="sm" onclick={onCancel}>
+      {request.undo ? t('Close') : t('Cancel')}
+    </Button>
     <Button size="sm" onclick={() => onConfirm(includeStopping)} disabled={count === 0}>
       {t('Apply to {count} torrent(s)', { count })}
     </Button>

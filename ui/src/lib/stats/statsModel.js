@@ -224,3 +224,18 @@ export function patchToConfig(patch) {
   if ('stopAtRatio' in patch) config.stop_at_ratio = patch.stopAtRatio;
   return config;
 }
+
+/** The other way round: a configuration of the app in the form of a patch, to describe it. */
+export function configToPatch(config) {
+  const patch = {};
+  for (const [key, field] of Object.entries(CONFIG_FIELDS)) {
+    // A setting going back to "not set" has nothing to show
+    if ((config[field] ?? null) !== null) patch[key] = config[field];
+  }
+  if ('client_version' in config) patch.selectedClientVersion = config.client_version ?? '';
+  if ('stop_at_ratio' in config) {
+    patch.stopAtRatioEnabled = config.stop_at_ratio !== null;
+    if (config.stop_at_ratio !== null) patch.stopAtRatio = config.stop_at_ratio;
+  }
+  return patch;
+}

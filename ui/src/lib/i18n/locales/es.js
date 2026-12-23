@@ -773,6 +773,25 @@ export default {
   '{minutes} min': '{minutes} min',
   'Enable progressive rates (from half of the configured rate up to it).':
     'Activar las velocidades progresivas (de la mitad de la velocidad configurada hasta ella).',
+  'Recent fixes': 'Correcciones recientes',
+  'Can be undone for {hours} hours, from this browser.':
+    'Se pueden deshacer durante {hours} h, desde este navegador.',
+  '{count} torrent(s)': '{count} torrent(s)',
+  Undo: 'Deshacer',
+  'Undo: {label}': 'Deshacer: {label}',
+  'Nothing left to undo: these settings were changed again since, or deleted.':
+    'Nada que deshacer: estos ajustes volvieron a cambiar o los torrents se eliminaron.',
+  '{count} torrent(s) changed again since: these newer values are kept.':
+    '{count} torrent(s) modificados después: se conservan los valores nuevos.',
+  '{count} torrent(s) deleted since: they cannot be brought back.':
+    '{count} torrent(s) eliminados después: no se pueden recuperar.',
+  'A torrent stopped since then is not started again.':
+    'Un torrent detenido desde entonces no se vuelve a iniciar.',
+  'This fix is too large to be undone later.':
+    'Esta corrección es demasiado grande para poder deshacerla.',
+  'Fix undone on {count} torrent(s).': 'Corrección deshecha en {count} torrent(s).',
+  'You can undo this fix for {hours} hours from this page, in this browser. A torrent deleted meanwhile cannot be brought back.':
+    'Puedes deshacer esta corrección durante {hours} h desde esta página, en este navegador. Un torrent eliminado entretanto no se puede recuperar.',
   '{length} torrent(s) concerned': '{length} torrent(s) afectado(s)',
   'Fix {length}': 'Corregir {length}',
   Problem: 'Problema',

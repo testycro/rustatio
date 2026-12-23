@@ -11,7 +11,21 @@
   import Select from '$lib/components/ui/select.svelte';
   import StatusBadge from '../common/StatusBadge.svelte';
   import TrackerBadge from '../grid/TrackerBadge.svelte';
-  import { buildStatsInstances, computeOverview, patchToConfig } from '$lib/stats/statsModel.js';
+  import {
+    buildStatsInstances,
+    computeOverview,
+    configToPatch,
+    patchToConfig,
+  } from '$lib/stats/statsModel.js';
+  import {
+    createEntry,
+    loadHistory,
+    planUndo,
+    recordChange,
+    saveHistory,
+    stillUndoable,
+    UNDO_HOURS,
+  } from '$lib/stats/fixHistory.js';
   import { checkBandwidth, findConsistencyIssues, mergeProposals } from '$lib/stats/consistency.js';
   import {
     describePatch,
@@ -33,6 +47,7 @@
     CircleCheck,
     CircleHelp,
     ChevronRight,
+    Undo2,
     Wrench,
   } from '@lucide/svelte';
 
@@ -68,6 +83,9 @@
   let issueCount = $derived(consistency.reduce((sum, group) => sum + group.issues.length, 0));
 
   let lastLoad = 0;
+  // Settings of each torrent as the app gives them: what undoing a fix goes back to
+  let configs = new Map();
+  let history = $state.raw(loadHistory());
 
   // Returns false when the instances could not be read: the page keeps the last known ones
   async function load() {
@@ -79,7 +97,9 @@
       // The app knows every torrent, except in the browser build that keeps them in the store.
       // Elsewhere the store may still hold a torrent that the daemon has just deleted.
       const storeInstances = getRunMode() === 'wasm' ? get(instances) : [];
+      configs = new Map((serverInstances || []).map(inst => [String(inst.id), inst.config]));
       statsInstances = buildStatsInstances(serverInstances || [], storeInstances);
+      history = stillUndoable(history);
       loadError = '';
       return true;
     } catch (error) {
@@ -126,18 +146,56 @@
     const fixes = mergeProposals(propose());
     const stopping = mergeProposals(stops());
     if (applying || fixes.length + stopping.length === 0) return;
-    request = { label, fixes, stopping, propose, stops };
+    // Nothing to go back to in the browser build, that forgets everything anyway
+    request = { label, fixes, stopping, propose, stops, undoHours: configs.size && UNDO_HOURS };
   }
 
-  async function applyRequest(includeStopping) {
-    const { fixes, stopping, propose, stops } = request;
+  /** Runs `work` (which gives the notice to show) with the page locked. */
+  async function locked(work) {
     request = null;
     applying = true;
     notice = { tone: 'info', text: '' };
     try {
-      // The daemon may have changed or deleted torrents since the page was read: the fixes are
-      // worked out again from the current settings, for the confirmed torrents only
-      if (!(await load())) return;
+      // The daemon may have changed or deleted torrents since the page was read
+      if (await load()) notice = await work();
+    } catch (error) {
+      notice = { tone: 'error', text: error?.message || t('Failed to apply the changes.') };
+    } finally {
+      applying = false;
+    }
+  }
+
+  /** Sends `changes` ({ instance, patch, config }) and refreshes the screens. */
+  async function send(changes) {
+    const result =
+      changes.length > 0
+        ? await api.bulkUpdateConfigs(
+            changes.map(({ instance, config }) => ({ id: instance.id, config }))
+          )
+        : null;
+    const failed = result?.failed ?? [];
+    const failedIds = new Set(failed.map(entry => String(entry?.id)));
+    const updated = changes.filter(({ instance }) => !failedIds.has(instance.id));
+    for (const { instance, patch } of updated) {
+      instanceActions.updateInstance(instance.id, patch);
+    }
+    await instanceActions.ensureInstances(updated.map(({ instance }) => instance.id));
+    await gridActions.fetchSummaries();
+    await load();
+    return { failed, failedIds, updated };
+  }
+
+  const failureNotice = failed => ({
+    tone: 'error',
+    text: t('{count} torrent(s) could not be updated: {error}', {
+      count: failed.length,
+      error: failed[0]?.error ?? t('unknown error'),
+    }),
+  });
+
+  function applyFix({ label, fixes, stopping, propose, stops }, includeStopping) {
+    return locked(async () => {
+      // The fixes are worked out again from the current settings, for the confirmed torrents only
       const among = list => {
         const ids = new Set(list.map(({ instance }) => instance.id));
         return ({ instance }) => ids.has(instance.id);
@@ -147,51 +205,106 @@
           ({ instance, patch }) => [instance.id, patch]
         )
       );
-      const merged = mergeProposals([
+      const changes = mergeProposals([
         ...propose().filter(among(fixes)),
         ...(includeStopping ? stops().filter(among(stopping)) : []),
       ])
         // Nothing that was not listed: a change that has become necessary since is left for later
         .map(({ instance, patch }) => {
           const listed = shown.get(instance.id) ?? {};
-          const kept = Object.entries(patch).filter(([key]) => key in listed);
-          return { instance, patch: Object.fromEntries(kept) };
+          const kept = Object.fromEntries(Object.entries(patch).filter(([key]) => key in listed));
+          return { instance, patch: kept, config: patchToConfig(kept) };
         })
-        .filter(({ patch }) => Object.keys(patch).length > 0);
-      const result =
-        merged.length > 0
-          ? await api.bulkUpdateConfigs(
-              merged.map(({ instance, patch }) => ({
-                id: instance.id,
-                config: patchToConfig(patch),
-              }))
-            )
-          : null;
-      const failed = result?.failed ?? [];
-      const failedIds = new Set(failed.map(entry => String(entry?.id)));
-      const updated = merged.filter(({ instance }) => !failedIds.has(instance.id));
-      for (const { instance, patch } of updated) {
-        instanceActions.updateInstance(instance.id, patch);
+        .filter(({ config }) => Object.keys(config).length > 0);
+
+      // Written before sending: a fix whose answer gets lost can still be undone
+      const entry = createEntry(
+        label,
+        changes.map(({ instance, config }) =>
+          recordChange(instance, configs.get(instance.id), config)
+        )
+      );
+      if (entry.changes.length > 0) history = saveHistory([entry, ...history]);
+
+      const { failed, failedIds, updated } = await send(changes);
+      if (failed.length > 0) {
+        const done = { ...entry, changes: entry.changes.filter(({ id }) => !failedIds.has(id)) };
+        history = saveHistory(history.map(item => (item.id === entry.id ? done : item)));
+        return failureNotice(failed);
       }
-      await instanceActions.ensureInstances(updated.map(({ instance }) => instance.id));
-      await gridActions.fetchSummaries();
-      await load();
-      notice =
-        failed.length > 0
-          ? {
-              tone: 'error',
-              text: t('{count} torrent(s) could not be updated: {error}', {
-                count: failed.length,
-                error: failed[0]?.error ?? t('unknown error'),
-              }),
-            }
-          : { tone: 'success', text: t('{count} torrent(s) updated.', { count: updated.length }) };
-    } catch (error) {
-      notice = { tone: 'error', text: error?.message || t('Failed to apply the changes.') };
-    } finally {
-      applying = false;
-    }
+      const text = t('{count} torrent(s) updated.', { count: updated.length });
+      // The browser may have had no room for it
+      const lost = entry.changes.length > 0 && !history.some(item => item.id === entry.id);
+      return {
+        tone: 'success',
+        text: lost ? `${text} ${t('This fix is too large to be undone later.')}` : text,
+      };
+    });
   }
+
+  function undoChanges(entry) {
+    const { restores, gone, kept } = planUndo(entry, configs);
+    const byId = new Map(statsInstances.map(instance => [instance.id, instance]));
+    const changes = restores
+      .filter(({ id }) => byId.has(id))
+      .map(({ id, config }) => ({ instance: byId.get(id), config, patch: configToPatch(config) }));
+    return { changes, gone, kept };
+  }
+
+  function forget(entry) {
+    history = saveHistory(history.filter(item => item.id !== entry.id));
+  }
+
+  function askUndo(entry) {
+    if (applying) return;
+    const { changes, gone, kept } = undoChanges(entry);
+    if (changes.length === 0) {
+      forget(entry);
+      notice = {
+        tone: 'info',
+        text: t('Nothing left to undo: these settings were changed again since, or deleted.'),
+      };
+      return;
+    }
+    request = {
+      label: t('Undo: {label}', { label: entry.label }),
+      undo: entry,
+      fixes: changes,
+      stopping: [],
+      notes: [
+        ...(kept > 0
+          ? [
+              t('{count} torrent(s) changed again since: these newer values are kept.', {
+                count: kept,
+              }),
+            ]
+          : []),
+        ...(gone > 0
+          ? [t('{count} torrent(s) deleted since: they cannot be brought back.', { count: gone })]
+          : []),
+        t('A torrent stopped since then is not started again.'),
+      ],
+    };
+  }
+
+  function applyUndo({ undo, fixes }) {
+    return locked(async () => {
+      const confirmed = new Set(fixes.map(({ instance }) => instance.id));
+      const changes = undoChanges(undo).changes.filter(({ instance }) =>
+        confirmed.has(instance.id)
+      );
+      const { failed, updated } = await send(changes);
+      if (failed.length > 0) return failureNotice(failed);
+      forget(undo);
+      return {
+        tone: 'success',
+        text: t('Fix undone on {count} torrent(s).', { count: updated.length }),
+      };
+    });
+  }
+
+  const confirmRequest = includeStopping =>
+    request.undo ? applyUndo(request) : applyFix(request, includeStopping);
 
   // Without a key: every announce URL
   const fixConsistency = key =>
@@ -367,6 +480,41 @@
       </label>
     </div>
   </section>
+
+  <!-- Recent fixes -->
+  {#if history.length > 0}
+    <section class={cardClass}>
+      <div class={headClass}>
+        <h2 class={titleClass}>{t('Recent fixes')}</h2>
+        <span class="text-[0.625rem] text-muted-foreground">
+          {t('Can be undone for {hours} hours, from this browser.', { hours: UNDO_HOURS })}
+        </span>
+      </div>
+      <ul class="divide-y divide-border text-xs">
+        {#each history as entry (entry.id)}
+          <li class="flex flex-wrap items-center gap-2 px-3 py-1.5">
+            <span class="whitespace-nowrap tabular-nums text-muted-foreground">
+              {new Date(entry.time).toLocaleString([], {
+                weekday: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+            <span class="min-w-40 flex-1 text-foreground">
+              {entry.label}
+              <span class="text-muted-foreground">
+                · {t('{count} torrent(s)', { count: entry.changes.length })}
+              </span>
+            </span>
+            <Button variant="outline" size="sm" onclick={() => askUndo(entry)} disabled={applying}>
+              <Undo2 size={12} />
+              {t('Undo')}
+            </Button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   <!-- Detection tips -->
   <section class={cardClass}>
@@ -841,5 +989,5 @@
 </div>
 
 {#if request}
-  <FixDialog {request} onCancel={() => (request = null)} onConfirm={applyRequest} />
+  <FixDialog {request} onCancel={() => (request = null)} onConfirm={confirmRequest} />
 {/if}

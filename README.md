@@ -304,6 +304,8 @@ The **Statistics** entry of the left menu gives a global view of all your torren
 | Match Completion State | Recommended | Torrents under 100 % that upload but never download (stuck at the same percentage) | Mark them as complete |
 | Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (2 by default); torrents already past it would stop at once: the confirmation lists them apart and leaves them alone unless you tick the box |
 
+**Undo.** Every fix can be undone for 24 hours from *Recent fixes* (kept in the browser that applied it). Settings changed again since the fix keep their newer value, and a deleted torrent cannot be brought back.
+
 **Fix all** applies every fix in one pass, each one on top of the previous ones (so the rates are reduced last, once they are progressive and non-round). Torrents with a problem are also marked in the *Top uploaded torrents* table. The consistency check and the bandwidth table below keep their detailed view, with the same level badge.
 
 ## Languages

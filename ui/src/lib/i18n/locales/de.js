@@ -773,6 +773,25 @@ export default {
   '{minutes} min': '{minutes} min',
   'Enable progressive rates (from half of the configured rate up to it).':
     'Progressive Raten aktivieren (von der Hälfte der eingestellten Rate bis zu ihr).',
+  'Recent fixes': 'Letzte Korrekturen',
+  'Can be undone for {hours} hours, from this browser.':
+    '{hours} Stunden lang rückgängig zu machen, in diesem Browser.',
+  '{count} torrent(s)': '{count} Torrent(s)',
+  Undo: 'Rückgängig',
+  'Undo: {label}': 'Rückgängig: {label}',
+  'Nothing left to undo: these settings were changed again since, or deleted.':
+    'Nichts mehr rückgängig zu machen: Diese Einstellungen wurden seitdem geändert oder die Torrents gelöscht.',
+  '{count} torrent(s) changed again since: these newer values are kept.':
+    '{count} Torrent(s) seitdem erneut geändert: Diese neueren Werte bleiben.',
+  '{count} torrent(s) deleted since: they cannot be brought back.':
+    '{count} Torrent(s) seitdem gelöscht: Sie können nicht wiederhergestellt werden.',
+  'A torrent stopped since then is not started again.':
+    'Ein seitdem gestoppter Torrent wird nicht neu gestartet.',
+  'This fix is too large to be undone later.':
+    'Diese Korrektur ist zu groß, um sie später rückgängig zu machen.',
+  'Fix undone on {count} torrent(s).': 'Korrektur bei {count} Torrent(s) rückgängig gemacht.',
+  'You can undo this fix for {hours} hours from this page, in this browser. A torrent deleted meanwhile cannot be brought back.':
+    'Diese Korrektur lässt sich {hours} Stunden lang auf dieser Seite in diesem Browser rückgängig machen. Ein zwischenzeitlich gelöschter Torrent kann nicht wiederhergestellt werden.',
   '{length} torrent(s) concerned': '{length} Torrent(s) betroffen',
   'Fix {length}': '{length} korrigieren',
   Problem: 'Problem',

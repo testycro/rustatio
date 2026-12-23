@@ -1640,6 +1640,7 @@ impl RatioFaker {
         self.stats.effective_stop_at_ratio = config.stop_at_ratio;
 
         self.config = config;
+        self.release_lifted_limit();
         Ok(())
     }
 
@@ -1819,6 +1820,27 @@ impl RatioFaker {
     }
 
     /// Get current timestamp in milliseconds (cross-platform)
+    /// A torrent held idle by a stop condition goes on when the new settings no longer stop it
+    /// (limit raised or removed). Until then it would stay idle for good.
+    fn release_lifted_limit(&mut self) {
+        let held = self.stats.stop_condition_met
+            && self.stats.is_idling
+            && self.stats.idling_reason.as_deref() == Some("stop_condition_met");
+        if held && !Self::limit_reached(&self.config, &self.stats) {
+            log_info!("The stop condition no longer applies, resuming");
+            self.stats.stop_condition_met = false;
+            self.stats.is_idling = false;
+            self.stats.idling_reason = None;
+        }
+    }
+
+    fn limit_reached(config: &FakerConfig, stats: &FakerStats) -> bool {
+        config.stop_at_ratio.is_some_and(|target| stats.ratio >= target - 0.001)
+            || config.stop_at_uploaded.is_some_and(|target| stats.uploaded >= target)
+            || config.stop_at_downloaded.is_some_and(|target| stats.downloaded >= target)
+            || config.stop_at_seed_time.is_some_and(|target| stats.elapsed_time.as_secs() >= target)
+    }
+
     fn check_stop_conditions(&self, stats: &FakerStats) -> bool {
         // Don't re-trigger if already met
         if stats.stop_condition_met {
@@ -2460,6 +2482,27 @@ mod tests {
             faker.update_config(FakerConfig { port, ..config.clone() }, None).unwrap();
             assert_eq!(faker.stats.effective_stop_at_ratio, drawn);
         }
+    }
+
+    #[test]
+    fn a_torrent_held_by_a_limit_goes_on_when_the_limit_is_lifted() {
+        let config = FakerConfig { stop_at_ratio: Some(2.0), ..FakerConfig::default() };
+        let mut faker = sample_faker(73, config.clone());
+        faker.stats.ratio = 3.0;
+        faker.stats.stop_condition_met = true;
+        faker.stats.is_idling = true;
+        faker.stats.idling_reason = Some("stop_condition_met".to_string());
+
+        // Another setting, or a limit still too low: it stays held
+        faker.update_config(FakerConfig { port: 7000, ..config.clone() }, None).unwrap();
+        assert!(faker.stats.stop_condition_met && faker.stats.is_idling);
+        let low = FakerConfig { stop_at_ratio: Some(2.5), ..config.clone() };
+        faker.update_config(low, None).unwrap();
+        assert!(faker.stats.stop_condition_met);
+
+        faker.update_config(FakerConfig { stop_at_ratio: None, ..config }, None).unwrap();
+        assert!(!faker.stats.stop_condition_met && !faker.stats.is_idling);
+        assert_eq!(faker.stats.idling_reason, None);
     }
 
     #[test]

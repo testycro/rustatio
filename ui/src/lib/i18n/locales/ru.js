@@ -763,6 +763,25 @@ export default {
   '{minutes} min': '{minutes} мин',
   'Enable progressive rates (from half of the configured rate up to it).':
     'Включить плавные скорости (от половины заданной скорости до неё).',
+  'Recent fixes': 'Недавние исправления',
+  'Can be undone for {hours} hours, from this browser.':
+    'Можно отменить в течение {hours} ч в этом браузере.',
+  '{count} torrent(s)': 'torrent: {count}',
+  Undo: 'Отменить',
+  'Undo: {label}': 'Отмена: {label}',
+  'Nothing left to undo: these settings were changed again since, or deleted.':
+    'Отменять нечего: настройки с тех пор изменились или torrent удалены.',
+  '{count} torrent(s) changed again since: these newer values are kept.':
+    'Изменено с тех пор torrent: {count}. Новые значения сохраняются.',
+  '{count} torrent(s) deleted since: they cannot be brought back.':
+    'Удалено с тех пор torrent: {count}. Восстановить их нельзя.',
+  'A torrent stopped since then is not started again.':
+    'Остановленный с тех пор torrent не запускается снова.',
+  'This fix is too large to be undone later.':
+    'Это исправление слишком велико, отменить его будет нельзя.',
+  'Fix undone on {count} torrent(s).': 'Исправление отменено, torrent: {count}.',
+  'You can undo this fix for {hours} hours from this page, in this browser. A torrent deleted meanwhile cannot be brought back.':
+    'Это исправление можно отменить в течение {hours} ч на этой странице в этом браузере. Удалённый за это время torrent восстановить нельзя.',
   '{length} torrent(s) concerned': 'Затронуто torrent: {length}',
   'Fix {length}': 'Исправить: {length}',
   Problem: 'Проблема',
