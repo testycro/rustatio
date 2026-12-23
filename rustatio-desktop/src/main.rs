@@ -331,6 +331,7 @@ fn main() {
         peer_listener: Arc::new(RwLock::new(None)),
         peer_listener_status: Arc::new(RwLock::new(PeerListenerStatus::default())),
         final_state_saved: Arc::default(),
+        config_changes: Arc::default(),
         save_lock: Arc::default(),
     };
 

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, RwLock};
@@ -105,6 +105,8 @@ pub struct AppState {
     /// Set by the save of the exit: nothing may overwrite it afterwards with the states the
     /// exit produced (everything stopped).
     pub final_state_saved: Arc<AtomicBool>,
+    /// Number of times the settings of an instance were changed, to save them soon after.
+    pub config_changes: Arc<AtomicU64>,
     /// Held from the snapshot to the end of the write: an older snapshot never replaces a
     /// newer one.
     pub save_lock: Arc<Mutex<()>>,
@@ -321,11 +323,12 @@ impl AppState {
         persistence::save_state(&persisted)
     }
 
-    /// A number that changes when an instance is added or removed, or when its state or its
-    /// tags change. The totals do not count.
+    /// A number that changes when an instance is added or removed, or when its state, its tags or
+    /// its settings change. The totals do not count.
     pub async fn change_marker(&self) -> u64 {
         // Added up: the order of the map does not matter
-        self.fakers.read().await.iter().fold(0, |sum: u64, (id, instance)| {
+        let changes = self.config_changes.load(Ordering::Acquire);
+        self.fakers.read().await.iter().fold(changes, |sum: u64, (id, instance)| {
             let mut hasher = DefaultHasher::new();
             id.hash(&mut hasher);
             std::mem::discriminant(&instance.faker.state()).hash(&mut hasher);
@@ -387,6 +390,7 @@ impl AppState {
             .await
             .map_err(|e| format!("Failed to update faker config: {e}"))?;
         instance.config = config;
+        self.config_changes.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -508,6 +512,7 @@ mod tests {
             peer_listener: Arc::new(RwLock::new(None)),
             peer_listener_status: Arc::new(RwLock::new(PeerListenerStatus::default())),
             final_state_saved: Arc::default(),
+            config_changes: Arc::default(),
             save_lock: Arc::default(),
         }
     }
@@ -698,7 +703,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_change_marker_follows_the_instances_their_state_and_their_tags() {
+    async fn the_change_marker_follows_the_instances_and_their_changes() {
         let state = app_state();
         let mut seen = vec![state.change_marker().await];
         insert_instance(&state, 5, FakerConfig::default()).await;
@@ -713,6 +718,9 @@ mod tests {
         if let Some(instance) = state.fakers.write().await.get_mut(&6) {
             instance.tags.push("SR".to_string());
         }
+        seen.push(state.change_marker().await);
+        let changes = serde_json::json!({ "stop_at_ratio": 2 });
+        assert!(state.change_config(6, &changes).await.is_ok());
         seen.push(state.change_marker().await);
 
         let distinct: std::collections::HashSet<u64> = seen.iter().copied().collect();
