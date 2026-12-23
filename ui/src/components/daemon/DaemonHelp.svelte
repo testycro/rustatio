@@ -11,7 +11,7 @@
     rules: [
       'stats.seeders <= 2 AND tags != P | addtags | P',
       'tags = P AND config.upload_rate > 0 | update | config.upload_rate = 0',
-      'stats.state: Stopped AND tags = end | delete | watchfile,archive',
+      'stats.state: Stopped AND tags = end | delete | instance,watchfile,archive',
     ],
     watcher: [
       'log.level ~ WARN AND log.announcing = true | pause | Err {time} | strikes=3 window=1h duration=1h announce=130 announce_on=announcing reset_on=complete/successfully',

@@ -110,12 +110,18 @@ export function findConsistencyIssues(instances, { groupBy = 'announce' } = {}) 
 // Bandwidth per announce URL
 // ---------------------------------------------------------------------------
 
-const roundDown = value => Math.floor(Math.max(0, value) * 10) / 10;
+// One decimal is enough, except for small rates: rounded to 0, the torrent would stop for good
+const roundDown = value => {
+  const precision = value >= 1 ? 10 : 1000;
+  return Math.floor(Math.max(0, value) * precision) / precision;
+};
 
 // The rate the instance can reach: the configured rate (or the progressive target), plus the
 // random margin when the rates are randomized.
 export function peakRate(instance, direction, { includeRandomMargin = true } = {}) {
   const up = direction === 'up';
+  // A complete torrent downloads nothing, whatever its download rate
+  if (!up && instance.completionPercent >= 100) return 0;
   const base =
     instance.progressiveRatesEnabled &&
     (up ? instance.targetUploadRate : instance.targetDownloadRate)
@@ -177,10 +183,14 @@ export function checkBandwidth(
     if (overUp || overDown) {
       for (const member of active) {
         const patch = {
-          ...(overUp ? scalePatch(member, 'up', upFactor) : {}),
-          ...(overDown ? scalePatch(member, 'down', downFactor) : {}),
+          ...(overUp && peakRate(member, 'up') > 0 ? scalePatch(member, 'up', upFactor) : {}),
+          ...(overDown && peakRate(member, 'down') > 0
+            ? scalePatch(member, 'down', downFactor)
+            : {}),
         };
-        patches.push({ instance: member, patch });
+        // Nothing to propose for a torrent that has no rate to lower
+        const lowers = Object.entries(patch).some(([key, value]) => value < member[key]);
+        if (lowers) patches.push({ instance: member, patch });
       }
     }
 

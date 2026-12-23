@@ -6,12 +6,15 @@ import {
   computeOverview,
   fromServerInstance,
   normalizeAnnounceUrl,
+  patchToConfig,
 } from './statsModel.js';
 import {
   DEFAULT_STATS_SETTINGS,
   kbpsToMbps,
   mbpsToKBps,
   normalizeStatsSettings,
+  readStatsSettings,
+  serializeStatsSettings,
   settingsToLimits,
 } from './statsSettings.js';
 
@@ -52,6 +55,7 @@ test('normalizeAnnounceUrl drops the passkey query and normalizes the host', () 
     normalizeAnnounceUrl('https://tracker.example/announce/?x=1'),
     'https://tracker.example/announce'
   );
+  assert.equal(normalizeAnnounceUrl('udp://T.org:80/announce'), 'udp://t.org:80/announce');
   assert.equal(normalizeAnnounceUrl('udp://t.org:80/announce'), 'udp://t.org:80/announce');
   assert.equal(normalizeAnnounceUrl(''), '');
 });
@@ -105,7 +109,6 @@ test('computeOverview aggregates', () => {
   assert.equal(overview.trackers[0].count, 2);
   assert.equal(overview.trackers[0].host, 'tracker.example');
   assert.equal(overview.clients[0].count, 2);
-  assert.equal(overview.tags[0].key, 'a');
   assert.equal(overview.topUploaded.length, 2);
 });
 
@@ -126,9 +129,37 @@ test('settings normalization falls back to 1 Gbps', () => {
   });
   assert.equal(custom.uploadMbps, 250);
   assert.equal(custom.maxStopRatio, 3);
-  assert.equal(normalizeStatsSettings({ maxStopRatio: 0 }).maxStopRatio, 5);
+  assert.equal(normalizeStatsSettings({ maxStopRatio: 0 }).maxStopRatio, 2);
   assert.equal(custom.downloadMbps, 1000);
   assert.equal(custom.groupBy, 'host');
   assert.equal(custom.includeRandomMargin, false);
   assert.ok(settingsToLimits(custom).uploadKBps < settingsToLimits(null).uploadKBps);
+});
+
+test('the completion is the current one, not the one the session started from', () => {
+  const server = serverInstance('1');
+  server.config.completion_percent = 40;
+  server.stats.torrent_completion = 100;
+  assert.equal(fromServerInstance(server).completionPercent, 100);
+});
+
+test('patchToConfig only sends what a fix changes', () => {
+  assert.deepEqual(patchToConfig({ targetUploadRate: 0, progressiveRatesEnabled: true }), {
+    target_upload_rate: 0,
+    progressive_rates: true,
+  });
+  assert.deepEqual(patchToConfig({ stopAtRatioEnabled: true, stopAtRatio: 5 }), {
+    stop_at_ratio: 5,
+  });
+  assert.deepEqual(patchToConfig({ selectedClient: 'utorrent', selectedClientVersion: '' }), {
+    client_type: 'utorrent',
+    client_version: null,
+  });
+});
+
+test('a saved stop ratio of 5 is only kept when it was chosen', () => {
+  assert.equal(readStatsSettings('{"maxStopRatio":5}').maxStopRatio, 2);
+  assert.equal(readStatsSettings('{"maxStopRatio":3}').maxStopRatio, 3);
+  assert.equal(readStatsSettings(null).maxStopRatio, 2);
+  assert.equal(readStatsSettings(serializeStatsSettings({ maxStopRatio: 5 })).maxStopRatio, 5);
 });

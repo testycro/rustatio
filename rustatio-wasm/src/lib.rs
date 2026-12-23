@@ -252,8 +252,15 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
 
 #[wasm_bindgen]
 pub async fn update_instance_config(id: u32, config_json: JsValue) -> Result<(), JsValue> {
-    let config: FakerConfig = serde_wasm_bindgen::from_value(config_json).map_err(js_error)?;
-    apply_config(id, config).await
+    // Only the given settings change, the others are kept
+    let changes: serde_json::Value =
+        serde_wasm_bindgen::from_value(config_json).map_err(js_error)?;
+    let completion = shared_faker(id)?.snapshot().torrent_completion;
+    let mut current = INSTANCES
+        .with(|instances| instances.borrow().get(&id).map(|instance| instance.config.clone()))
+        .ok_or_else(|| not_found(id))?;
+    current.completion_percent = completion;
+    apply_config(id, current.with_changes(&changes).map_err(js_error)?).await
 }
 
 #[wasm_bindgen]

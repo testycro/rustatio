@@ -5,15 +5,13 @@
   import { api, getRunMode } from '$lib/api.js';
   import { instances, instanceActions } from '$lib/core/instanceStore.js';
   import { gridActions } from '$lib/grid/gridStore.js';
-  import { buildFakerConfig } from '$lib/core/fakerConfig.js';
   import { formatBytes, formatRate } from '$lib/core/format.js';
   import { cn } from '$lib/core/utils.js';
   import Button from '$lib/components/ui/button.svelte';
   import Select from '$lib/components/ui/select.svelte';
   import StatusBadge from '../common/StatusBadge.svelte';
-  import TagBadge from '../grid/TagBadge.svelte';
   import TrackerBadge from '../grid/TrackerBadge.svelte';
-  import { buildStatsInstances, computeOverview } from '$lib/stats/statsModel.js';
+  import { buildStatsInstances, computeOverview, patchToConfig } from '$lib/stats/statsModel.js';
   import { checkBandwidth, findConsistencyIssues, mergeProposals } from '$lib/stats/consistency.js';
   import {
     describePatch,
@@ -21,7 +19,7 @@
     proposalsOf,
     proposeAllFixes,
     summarize,
-    worstImportance,
+    worstImportances,
   } from '$lib/stats/detection.js';
   import { importanceText } from '$lib/stats/detectionTips.js';
   import ImportanceBadge from '../common/ImportanceBadge.svelte';
@@ -39,7 +37,6 @@
   const REFRESH_MS = 5000;
 
   let statsInstances = $state([]);
-  let clientVersions = $state({});
   let loading = $state(true);
   let loadError = $state('');
   let applying = $state(false);
@@ -65,26 +62,27 @@
   });
   let detection = $derived(evaluateDetection(statsInstances, detectionContext));
   let detectionSummary = $derived(summarize(detection));
-  let detectionIds = $derived.by(() => {
-    const cache = new Map();
-    for (const instance of statsInstances) {
-      cache.set(instance.id, worstImportance(detection, instance.id));
-    }
-    return cache;
-  });
+  let detectionIds = $derived(worstImportances(detection));
   let issueCount = $derived(consistency.reduce((sum, group) => sum + group.issues.length, 0));
 
+  let lastLoad = 0;
+
+  // Returns false when the instances could not be read: the page keeps the last known ones
   async function load() {
+    const turn = ++lastLoad;
     try {
-      const [serverInstances, clientInfos] = await Promise.all([
-        api.listInstances().catch(() => []),
-        api.getClientInfos().catch(() => []),
-      ]);
-      clientVersions = Object.fromEntries((clientInfos || []).map(c => [c.id, c.versions]));
-      statsInstances = buildStatsInstances(serverInstances || [], get(instances));
+      const serverInstances = await api.listInstances();
+      // An older answer must not replace a newer one
+      if (turn !== lastLoad) return true;
+      // The app knows every torrent, except in the browser build that keeps them in the store.
+      // Elsewhere the store may still hold a torrent that the daemon has just deleted.
+      const storeInstances = getRunMode() === 'wasm' ? get(instances) : [];
+      statsInstances = buildStatsInstances(serverInstances || [], storeInstances);
       loadError = '';
+      return true;
     } catch (error) {
-      loadError = error?.message || t('Failed to load instances.');
+      if (turn === lastLoad) loadError = error?.message || t('Failed to load instances.');
+      return false;
     } finally {
       loading = false;
     }
@@ -117,14 +115,15 @@
     if (Number.isFinite(value) && value > 0) updateSetting(key, value);
   }
 
-  async function applyProposals(proposals, label) {
-    const merged = mergeProposals(proposals);
-    if (merged.length === 0 || applying) return;
+  // `propose` gives the proposals from the instances shown at the time of the call
+  async function applyProposals(propose, label) {
+    const asked = mergeProposals(propose());
+    if (asked.length === 0 || applying) return;
     if (
       !confirm(
         t('{label}\n\n{count} torrent(s) will be updated. Continue?', {
           label,
-          count: merged.length,
+          count: asked.length,
         })
       )
     )
@@ -133,21 +132,27 @@
     applying = true;
     notice = { tone: 'info', text: '' };
     try {
-      const entries = merged.map(({ instance, patch }) => ({
-        id: instance.id,
-        config: buildFakerConfig({ ...instance.config, ...patch }, clientVersions, {
-          isServerMode: getRunMode() === 'server',
-          useCalculatedInitialDownloaded: true,
-        }),
-      }));
-      const result = await api.bulkUpdateConfigs(entries);
+      // The daemon may have changed or deleted torrents since the page was read: the fixes are
+      // worked out again from the current settings, for the confirmed torrents only
+      if (!(await load())) return;
+      const confirmed = new Set(asked.map(({ instance }) => instance.id));
+      const merged = mergeProposals(propose()).filter(({ instance }) => confirmed.has(instance.id));
+      const result =
+        merged.length > 0
+          ? await api.bulkUpdateConfigs(
+              merged.map(({ instance, patch }) => ({
+                id: instance.id,
+                config: patchToConfig(patch),
+              }))
+            )
+          : null;
       const failed = result?.failed ?? [];
-      for (const { instance, patch } of merged) {
-        if (!failed.some(entry => String(entry?.id) === instance.id)) {
-          instanceActions.updateInstance(instance.id, patch);
-        }
+      const failedIds = new Set(failed.map(entry => String(entry?.id)));
+      const updated = merged.filter(({ instance }) => !failedIds.has(instance.id));
+      for (const { instance, patch } of updated) {
+        instanceActions.updateInstance(instance.id, patch);
       }
-      await instanceActions.ensureInstances(merged.map(({ instance }) => instance.id));
+      await instanceActions.ensureInstances(updated.map(({ instance }) => instance.id));
       await gridActions.fetchSummaries();
       await load();
       notice =
@@ -159,7 +164,7 @@
                 error: failed[0]?.error ?? t('unknown error'),
               }),
             }
-          : { tone: 'success', text: t('{count} torrent(s) updated.', { count: merged.length }) };
+          : { tone: 'success', text: t('{count} torrent(s) updated.', { count: updated.length }) };
     } catch (error) {
       notice = { tone: 'error', text: error?.message || t('Failed to apply the changes.') };
     } finally {
@@ -167,14 +172,15 @@
     }
   }
 
-  const fixConsistency = groups =>
+  // Without a key: every announce URL
+  const fixConsistency = key =>
     applyProposals(
-      groups.flatMap(group => group.issues),
+      () => consistency.filter(group => !key || group.key === key).flatMap(group => group.issues),
       t('Align client and port with the majority of each announce URL.')
     );
-  const fixBandwidth = groups =>
+  const fixBandwidth = key =>
     applyProposals(
-      groups.flatMap(group => group.patches),
+      () => overBandwidth.filter(group => !key || group.key === key).flatMap(g => g.patches),
       t('Reduce the rates so each announce URL stays under the limit.')
     );
 
@@ -187,13 +193,16 @@
     completion: t('Mark the torrents as complete (100%).'),
     overdo: () => t('Stop at ratio {maxStopRatio}.', { maxStopRatio: settings.maxStopRatio }),
   };
-  const fixDetection = check => {
-    const label = fixLabels[check.id];
-    return applyProposals(proposalsOf(check), typeof label === 'function' ? label() : label);
+  const fixDetection = id => {
+    const label = fixLabels[id];
+    return applyProposals(
+      () => proposalsOf(detection.find(check => check.id === id)),
+      typeof label === 'function' ? label() : label
+    );
   };
   const fixEverything = () =>
     applyProposals(
-      proposeAllFixes(statsInstances, detectionContext),
+      () => proposeAllFixes(statsInstances, detectionContext),
       t('Apply every fix of the detection tips.')
     );
 
@@ -405,7 +414,7 @@
                 size="sm"
                 onclick={event => {
                   event.preventDefault();
-                  fixDetection(check);
+                  fixDetection(check.id);
                 }}
                 disabled={applying}
               >
@@ -459,7 +468,7 @@
         <ImportanceBadge importance="high" />
       </h2>
       {#if consistency.length > 0}
-        <Button size="sm" onclick={() => fixConsistency(consistency)} disabled={applying}>
+        <Button size="sm" onclick={() => fixConsistency()} disabled={applying}>
           <Wrench size={12} />
           {t('Fix all ({issueCount})', { issueCount })}
         </Button>
@@ -498,7 +507,7 @@
               <Button
                 variant="outline"
                 size="sm"
-                onclick={() => fixConsistency([group])}
+                onclick={() => fixConsistency(group.key)}
                 disabled={applying}
               >
                 <Wrench size={12} />
@@ -558,7 +567,7 @@
         <ImportanceBadge importance="high" />
       </h2>
       {#if overBandwidth.length > 0}
-        <Button size="sm" onclick={() => fixBandwidth(overBandwidth)} disabled={applying}>
+        <Button size="sm" onclick={() => fixBandwidth()} disabled={applying}>
           <Wrench size={12} />
           {t('Reduce rates ({length})', { length: overBandwidth.length })}
         </Button>
@@ -622,7 +631,7 @@
                     <Button
                       variant="outline"
                       size="sm"
-                      onclick={() => fixBandwidth([group])}
+                      onclick={() => fixBandwidth(group.key)}
                       disabled={applying}
                     >
                       {t('Reduce')}
@@ -713,9 +722,9 @@
       </div>
     </section>
 
-    <!-- Clients / states / tags -->
+    <!-- Clients / states -->
     <section class={cardClass}>
-      <div class={headClass}><h2 class={titleClass}>{t('Clients, states and tags')}</h2></div>
+      <div class={headClass}><h2 class={titleClass}>{t('Clients and states')}</h2></div>
       <div class="space-y-3 px-3 py-2 text-xs">
         <div>
           <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
@@ -744,22 +753,6 @@
             {/each}
           </div>
         </div>
-        {#if overview.tags.length > 0}
-          <div>
-            <div class="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-              {t('Tags')}
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              {#each overview.tags as tag (tag.key)}
-                <span class="inline-flex items-center gap-1">
-                  <TagBadge tag={tag.key} compact />
-                  <span class="tabular-nums text-muted-foreground">{tag.count}</span>
-                  <span class="tabular-nums text-stat-upload">{formatBytes(tag.uploaded)}</span>
-                </span>
-              {/each}
-            </div>
-          </div>
-        {/if}
       </div>
     </section>
   </div>

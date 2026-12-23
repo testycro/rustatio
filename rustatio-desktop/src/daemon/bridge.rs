@@ -15,7 +15,6 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use rustatio_core::FakerConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Listener, Manager};
@@ -198,14 +197,18 @@ async fn delete_instance(
 async fn update_config(
     State(bridge): State<BridgeState>,
     Path(id): Path<String>,
-    Json(config): Json<FakerConfig>,
+    Json(changes): Json<Value>,
 ) -> Response {
     let id = match parse_id(&id) {
         Ok(id) => id,
         Err(message) => return fail(StatusCode::BAD_REQUEST, message),
     };
 
-    let result = commands::update_instance_config(id, config, bridge.app.state::<AppState>()).await;
+    let state = bridge.app.state::<AppState>();
+    let result = state.change_config(id, &changes).await;
+    if result.is_ok() {
+        state.refresh_peer_listener_port().await;
+    }
     respond(result.map(|()| json!({})))
 }
 
@@ -222,13 +225,8 @@ async fn start_faker(
     };
     let state = bridge.app.state::<AppState>();
 
-    if let Some(config) = body.get("config").cloned() {
-        let config: FakerConfig = match serde_json::from_value(config) {
-            Ok(config) => config,
-            Err(e) => return fail(StatusCode::BAD_REQUEST, format!("Invalid config: {e}")),
-        };
-
-        if let Err(e) = state.apply_instance_config(id, config).await {
+    if let Some(changes) = body.get("config") {
+        if let Err(e) = state.change_config(id, changes).await {
             return fail(StatusCode::INTERNAL_SERVER_ERROR, e);
         }
     }

@@ -356,8 +356,10 @@ function buildInstanceDefaultsFromServer(serverInst) {
     postStopAction: config.post_stop_action || 'idle',
     trackerErrorAction: config.tracker_error_action || 'retry',
     progressiveRatesEnabled: config.progressive_rates || false,
-    targetUploadRate: config.target_upload_rate || 100,
-    targetDownloadRate: config.target_download_rate || 200,
+    targetUploadRate:
+      config.target_upload_rate ?? (config.progressive_rates ? config.upload_rate : 100),
+    targetDownloadRate:
+      config.target_download_rate ?? (config.progressive_rates ? config.download_rate : 200),
     progressiveDurationHours: (config.progressive_duration || 3600) / 3600,
     scrapeInterval: config.scrape_interval || 60,
   };

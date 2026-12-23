@@ -14,5 +14,5 @@ tags = F AND config.upload_rate != default_config.upload_rate | update | config.
 tags = SR AND tags != P AND tags != I AND tags != F AND config.upload_rate != 1.1 | update | config.upload_rate = 1.1
 stats.stop_condition_met = true AND stats.is_idling = true AND stats.idling_reason = "stop_condition_met" AND tags != end | addtags | end
 tags = end AND stats.state != "Stopped" | stop |
-stats.state: Stopped AND tags = end | delete | watchfile,archive
+stats.state: Stopped AND tags = end | delete | instance,watchfile,archive
 stats.state = "Stopped" AND stats.stop_condition_met = False AND tags != end | start |

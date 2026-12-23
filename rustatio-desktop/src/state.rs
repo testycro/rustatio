@@ -363,6 +363,33 @@ impl AppState {
         }
     }
 
+    /// Change some settings of an instance, running or not. The others are kept as they are now.
+    pub async fn change_config(
+        &self,
+        instance_id: u32,
+        changes: &serde_json::Value,
+    ) -> Result<(), String> {
+        let mut fakers = self.fakers.write().await;
+        let instance = fakers
+            .get_mut(&instance_id)
+            .ok_or_else(|| format!("Instance {instance_id} not found"))?;
+
+        let mut current = instance.config.clone();
+        current.completion_percent = instance.faker.with_stats(|stats| stats.torrent_completion);
+        let config = current.with_changes(changes).map_err(|e| format!("Invalid config: {e}"))?;
+
+        let mut faker_config = config.clone();
+        faker_config.initial_uploaded = instance.cumulative_uploaded;
+        faker_config.initial_downloaded = instance.cumulative_downloaded;
+        instance
+            .faker
+            .update_config(faker_config, Some(self.http_client().await))
+            .await
+            .map_err(|e| format!("Failed to update faker config: {e}"))?;
+        instance.config = config;
+        Ok(())
+    }
+
     pub async fn apply_instance_config(
         &self,
         instance_id: u32,

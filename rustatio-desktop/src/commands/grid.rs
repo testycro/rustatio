@@ -670,7 +670,8 @@ pub async fn grid_update_config(
 #[serde(rename_all = "camelCase")]
 pub struct BulkConfigEntry {
     id: u32,
-    config: FakerConfig,
+    /// The settings to change, the others are kept.
+    config: serde_json::Value,
 }
 
 #[tauri::command]
@@ -682,37 +683,16 @@ pub async fn bulk_update_configs(
     let mut succeeded = Vec::new();
     let mut failed = Vec::new();
 
-    let mut fakers = state.fakers.write().await;
     for entry in entries {
-        match fakers.get_mut(&entry.id) {
-            Some(instance) => {
-                let mut new_config = entry.config.clone();
-                new_config.initial_uploaded = instance.cumulative_uploaded;
-                new_config.initial_downloaded = instance.cumulative_downloaded;
-
-                let result =
-                    instance.faker.update_config(new_config, Some(state.http_client().await)).await;
-                match result {
-                    Ok(()) => {
-                        instance.config = entry.config;
-                        log_and_emit!(&app, entry.id, info, "Config synced before bulk start");
-                        succeeded.push(entry.id);
-                    }
-                    Err(e) => {
-                        failed.push(GridActionError { id: entry.id, error: e.to_string() });
-                    }
-                }
+        match state.change_config(entry.id, &entry.config).await {
+            Ok(()) => {
+                log_and_emit!(&app, entry.id, info, "Config synced before bulk start");
+                succeeded.push(entry.id);
             }
-            None => {
-                failed.push(GridActionError {
-                    id: entry.id,
-                    error: format!("Instance {} not found", entry.id),
-                });
-            }
+            Err(error) => failed.push(GridActionError { id: entry.id, error }),
         }
     }
 
-    drop(fakers);
     state.refresh_peer_listener_port().await;
     Ok(GridActionResponse { succeeded, failed })
 }

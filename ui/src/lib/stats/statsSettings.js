@@ -3,13 +3,18 @@ import { writable } from 'svelte/store';
 // Settings of the Statistics page, persisted between restarts.
 const STORAGE_KEY = 'rustatio-stats-settings';
 
+// The settings are saved even when the user never touched them. Before version 2 a stop ratio of
+// 5 is therefore the old default, not a choice.
+const VERSION = 2;
+const OLD_DEFAULT_STOP_RATIO = 5;
+
 // 1 Gbps fibre by default (symmetrical).
 export const DEFAULT_STATS_SETTINGS = Object.freeze({
   uploadMbps: 1000,
   downloadMbps: 1000,
   groupBy: 'announce', // 'announce' (full announce URL) or 'host' (tracker host)
   includeRandomMargin: true,
-  maxStopRatio: 5, // "Don't overdo it": ratio proposed as the stop condition
+  maxStopRatio: 2, // "Don't overdo it": ratio proposed as the stop condition
 });
 
 // Torrent rates are expressed in KB/s with 1 KB = 1024 bytes (see the faker),
@@ -57,9 +62,27 @@ export function settingsToLimits(settings) {
   };
 }
 
+export function readStatsSettings(text) {
+  const settings = normalizeStatsSettings(text);
+  let version;
+  try {
+    version = JSON.parse(text)?.version;
+  } catch {
+    // Unreadable: the defaults are used
+  }
+  if (!version && settings.maxStopRatio === OLD_DEFAULT_STOP_RATIO) {
+    settings.maxStopRatio = DEFAULT_STATS_SETTINGS.maxStopRatio;
+  }
+  return settings;
+}
+
+export function serializeStatsSettings(settings) {
+  return JSON.stringify({ ...normalizeStatsSettings(settings), version: VERSION });
+}
+
 function load() {
   try {
-    return normalizeStatsSettings(localStorage.getItem(STORAGE_KEY));
+    return readStatsSettings(localStorage.getItem(STORAGE_KEY));
   } catch {
     return normalizeStatsSettings(null);
   }
@@ -69,7 +92,7 @@ export const statsSettings = writable(load());
 
 statsSettings.subscribe(value => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeStatsSettings(value)));
+    localStorage.setItem(STORAGE_KEY, serializeStatsSettings(value));
   } catch {
     // localStorage unavailable (private mode, tests)
   }

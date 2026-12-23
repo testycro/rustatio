@@ -53,7 +53,7 @@ fn instance(id: &str, name: &str, state: &str, announce: &str, ratio: f64) -> Va
     json!({
         "id": id,
         "torrent": { "name": name, "announce": announce, "info_hash": [1, 2] },
-        "config": { "upload_rate": 10.0 },
+        "config": { "upload_rate": 10.0, "port": 6881 },
         "stats": { "state": state, "ratio": ratio },
         "tags": [],
     })
@@ -119,7 +119,7 @@ async fn the_last_torrent_of_an_announce_is_kept() {
 }
 
 #[tokio::test]
-async fn update_patches_the_whole_config() {
+async fn update_sends_only_the_change() {
     let s = setup(
         "stats.ratio >= 2 | update | config.upload_rate = default_config.upload_rate\n",
         json!([instance("a", "A", "Running", "http://x/1", 3.0)]),

@@ -282,6 +282,44 @@ const fn default_update_interval_seconds() -> u64 {
     5
 }
 
+impl FakerConfig {
+    /// This configuration with only the given fields replaced (a full configuration replaces
+    /// everything). Whoever changes one setting thus never writes back an old copy of the others.
+    ///
+    /// # Errors
+    /// When a field does not have the right type.
+    pub fn with_changes(&self, changes: &serde_json::Value) -> serde_json::Result<Self> {
+        let mut merged = serde_json::to_value(self)?;
+        if let (Some(fields), Some(changes)) = (merged.as_object_mut(), changes.as_object()) {
+            let changed = |key: &str| changes.contains_key(key);
+            for (key, value) in changes {
+                fields.insert(key.clone(), value.clone());
+            }
+            // With progressive rates a torrent ends on the target, not on the configured rate:
+            // the target follows, otherwise the change of the rate would be undone
+            if fields.get("progressive_rates").and_then(serde_json::Value::as_bool) == Some(true) {
+                for (rate, target) in [
+                    ("upload_rate", "target_upload_rate"),
+                    ("download_rate", "target_download_rate"),
+                ] {
+                    if let (Some(value), false) = (changes.get(rate), changed(target)) {
+                        fields.insert(target.to_string(), value.clone());
+                    }
+                }
+            }
+            // The precomputed ratio belongs to the previous settings
+            if !changed("effective_stop_at_ratio")
+                && ["stop_at_ratio", "randomize_ratio", "random_ratio_range_percent"]
+                    .into_iter()
+                    .any(changed)
+            {
+                fields.insert("effective_stop_at_ratio".to_string(), serde_json::Value::Null);
+            }
+        }
+        serde_json::from_value(merged)
+    }
+}
+
 impl Default for FakerConfig {
     fn default() -> Self {
         Self {
@@ -481,6 +519,9 @@ pub struct RatioFaker {
     // Scrape
     last_scrape: Instant,
     scrape_supported: bool,
+
+    /// Stop ratio and random range the current target was drawn from.
+    stop_ratio_base: Option<(f64, f64)>,
 
     /// Bumped by every start/stop/pause/resume. A tracker answer that comes back after the
     /// session changed is stale and must be ignored.
@@ -686,6 +727,13 @@ impl RatioFaker {
         self.clear_tracker_retry();
     }
 
+    fn stop_ratio_base(config: &FakerConfig) -> Option<(f64, f64)> {
+        config
+            .stop_at_ratio
+            .filter(|_| config.randomize_ratio)
+            .map(|ratio| (ratio, config.random_ratio_range_percent))
+    }
+
     fn resolve_stop_ratio(config: &mut FakerConfig) {
         if config.randomize_ratio {
             if let Some(base_ratio) = config.stop_at_ratio {
@@ -750,6 +798,7 @@ impl RatioFaker {
             .map_err(|e| FakerError::ConfigError(e.to_string()))?;
 
         let mut config = config;
+        let stop_ratio_base = Self::stop_ratio_base(&config);
         Self::resolve_stop_ratio(&mut config);
 
         // Calculate how much of THIS torrent is already downloaded
@@ -844,6 +893,7 @@ impl RatioFaker {
             announce_interval: Duration::from_mins(30), // Default 30 minutes
             last_scrape: Instant::now(),
             scrape_supported: true,
+            stop_ratio_base,
             epoch: 0,
         })
     }
@@ -1193,30 +1243,33 @@ impl RatioFaker {
 
     fn calc_base_rates(&self, inputs: &TickInputs) -> (f64, f64) {
         let config = &inputs.config;
-
-        let base_upload_rate = if config.progressive_rates {
+        let rate = |start: f64, target: Option<f64>| {
+            if !config.progressive_rates {
+                return start;
+            }
+            let target = target.unwrap_or(start);
             self.calculate_progressive_rate(
-                config.upload_rate,
-                config.target_upload_rate.unwrap_or(config.upload_rate),
+                Self::ramp_start(start, target),
+                target,
                 inputs.elapsed_secs,
                 config.progressive_duration,
             )
-        } else {
-            config.upload_rate
         };
 
-        let base_download_rate = if config.progressive_rates {
-            self.calculate_progressive_rate(
-                config.download_rate,
-                config.target_download_rate.unwrap_or(config.download_rate),
-                inputs.elapsed_secs,
-                config.progressive_duration,
-            )
-        } else {
-            config.download_rate
-        };
+        (
+            rate(config.upload_rate, config.target_upload_rate),
+            rate(config.download_rate, config.target_download_rate),
+        )
+    }
 
-        (base_upload_rate, base_download_rate)
+    /// A target equal to the configured rate means "climb to this rate": start from half of it,
+    /// so the configured rate stays the one that rules and screens show.
+    fn ramp_start(rate: f64, target: f64) -> f64 {
+        if (target - rate).abs() < f64::EPSILON {
+            rate * 0.5
+        } else {
+            rate
+        }
     }
 
     fn apply_randomized_rates(
@@ -1558,21 +1611,31 @@ impl RatioFaker {
             );
         }
 
-        // Recompute left/torrent_completion from the new completion_percent.
-        // This ensures that changing completion_percent in the UI takes effect
-        // without having to recreate the faker.
-        let completion = config.completion_percent.clamp(0.0, 100.0) / 100.0;
-        let torrent_downloaded = (self.torrent.total_size as f64 * completion) as u64;
-        let new_left = self.torrent.total_size.saturating_sub(torrent_downloaded);
-        let new_torrent_completion = if self.torrent.total_size > 0 {
-            ((self.torrent.total_size - new_left) as f64 / self.torrent.total_size as f64) * 100.0
-        } else {
-            100.0
-        };
+        // Recompute left/torrent_completion when completion_percent is really changed, so it
+        // takes effect without having to recreate the faker. Otherwise the bytes left are kept:
+        // changing another setting must not move a running download backwards.
+        let completion = config.completion_percent.clamp(0.0, 100.0);
+        if (completion - self.stats.torrent_completion).abs() > 1e-9 {
+            let size = self.torrent.total_size;
+            let downloaded = (size as f64 * (completion / 100.0)) as u64;
+            self.stats.left = size.saturating_sub(downloaded);
+            self.stats.torrent_completion = if size > 0 {
+                ((size - self.stats.left) as f64 / size as f64) * 100.0
+            } else {
+                100.0
+            };
+        }
 
-        self.stats.left = new_left;
-        self.stats.torrent_completion = new_torrent_completion;
-
+        // Same stop ratio settings: keep the target already drawn, instead of a new one each time
+        // any setting changes
+        let base = Self::stop_ratio_base(&config);
+        if base.is_some()
+            && base == self.stop_ratio_base
+            && config.effective_stop_at_ratio.is_none()
+        {
+            config.effective_stop_at_ratio = self.config.stop_at_ratio;
+        }
+        self.stop_ratio_base = base;
         Self::resolve_stop_ratio(&mut config);
         self.stats.effective_stop_at_ratio = config.stop_at_ratio;
 
@@ -2344,6 +2407,82 @@ mod tests {
         assert!(cancelled.is_err());
         tokio::time::sleep(Duration::from_millis(1500)).await;
         assert!(matches!(handle.stats_snapshot().state, FakerState::Stopped));
+    }
+
+    #[test]
+    fn changing_a_setting_keeps_the_others() {
+        let config = FakerConfig { upload_rate: 10.0, port: 5000, ..FakerConfig::default() };
+        let next = config.with_changes(&serde_json::json!({ "upload_rate": 0 })).unwrap();
+        assert!(next.upload_rate.abs() < f64::EPSILON);
+        assert_eq!((next.port, next.target_upload_rate), (5000, None));
+        assert!(config.with_changes(&serde_json::json!({ "upload_rate": "x" })).is_err());
+    }
+
+    #[test]
+    fn the_target_follows_a_rate_changed_with_progressive_rates() {
+        let config = FakerConfig {
+            progressive_rates: true,
+            target_upload_rate: Some(50.0),
+            target_download_rate: Some(80.0),
+            ..FakerConfig::default()
+        };
+        let next = config.with_changes(&serde_json::json!({ "upload_rate": 1.1 })).unwrap();
+        assert_eq!((next.target_upload_rate, next.target_download_rate), (Some(1.1), Some(80.0)));
+        let both = serde_json::json!({ "upload_rate": 5, "target_upload_rate": 9 });
+        assert_eq!(config.with_changes(&both).unwrap().target_upload_rate, Some(9.0));
+    }
+
+    #[test]
+    fn a_new_stop_ratio_drops_the_precomputed_one() {
+        let config = FakerConfig {
+            randomize_ratio: true,
+            stop_at_ratio: Some(9.0),
+            effective_stop_at_ratio: Some(9.4),
+            ..FakerConfig::default()
+        };
+        let next = config.with_changes(&serde_json::json!({ "stop_at_ratio": 5 })).unwrap();
+        assert_eq!((next.stop_at_ratio, next.effective_stop_at_ratio), (Some(5.0), None));
+        let other = config.with_changes(&serde_json::json!({ "port": 1 })).unwrap();
+        assert_eq!(other.effective_stop_at_ratio, Some(9.4));
+    }
+
+    #[test]
+    fn a_drawn_stop_ratio_survives_the_other_changes() {
+        let config = FakerConfig {
+            randomize_ratio: true,
+            random_ratio_range_percent: 50.0,
+            stop_at_ratio: Some(4.0),
+            ..FakerConfig::default()
+        };
+        let mut faker = sample_faker(71, config.clone());
+        let drawn = faker.stats.effective_stop_at_ratio;
+        for port in 1..20 {
+            faker.update_config(FakerConfig { port, ..config.clone() }, None).unwrap();
+            assert_eq!(faker.stats.effective_stop_at_ratio, drawn);
+        }
+    }
+
+    #[test]
+    fn changing_a_setting_never_moves_a_download() {
+        let config = FakerConfig { completion_percent: 40.0, ..FakerConfig::default() };
+        let mut faker = sample_faker(72, config.clone());
+        let size = faker.torrent.total_size;
+        faker.stats.left = size / 3 + 1;
+        faker.stats.torrent_completion = ((size - faker.stats.left) as f64 / size as f64) * 100.0;
+        let left = faker.stats.left;
+        let live = faker.stats.torrent_completion;
+        let same = FakerConfig { completion_percent: live, port: 7000, ..config.clone() };
+        faker.update_config(same, None).unwrap();
+        assert_eq!(faker.stats.left, left);
+        faker.update_config(FakerConfig { completion_percent: 100.0, ..config }, None).unwrap();
+        assert_eq!(faker.stats.left, 0);
+    }
+
+    #[test]
+    fn a_target_equal_to_the_rate_is_climbed_to_from_half() {
+        assert!((RatioFaker::ramp_start(50.0, 50.0) - 25.0).abs() < f64::EPSILON);
+        assert!((RatioFaker::ramp_start(20.0, 50.0) - 20.0).abs() < f64::EPSILON);
+        assert!(RatioFaker::ramp_start(0.0, 0.0).abs() < f64::EPSILON);
     }
 
     #[test]

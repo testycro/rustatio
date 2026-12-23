@@ -60,7 +60,8 @@ pub struct GridImportFolderRequest {
 #[derive(Deserialize)]
 pub struct GridBulkUpdateConfigEntry {
     pub id: String,
-    pub config: FakerConfig,
+    /// The settings to change, the others are kept.
+    pub config: serde_json::Value,
 }
 
 #[derive(Serialize)]
@@ -509,6 +510,7 @@ pub async fn grid_update_config(
     Json(request): Json<GridUpdateConfigRequest>,
 ) -> Response {
     let faker_config: FakerConfig = request.config.into();
+    let faker_config = serde_json::json!(faker_config);
 
     let entries = request.ids.into_iter().map(|id| (id, faker_config.clone())).collect();
     let (succeeded, failed) = state.app.bulk_update_configs(entries).await;
@@ -555,7 +557,8 @@ pub async fn grid_bulk_update_configs(
     State(state): State<ServerState>,
     Json(entries): Json<Vec<GridBulkUpdateConfigEntry>>,
 ) -> Response {
-    let pairs: Vec<(String, FakerConfig)> = entries.into_iter().map(|e| (e.id, e.config)).collect();
+    let pairs: Vec<(String, serde_json::Value)> =
+        entries.into_iter().map(|e| (e.id, e.config)).collect();
     let (succeeded, failed_pairs) = state.app.bulk_update_configs(pairs).await;
 
     let failed =

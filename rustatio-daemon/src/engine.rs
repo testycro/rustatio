@@ -627,10 +627,9 @@ impl Engine {
                 let key = key.trim().to_string();
                 let value = assignment_value(right.trim().trim_end_matches(';'), defaults);
 
-                let mut payload = instance.get("config").cloned().unwrap_or_else(|| json!({}));
-                if let Some(map) = payload.as_object_mut() {
-                    map.insert(key.clone(), value.clone());
-                }
+                // Only the change: the instance was read some time ago, sending all its settings
+                // back would undo what was changed in the app since
+                let payload = json!({ key.as_str(): value.clone() });
                 if dry {
                     self.log.log(
                         &format!("Would patch config ID='{id}' PAYLOAD='{payload}'"),
@@ -660,7 +659,7 @@ impl Engine {
             "start" => {
                 let payload = json!({
                     "torrent": instance.get("torrent").cloned().unwrap_or_else(|| json!({})),
-                    "config": instance.get("config").cloned().unwrap_or_else(|| json!({})),
+                    "config": {},
                 });
                 if dry {
                     self.log.log(&format!("Would start ID='{id}'"), "f_recycle");
@@ -961,12 +960,12 @@ impl Engine {
         }
     }
 
-    /// `faker/<id>/start`, with the torrent and its configuration.
+    /// `faker/<id>/start`, with the torrent and no change of its configuration.
     async fn start_instance(&self, instance: &mut Value) -> bool {
         let id = id_of(instance);
         let payload = json!({
             "torrent": instance.get("torrent").cloned().unwrap_or_else(|| json!({})),
-            "config": instance.get("config").cloned().unwrap_or_else(|| json!({})),
+            "config": {},
         });
         let path = format!("faker/{}/start", id_text(&id));
         if self.backend.request(Method::Post, &path, Some(payload)).await.is_none() {

@@ -289,7 +289,7 @@ handle_path /rustatio/* {
 
 ## Statistics page
 
-The **Statistics** entry of the left menu gives a global view of all your torrents (key figures, trackers, clients, states, tags, top uploads, with the same colors as the grid) and checks them for anything a tracker could find suspicious. Nothing is changed until you press a **Fix** button, and a confirmation shows how many torrents will be updated.
+The **Statistics** entry of the left menu gives a global view of all your torrents (key figures, trackers, clients, states, top uploads, with the same colors as the grid) and checks them for anything a tracker could find suspicious. Nothing is changed until you press a **Fix** button, and a confirmation shows how many torrents will be updated.
 
 **Detection tips.** Every torrent is checked against the guidelines of *Settings > Detection tips*. Each tip keeps its level (**Critical**, **Important**, **Recommended**) and its color everywhere. A tip that fails lists the torrents concerned, the problem and what the fix would change.
 
@@ -298,11 +298,11 @@ The **Statistics** entry of the left menu gives a global view of all your torren
 | Use a VPN | Critical | Cannot be verified from the app (it only shows how many torrents follow the VPN port) | None |
 | Match Your History | Important | Torrents of the same announce URL use the same client, version and port (torrents with VPN port sync are left out of the port vote) | Align the minority on the majority |
 | Realistic Rates | Important | Sum of the rates of the active torrents of an announce URL against your line limits (default 1 Gbps, adjustable) | Reduce every active torrent of the URL by the same percentage |
-| Enable Randomization | Important | Torrents with static rates | Enable randomization (20 % range if none was set) |
-| Use Progressive Rates | Recommended | Torrents that start at full speed | Enable progressive rates, starting at half of the configured rate and reaching it (peak unchanged) |
+| Enable Randomization | Important | Torrents with static rates, or a random range under 5 % | Enable randomization (20 % range if none was set) |
+| Use Progressive Rates | Recommended | Torrents without progressive rates, including those at 0 KB/s, or that climb although their rate is 0 | Enable progressive rates, from half of the configured rate up to it (configured rate unchanged) |
 | Avoid Round Numbers | Recommended | Rates that are multiples of 5 (such as 50 or 100 KB/s) on torrents whose randomization is off or under 5 % | Lower the rate by 1 to 4 KB/s (always the same value for a torrent) |
 | Match Completion State | Recommended | Torrents under 100 % that upload but never download (stuck at the same percentage) | Mark them as complete |
-| Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (5 by default) |
+| Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (2 by default); torrents already past it are only listed, since the limit applies to the total ratio and would end them at once |
 
 **Fix all** applies every fix in one pass, each one on top of the previous ones (so the rates are reduced last, once they are progressive and non-round). Torrents with a problem are also marked in the *Top uploaded torrents* table. The consistency check and the bandwidth table below keep their detailed view, with the same level badge.
 

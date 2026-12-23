@@ -10,6 +10,7 @@ use rustatio_core::{
     PeerListenerService, PeerListenerStatus, ProxySettings, RatioFaker, RatioFakerHandle,
     TorrentInfo, TorrentSummary,
 };
+use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
@@ -680,100 +681,65 @@ impl AppState {
         self.instances.read().await.contains_key(id)
     }
 
-    pub async fn update_instance_config(
-        &self,
-        id: &str,
-        config: FakerConfig,
-    ) -> Result<(), String> {
+    /// Change some settings of an instance (all of them with a full configuration).
+    pub async fn change_instance_config(&self, id: &str, changes: &Value) -> Result<(), String> {
         let mut instances = self.instances.write().await;
         let instance = instances.get_mut(id).ok_or("Instance not found")?;
-        let mut config = config;
+        self.change_config(instance, changes).await?;
+        drop(instances);
+
+        self.save_soon();
+
+        self.refresh_peer_listener_port().await;
+
+        Ok(())
+    }
+
+    /// The changes are merged into the current configuration while the instances are locked: the
+    /// daemon, the Statistics page and the forms never undo each other's changes.
+    async fn change_config(
+        &self,
+        instance: &mut FakerInstance,
+        changes: &Value,
+    ) -> Result<(), String> {
+        let mut current = instance.config.clone();
+        current.completion_percent = instance.faker.with_stats(|stats| stats.torrent_completion);
+        let mut config =
+            current.with_changes(changes).map_err(|e| format!("Invalid config: {e}"))?;
         self.apply_forwarded_port_to_config(&mut config);
+
         let mut faker_config = config.clone();
         Self::apply_cumulative_totals(
             &mut faker_config,
             instance.cumulative_uploaded,
             instance.cumulative_downloaded,
         );
-
         instance
             .faker
             .update_config(faker_config, Some(self.http_client().await))
             .await
-            .map_err(|e| e.to_string())?;
-        instance.config = config;
-        drop(instances);
-
-        self.save_soon();
-
-        self.refresh_peer_listener_port().await;
-
-        Ok(())
-    }
-
-    pub async fn update_instance_config_only(
-        &self,
-        id: &str,
-        config: FakerConfig,
-    ) -> Result<(), String> {
-        let mut instances = self.instances.write().await;
-        let instance = instances.get_mut(id).ok_or("Instance not found")?;
-        let mut config = config;
-        self.apply_forwarded_port_to_config(&mut config);
-        instance.config = config.clone();
-
-        instance
-            .faker
-            .update_config(config, Some(self.http_client().await))
-            .await
             .map_err(|e| format!("Failed to update faker config: {e}"))?;
-        drop(instances);
-
-        self.save_soon();
-
-        self.refresh_peer_listener_port().await;
-
+        instance.config = config;
         Ok(())
     }
 
+    /// Each entry holds the settings to change (see [`Self::change_instance_config`]).
     pub async fn bulk_update_configs(
         &self,
-        entries: Vec<(String, FakerConfig)>,
+        entries: Vec<(String, Value)>,
     ) -> (Vec<String>, Vec<(String, String)>) {
         let mut succeeded = Vec::new();
         let mut failed = Vec::new();
         let mut instances = self.instances.write().await;
 
-        for (id, config) in entries {
-            match instances.get_mut(&id) {
-                Some(instance) => {
-                    let mut config = config;
-                    self.apply_forwarded_port_to_config(&mut config);
-
-                    let mut faker_config = config.clone();
-                    Self::apply_cumulative_totals(
-                        &mut faker_config,
-                        instance.cumulative_uploaded,
-                        instance.cumulative_downloaded,
-                    );
-
-                    let result = instance
-                        .faker
-                        .update_config(faker_config, Some(self.http_client().await))
-                        .await;
-                    match result {
-                        Ok(()) => {
-                            instance.config = config;
-                            succeeded.push(id);
-                        }
-                        Err(e) => {
-                            failed.push((id, e.to_string()));
-                        }
-                    }
-                }
-                None => {
-                    failed.push((id.clone(), format!("Instance {id} not found")));
-                }
+        for (id, changes) in entries {
+            let Some(instance) = instances.get_mut(&id) else {
+                failed.push((id.clone(), format!("Instance {id} not found")));
+                continue;
+            };
+            match self.change_config(instance, &changes).await {
+                Ok(()) => succeeded.push(id),
+                Err(e) => failed.push((id, e)),
             }
         }
 
@@ -1550,7 +1516,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_instance_config_uses_forwarded_port_when_sync_enabled() {
+    async fn changed_config_uses_forwarded_port_when_sync_enabled() {
         let temp = tempfile::tempdir();
         assert!(temp.is_ok());
         let temp = temp.unwrap_or_else(|_| panic!("failed to create tempdir"));
@@ -1564,9 +1530,13 @@ mod tests {
         state.set_current_forwarded_port(Some(51413));
 
         let updated = state
-            .update_instance_config(
+            .change_instance_config(
                 "synced",
-                FakerConfig { vpn_port_sync: true, port: 6881, ..FakerConfig::default() },
+                &serde_json::json!(FakerConfig {
+                    vpn_port_sync: true,
+                    port: 6881,
+                    ..FakerConfig::default()
+                }),
             )
             .await;
         assert!(updated.is_ok());
@@ -1578,7 +1548,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_instance_config_only_persists_vpn_sync_flag() {
+    async fn changed_config_persists_vpn_sync_flag() {
         let temp = tempfile::tempdir();
         assert!(temp.is_ok());
         let temp = temp.unwrap_or_else(|_| panic!("failed to create tempdir"));
@@ -1590,9 +1560,13 @@ mod tests {
         state.set_current_forwarded_port(Some(51413));
 
         let updated = state
-            .update_instance_config_only(
+            .change_instance_config(
                 "synced",
-                FakerConfig { vpn_port_sync: true, port: 6881, ..FakerConfig::default() },
+                &serde_json::json!(FakerConfig {
+                    vpn_port_sync: true,
+                    port: 6881,
+                    ..FakerConfig::default()
+                }),
             )
             .await;
         assert!(updated.is_ok());
@@ -1960,7 +1934,7 @@ mod tests {
         };
 
         let (succeeded, failed) =
-            state.bulk_update_configs(vec![("bulk".to_string(), updated.clone())]).await;
+            state.bulk_update_configs(vec![("bulk".to_string(), serde_json::json!(updated))]).await;
 
         assert_eq!(succeeded, vec!["bulk".to_string()]);
         assert!(failed.is_empty(), "no config updates should fail");
@@ -1972,6 +1946,31 @@ mod tests {
         assert_eq!(saved.config.upload_rate, updated.upload_rate);
         assert_eq!(saved.config.port, updated.port);
         assert_eq!(saved.config.stop_at_ratio, updated.stop_at_ratio);
+    }
+
+    #[tokio::test]
+    async fn changes_of_the_page_and_of_the_daemon_add_up() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let state = AppState::new(&temp.path().to_string_lossy());
+        let config = FakerConfig { upload_rate: 50.0, num_want: 7, ..FakerConfig::default() };
+        assert!(state.create_instance("a", torrent(), config).await.is_ok());
+
+        // The page enables the progressive rates, then a daemon rule that read the instance
+        // earlier only sends its own change
+        let page = serde_json::json!({ "progressive_rates": true, "target_upload_rate": 50 });
+        let (_, failed) = state.bulk_update_configs(vec![("a".to_string(), page)]).await;
+        assert!(failed.is_empty());
+        let daemon = serde_json::json!({ "upload_rate": 0 });
+        assert!(state.change_instance_config("a", &daemon).await.is_ok());
+        assert!(state
+            .change_instance_config("a", &serde_json::json!({ "port": "x" }))
+            .await
+            .is_err());
+
+        let config = state.list_instances().await.remove(0).config;
+        assert!(config.progressive_rates);
+        assert_eq!((config.upload_rate, config.target_upload_rate), (0.0, Some(0.0)));
+        assert_eq!(config.num_want, 7);
     }
 
     #[tokio::test]

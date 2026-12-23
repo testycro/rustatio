@@ -22,7 +22,8 @@ pub struct StartFakerRequest {
     #[schema(value_type = Object)]
     pub torrent: TorrentInfo,
     #[schema(value_type = Object)]
-    pub config: FakerConfig,
+    /// For an existing instance: the settings to change before the start (may be empty).
+    pub config: serde_json::Value,
 }
 
 #[utoipa::path(
@@ -48,11 +49,20 @@ pub async fn start_faker(
     Json(request): Json<StartFakerRequest>,
 ) -> Response {
     if state.app.instance_exists(&id).await {
-        if let Err(e) = state.app.update_instance_config(&id, request.config).await {
+        if let Err(e) = state.app.change_instance_config(&id, &request.config).await {
             return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
         }
-    } else if let Err(e) = state.app.create_instance(&id, request.torrent, request.config).await {
-        return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
+    } else {
+        let config: FakerConfig = match serde_json::from_value(request.config) {
+            Ok(config) => config,
+            Err(e) => {
+                let message = format!("Invalid config: {e}");
+                return ApiError::response(StatusCode::UNPROCESSABLE_ENTITY, message);
+            }
+        };
+        if let Err(e) = state.app.create_instance(&id, request.torrent, config).await {
+            return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
+        }
     }
 
     match state.app.start_instance(&id).await {

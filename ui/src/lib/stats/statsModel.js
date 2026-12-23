@@ -21,7 +21,8 @@ export function normalizeAnnounceUrl(value) {
   try {
     const parsed = new URL(raw);
     const path = parsed.pathname.replace(/\/+$/, '');
-    return `${parsed.protocol}//${parsed.host}${path}`;
+    // The host is only lowercased by the browser for http(s), not for udp
+    return `${parsed.protocol}//${parsed.host.toLowerCase()}${path}`;
   } catch {
     return raw.split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase();
   }
@@ -48,7 +49,6 @@ function common(base, config, stats, torrent) {
     announce,
     announceKey: normalizeAnnounceUrl(announce),
     host: extractTrackerHost(announce),
-    tags: Array.isArray(base.tags) ? base.tags : [],
     source: base.source || 'manual',
     uploaded,
     downloaded: toNumber(stats?.downloaded),
@@ -67,14 +67,15 @@ function common(base, config, stats, torrent) {
     progressiveRatesEnabled: Boolean(config.progressiveRatesEnabled),
     targetUploadRate: toNumber(config.targetUploadRate),
     targetDownloadRate: toNumber(config.targetDownloadRate),
-    completionPercent: toNumber(config.completionPercent),
+    // The configuration only holds the percentage the session started from
+    completionPercent: toNumber(stats?.torrent_completion ?? config.completionPercent),
     stopAtRatioEnabled: Boolean(config.stopAtRatioEnabled),
     stopAtRatio: toNumber(config.stopAtRatio, 2),
+    randomizeRatio: Boolean(config.randomizeRatio),
+    randomRatioRangePercent: toNumber(config.randomRatioRangePercent),
     stopAtUploadedEnabled: Boolean(config.stopAtUploadedEnabled),
     stopAtDownloadedEnabled: Boolean(config.stopAtDownloadedEnabled),
     stopAtSeedTimeEnabled: Boolean(config.stopAtSeedTimeEnabled),
-    // Full form shape of the instance, used to rebuild its config when a fix is applied.
-    config,
   };
 }
 
@@ -128,7 +129,6 @@ export function computeOverview(instances, { groupBy = 'announce', topN = 10 } =
   const states = {};
   const clients = new Map();
   const trackers = new Map();
-  const tags = new Map();
   const sources = {};
   const totals = {
     count: instances.length,
@@ -176,12 +176,6 @@ export function computeOverview(instances, { groupBy = 'announce', topN = 10 } =
       tracker.currentUp += inst.currentUp;
       tracker.currentDown += inst.currentDown;
     }
-
-    for (const tag of inst.tags) {
-      const entry = bump(tags, tag, () => ({ key: tag, count: 0, uploaded: 0 }));
-      entry.count += 1;
-      entry.uploaded += inst.uploaded;
-    }
   }
 
   const byCount = (a, b) => b.count - a.count || a.key.localeCompare(b.key);
@@ -194,10 +188,38 @@ export function computeOverview(instances, { groupBy = 'announce', topN = 10 } =
     sources,
     clients: [...clients.values()].sort(byCount),
     trackers: [...trackers.values()].sort(byCount),
-    tags: [...tags.values()].sort(byCount),
     topUploaded: [...instances]
       .filter(inst => inst.uploaded > 0)
       .sort((a, b) => b.uploaded - a.uploaded)
       .slice(0, topN),
   };
+}
+
+const CONFIG_FIELDS = {
+  selectedClient: 'client_type',
+  port: 'port',
+  uploadRate: 'upload_rate',
+  downloadRate: 'download_rate',
+  targetUploadRate: 'target_upload_rate',
+  targetDownloadRate: 'target_download_rate',
+  randomizeRates: 'randomize_rates',
+  randomRangePercent: 'random_range_percent',
+  progressiveRatesEnabled: 'progressive_rates',
+  completionPercent: 'completion_percent',
+};
+
+/**
+ * Patch of a fix in the form the app expects. Only the changed settings are sent: the app keeps
+ * the others as they are, even when the daemon changed them a moment ago.
+ */
+export function patchToConfig(patch) {
+  const config = {};
+  for (const [key, field] of Object.entries(CONFIG_FIELDS)) {
+    if (key in patch) config[field] = patch[key];
+  }
+  if ('selectedClientVersion' in patch) {
+    config.client_version = patch.selectedClientVersion || null;
+  }
+  if ('stopAtRatio' in patch) config.stop_at_ratio = patch.stopAtRatio;
+  return config;
 }

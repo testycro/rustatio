@@ -7,7 +7,7 @@ use axum::{
     routing::{delete, get, patch},
     Json, Router,
 };
-use rustatio_core::{FakerConfig, TorrentSummary};
+use rustatio_core::TorrentSummary;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
@@ -243,9 +243,9 @@ pub async fn load_instance_torrent(
 pub async fn update_instance_config(
     State(state): State<ServerState>,
     Path(id): Path<String>,
-    Json(config): Json<FakerConfig>,
+    Json(changes): Json<serde_json::Value>,
 ) -> Response {
-    match state.app.update_instance_config_only(&id, config).await {
+    match state.app.change_instance_config(&id, &changes).await {
         Ok(()) => ApiSuccess::response(()),
         Err(e) => ApiError::response(StatusCode::NOT_FOUND, e),
     }
