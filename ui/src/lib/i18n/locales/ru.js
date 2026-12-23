@@ -786,8 +786,8 @@ export default {
   'A negative rate or a percentage above 100 makes no sense.':
     'Отрицательная скорость или процент выше 100 не имеют смысла.',
   'A watcher rule cannot be read and is ignored.': 'Правило watcher не читается и пропускается.',
-  'All {count} situations the rules can tell apart were tried. No torrent is changed.':
-    'Проверены все {count} ситуаций, которые различают правила. Ни один torrent не изменяется.',
+  'Every mix of state, peers, ratio, settings and tags that your rules look at was tried ({count}), including tags added or removed by hand. No torrent is changed.':
+    'Проверены все сочетания состояния, пиров, рейтинга, настроек и тегов, на которые смотрят ваши правила ({count}), включая теги, добавленные или снятые вручную. Ни один torrent не изменяется.',
   'At the next cycle, the rules would:': 'В следующем цикле правила сделали бы:',
   'Check again': 'Проверить снова',
   'Check its name in the help of the rules editor.':
@@ -807,8 +807,8 @@ export default {
   'No conflict found in {count} rules.': 'Конфликтов не найдено, правил: {count}.',
   'Not a mistake: check that this is what you want, a deleted torrent cannot be brought back.':
     'Это не ошибка: убедитесь, что так и задумано, удалённый torrent восстановить нельзя.',
-  'On this torrent they act again at every cycle and never settle. Make their conditions exclude each other, for example with a tag.':
-    'На этом torrent они срабатывают в каждом цикле и никогда не успокаиваются. Сделайте условия взаимоисключающими, например с помощью тега.',
+  'On such a torrent, each one undoes the other at every cycle: the last one wins and the first one has no effect.':
+    'На таком torrent каждое отменяет другое в каждом цикле: побеждает последнее, а первое не действует.',
   'One of them can be removed.': 'Одно из них можно убрать.',
   'Only its file in the watch folder is deleted or archived: a torrent added another way stays, and the rule starts again at every cycle. Add "instance" to delete it too.':
     'Удаляется или архивируется только файл в папке наблюдения: torrent, добавленный иначе, остаётся, и правило повторяется в каждом цикле. Добавьте «instance», чтобы удалять и его.',
@@ -890,6 +890,20 @@ export default {
   'start {count} torrent(s)': 'запустить torrent: {count}',
   'stop {count} torrent(s)': 'остановить torrent: {count}',
   '{problems} problem(s) found in {count} rules.': 'Найдено проблем: {problems}, правил: {count}.',
+  'The rules never get there by themselves: only a tag added or removed by hand leads to it. They then act again at every cycle.':
+    'Сами правила к этому не приводят: нужен тег, добавленный или снятый вручную. Тогда они срабатывают в каждом цикле.',
+  'How it happens, starting from a torrent without any tag:':
+    'Как это происходит, начиная с torrent без тегов:',
+  '→ rules {rules} act, tags: {tags}': '→ срабатывают правила {rules}, теги: {tags}',
+  'To solve it, choose which rule gives way (each change was checked):':
+    'Чтобы решить, выберите, какое правило уступит (каждое изменение проверено):',
+  'Rule {rule} gives way. Replace it with:': 'Уступает правило {rule}. Замените его на:',
+  'And maybe, depending on a threshold not drawn yet:':
+    'И, возможно, в зависимости от ещё не выбранного порога:',
+  'Random thresholds: each range is drawn once, then kept until the rule acts. Until the value goes above it, nothing happens.':
+    'Случайные пороги: значение из диапазона выбирается один раз и сохраняется, пока правило не сработает. Пока порог не превышен, ничего не происходит.',
+  'Rule {rules}:': 'Правило {rules}:',
+  'not drawn yet': 'ещё не выбран',
   '{length} torrent(s) concerned': 'Затронуто torrent: {length}',
   'Fix {length}': 'Исправить: {length}',
   Problem: 'Проблема',

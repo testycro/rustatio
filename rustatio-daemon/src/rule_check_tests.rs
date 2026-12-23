@@ -34,9 +34,43 @@ fn model_of(rules: &str) -> Model {
     build(&input, &numbered)
 }
 
+/// Real rules where 10 and 11 conflict with 13. They are kept here, apart from the default rules,
+/// so that those can change freely.
+const RULES_WITH_CONFLICTS: &str = r#"stats.seeders <= 2 AND tags != P | addtags | P
+stats.seeders > 2 AND tags = P | removetags | P
+stats.leechers = 0 AND tags != I AND stats.is_idling = false | addtags | I
+stats.leechers = 0 AND tags = I AND stats.is_idling = true | removetags | I
+stats.leechers > 0 AND tags = I | removetags | I
+stats.ratio: 1.4 - 2.4 AND config.upload_rate > 2 AND tags != SR AND tags != P | addtags | SR
+stats.leechers > 10 AND stats.seeders > 100 AND stats.ratio < 6.5 AND tags = SR AND tags != P AND tags != I AND tags != F | addtags | F
+stats.leechers < 10 AND tags = F AND tags = SR AND tags != P AND tags != I | removetags | F
+tags = F AND stats.ratio: 6.5 - 11.5 | removetags | F
+tags = P AND config.upload_rate > 0 | update | config.upload_rate = 0
+tags = I AND config.upload_rate > 0 | update | config.upload_rate = 0
+tags != SR AND tags != P AND tags != I AND config.upload_rate <= 1.1 | update | config.upload_rate = default_config.upload_rate
+tags = F AND config.upload_rate != default_config.upload_rate | update | config.upload_rate = default_config.upload_rate
+tags = SR AND tags != P AND tags != I AND tags != F AND config.upload_rate != 1.1 | update | config.upload_rate = 1.1
+stats.stop_condition_met = true AND stats.is_idling = true AND stats.idling_reason = "stop_condition_met" AND tags != end | addtags | end
+tags = end AND stats.state != "Stopped" | stop |
+stats.state: Stopped AND tags = end | delete | instance,watchfile,archive
+stats.state = "Stopped" AND stats.stop_condition_met = False AND tags != end | start |"#;
+
 #[test]
-fn the_default_rules_are_studied_in_full() {
+fn the_default_rules_have_no_mistake() {
     let report = report_with(crate::DEFAULT_RULES, crate::watch_rules::DEFAULT_WATCH_RULES);
+    assert!(report.complete);
+    let mistakes: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|finding| finding.severity == Severity::Error)
+        .map(|finding| (finding.code, &finding.rules))
+        .collect();
+    assert_eq!(mistakes, Vec::new());
+}
+
+#[test]
+fn real_rules_are_studied_in_full() {
+    let report = report_with(RULES_WITH_CONFLICTS, crate::watch_rules::DEFAULT_WATCH_RULES);
     assert!(report.complete);
     let found: Vec<_> = report.findings.iter().map(|f| (f.code, f.rules.clone())).collect();
     // A popular torrent (F) that loses its seeders (P) or leechers (I): rules 10 and 11 set its
@@ -46,6 +80,44 @@ fn the_default_rules_are_studied_in_full() {
         [("conflict", vec![10, 13]), ("conflict", vec![11, 13]), ("deletion", vec![17])]
     );
     assert_eq!(report.findings[2].steps, [15, 16, 17]);
+
+    // F prevents nothing from adding P: the way there, from a torrent without any tag
+    let conflict = &report.findings[0];
+    assert_eq!(conflict.values["by_hand"], json!(false));
+    let tags: Vec<_> = conflict.path.iter().map(|moment| moment.tags.join(" ")).collect();
+    assert_eq!(tags.last().map(String::as_str), Some("F P SR"));
+    assert!(tags.iter().any(|tags| tags == "F SR"), "{tags:?}");
+    // Either rule can give way, and both changes are checked
+    let fixes: Vec<_> = conflict.fixes.iter().map(|fix| (fix.rule, fix.text.as_str())).collect();
+    assert_eq!(fixes[0].0, 10);
+    assert_eq!(fixes[1].0, 13);
+    assert!(fixes[1].1.contains("!= default_config.upload_rate AND tags != P |"), "{fixes:?}");
+}
+
+#[test]
+fn the_proposed_changes_end_the_conflicts() {
+    let mut rules: Vec<String> = RULES_WITH_CONFLICTS.lines().map(str::to_string).collect();
+    for _ in 0..2 {
+        let found = report(&rules.join("\n"));
+        let conflict = found.findings.iter().find(|f| f.code == "conflict").unwrap();
+        let fix = conflict.fixes.iter().find(|fix| fix.rule == 13).unwrap();
+        rules[12].clone_from(&fix.text);
+    }
+    assert_eq!(codes(&rules.join("\n")), [("deletion", vec![17])]);
+}
+
+#[test]
+fn tags_changed_by_hand_are_studied_too() {
+    // A and B never meet by themselves: B needs A to be absent, and A is put first for good
+    let rules = "stats.seeders >= 0 AND tags != A AND tags != B | addtags | A\n\
+                 stats.seeders < 0 | addtags | B\n\
+                 tags = A AND config.upload_rate != 1 | update | config.upload_rate = 1\n\
+                 tags = B AND config.upload_rate != 2 | update | config.upload_rate = 2";
+    let report = report(rules);
+    let conflict = report.findings.iter().find(|f| f.code == "conflict").unwrap();
+    assert_eq!(conflict.rules, [3, 4]);
+    assert_eq!((conflict.severity, &conflict.values["by_hand"]), (Severity::Info, &json!(true)));
+    assert_eq!(conflict.path.len(), 0);
 }
 
 #[test]
@@ -399,7 +471,7 @@ fn the_study_finds_the_same_conflicts_as_brute_force() {
             continue;
         };
         studied += 1;
-        let study = study_all(&model, &space);
+        let study = study_all(&model, &space, space.first_owns(&model));
 
         let mut owned: HashSet<(Vec<usize>, Vec<bool>)> = HashSet::new();
         let own = |torrent: &Torrent| {

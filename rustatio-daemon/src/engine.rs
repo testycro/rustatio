@@ -274,6 +274,11 @@ impl Engine {
         *lock(&self.random) = RandomCache::with_source(source);
     }
 
+    /// Starts from the random thresholds of another engine.
+    pub fn restore_thresholds(&self, values: &[(String, f64)]) {
+        lock(&self.random).restore(values);
+    }
+
     /// The random thresholds currently kept (key, value).
     pub fn random_thresholds(&self) -> Vec<(String, f64)> {
         lock(&self.random).snapshot()

@@ -796,9 +796,9 @@ export default {
   'A negative rate or a percentage above 100 makes no sense.':
     "Un débit négatif ou un pourcentage au-dessus de 100 n'a pas de sens.",
   'A watcher rule cannot be read and is ignored.': 'Une règle du watcher est illisible et ignorée.',
-  'All {count} situations the rules can tell apart were tried. No torrent is changed.':
-    "Les {count} situations que les règles savent distinguer ont toutes été essayées. Aucun torrent n'est modifié.",
-  'At the next cycle, the rules would:': 'Au prochain cycle, les règles vont probablement :',
+  'Every mix of state, peers, ratio, settings and tags that your rules look at was tried ({count}), including tags added or removed by hand. No torrent is changed.':
+    "Tous les mélanges d'état, de pairs, de ratio, de réglages et de tags que vos règles regardent ont été essayés ({count}), y compris les tags ajoutés ou retirés à la main. Aucun torrent n'est modifié.",
+  'At the next cycle, the rules would:': 'Au prochain cycle, si rien ne change, les règles vont :',
   'Check again': 'Revérifier',
   'Check its name in the help of the rules editor.':
     "Vérifiez son nom dans l'aide de l'éditeur de règles.",
@@ -817,8 +817,8 @@ export default {
   'No conflict found in {count} rules.': 'Aucun conflit trouvé dans {count} règles.',
   'Not a mistake: check that this is what you want, a deleted torrent cannot be brought back.':
     "Ce n'est pas une erreur : vérifiez que c'est bien voulu, un torrent supprimé ne peut pas être rétabli.",
-  'On this torrent they act again at every cycle and never settle. Make their conditions exclude each other, for example with a tag.':
-    "Sur ce torrent, elles agissent à nouveau à chaque cycle, sans jamais se stabiliser. Faites en sorte que leurs conditions s'excluent, par exemple avec un tag.",
+  'On such a torrent, each one undoes the other at every cycle: the last one wins and the first one has no effect.':
+    "Sur un tel torrent, chacune défait l'autre à chaque cycle : la dernière l'emporte et la première n'a aucun effet.",
   'One of them can be removed.': "L'une d'elles peut être retirée.",
   'Only its file in the watch folder is deleted or archived: a torrent added another way stays, and the rule starts again at every cycle. Add "instance" to delete it too.':
     'Seul son fichier du dossier surveillé est supprimé ou archivé : un torrent ajouté autrement reste, et la règle recommence à chaque cycle. Ajoutez « instance » pour le supprimer aussi.',
@@ -903,6 +903,20 @@ export default {
   'stop {count} torrent(s)': 'arrêter {count} torrent(s)',
   '{problems} problem(s) found in {count} rules.':
     '{problems} problème(s) trouvé(s) dans {count} règles.',
+  'The rules never get there by themselves: only a tag added or removed by hand leads to it. They then act again at every cycle.':
+    "Les règles n'y arrivent jamais seules : il faut un tag ajouté ou retiré à la main. Elles agissent alors à nouveau à chaque cycle.",
+  'How it happens, starting from a torrent without any tag:':
+    "Comment on y arrive, en partant d'un torrent sans aucun tag :",
+  '→ rules {rules} act, tags: {tags}': '→ les règles {rules} agissent, tags : {tags}',
+  'To solve it, choose which rule gives way (each change was checked):':
+    'Pour le résoudre, choisissez la règle qui cède (chaque changement a été vérifié) :',
+  'Rule {rule} gives way. Replace it with:': 'La règle {rule} cède. Remplacez-la par :',
+  'And maybe, depending on a threshold not drawn yet:':
+    'Et peut-être, selon un seuil pas encore tiré au sort :',
+  'Random thresholds: each range is drawn once, then kept until the rule acts. Until the value goes above it, nothing happens.':
+    "Seuils aléatoires : chaque plage est tirée au sort une fois, puis gardée jusqu'à ce que la règle agisse. Tant que la valeur ne dépasse pas ce seuil, rien ne se passe.",
+  'Rule {rules}:': 'Règle {rules} :',
+  'not drawn yet': 'pas encore tiré',
   '{length} torrent(s) concerned': '{length} torrent(s) concerné(s)',
   'Fix {length}': 'Corriger {length}',
   Problem: 'Problème',

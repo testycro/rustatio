@@ -4,7 +4,13 @@
   import Button from '$lib/components/ui/button.svelte';
   import { cn } from '$lib/core/utils.js';
   import { daemonRequest } from '$lib/daemon/daemonApi.js';
-  import { describeExample, describeFinding, describePreview } from '$lib/stats/ruleCheck.js';
+  import {
+    describeExample,
+    describeFinding,
+    describePath,
+    describePreview,
+    describeThresholds,
+  } from '$lib/stats/ruleCheck.js';
   import { ChevronRight, CircleCheck, Info, RefreshCw, TriangleAlert } from '@lucide/svelte';
 
   // Prototype: conflicts and inconsistencies of the daemon rules. Read only.
@@ -38,7 +44,9 @@
   let ruleText = $derived(new Map(result?.report.rules.map(rule => [rule.number, rule.text])));
   let findings = $derived(result?.report.findings ?? []);
   let problems = $derived(findings.filter(({ severity }) => severity !== 'info').length);
-  let preview = $derived(describePreview(result?.preview));
+  let preview = $derived(describePreview(result?.preview?.sure));
+  let possible = $derived(describePreview(result?.preview?.possible));
+  let thresholds = $derived(describeThresholds(result?.thresholds));
 
   const tone = {
     error: 'text-stat-danger',
@@ -50,6 +58,17 @@
   const linesOf = finding =>
     [...new Set([...finding.rules, ...finding.steps])].sort((a, b) => a - b);
 </script>
+
+{#snippet actions(list)}
+  {#each list as item, index (item.action)}
+    <span
+      class={cn('mr-1', item.action === 'delete' && 'font-medium text-stat-danger')}
+      title={item.names.join('\n') + (item.count > item.names.length ? '\n…' : '')}
+    >
+      {item.text}{index < list.length - 1 ? ',' : '.'}
+    </span>
+  {/each}
+{/snippet}
 
 {#if !absent && (result || error)}
   <section class="border border-border bg-card">
@@ -91,7 +110,7 @@
         <p class="text-[0.6875rem] text-muted-foreground">
           {result.report.complete
             ? t(
-                'All {count} situations the rules can tell apart were tried. No torrent is changed.',
+                'Every mix of state, peers, ratio, settings and tags that your rules look at was tried ({count}), including tags added or removed by hand. No torrent is changed.',
                 {
                   count: result.report.situations.toLocaleString(),
                 }
@@ -115,22 +134,45 @@
               ? t('At the next cycle, the rules would:')
               : t('The daemon is not acting now. If it were, the rules would:')}
           </span>
-          {#each preview as item, index (item.action)}
-            <span
-              class={cn(item.action === 'delete' && 'font-medium text-stat-danger')}
-              title={item.names.join('\n') + (item.count > item.names.length ? '\n…' : '')}
-            >
-              {item.text}{index < preview.length - 1 ? ',' : '.'}
-            </span>
-          {:else}
+          {@render actions(preview)}
+          {#if preview.length === 0}
             {t('change nothing.')}
-          {/each}
+          {/if}
         </p>
+        {#if possible.length > 0}
+          <p>
+            <span class="text-muted-foreground">
+              {t('And maybe, depending on a threshold not drawn yet:')}
+            </span>
+            {@render actions(possible)}
+          </p>
+        {/if}
+        {#if thresholds.length > 0}
+          <div class="text-[0.6875rem] text-muted-foreground">
+            <p>
+              {t(
+                'Random thresholds: each range is drawn once, then kept until the rule acts. Until the value goes above it, nothing happens.'
+              )}
+            </p>
+            <ul>
+              {#each thresholds as threshold (threshold.range + threshold.rules)}
+                <li>
+                  {t('Rule {rules}:', { rules: threshold.rules })}
+                  <code>{threshold.range}</code> →
+                  <span class="font-medium text-foreground">
+                    {threshold.value || t('not drawn yet')}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
       </div>
 
       <div class="divide-y divide-border">
         {#each findings as finding, index (index)}
           {@const text = describeFinding(finding)}
+          {@const path = describePath(finding)}
           <details class="group px-3 py-2 text-xs">
             <summary class="flex cursor-pointer list-none items-start gap-2">
               <ChevronRight
@@ -160,6 +202,26 @@
                   <li class="whitespace-nowrap">{finding.values.line}</li>
                 {/if}
               </ul>
+              {#if path.length > 0}
+                <div>
+                  <p class="text-muted-foreground">
+                    {t('How it happens, starting from a torrent without any tag:')}
+                  </p>
+                  <ol class="ml-4 list-decimal space-y-0.5">
+                    {#each path as moment, step (step)}
+                      <li>
+                        {#each moment.seen as part (part)}
+                          <code class="mr-1 inline-block rounded-sm bg-muted/40 px-1">{part}</code>
+                        {/each}
+                        {t('→ rules {rules} act, tags: {tags}', {
+                          rules: moment.rules,
+                          tags: moment.tags,
+                        })}
+                      </li>
+                    {/each}
+                  </ol>
+                </div>
+              {/if}
               {#if finding.example.length > 0}
                 <p>
                   <span class="text-muted-foreground">{t('Example of torrent:')}</span>
@@ -173,6 +235,25 @@
                   <span class="text-muted-foreground">{t('Rules applied, in order:')}</span>
                   {finding.steps.join(' → ')}
                 </p>
+              {/if}
+              {#if finding.fixes?.length > 0}
+                <div>
+                  <p class="text-muted-foreground">
+                    {t('To solve it, choose which rule gives way (each change was checked):')}
+                  </p>
+                  <ul class="space-y-1">
+                    {#each finding.fixes as fix (fix.rule)}
+                      <li>
+                        {t('Rule {rule} gives way. Replace it with:', { rule: fix.rule })}
+                        <code
+                          class="mt-0.5 block overflow-x-auto whitespace-nowrap rounded-md bg-muted/40 px-2 py-1 select-all"
+                        >
+                          {fix.text}
+                        </code>
+                      </li>
+                    {/each}
+                  </ul>
+                </div>
               {/if}
             </div>
           </details>

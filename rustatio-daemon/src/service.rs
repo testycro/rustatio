@@ -257,12 +257,14 @@ impl DaemonService {
             .unwrap_or_default();
 
         // The daemon reads its files when it starts: what it applies may be older
-        let mut stale = Vec::new();
+        let (mut stale, mut drawn) = (Vec::new(), Vec::new());
         let running = self.is_running().await;
         if let Some(engine) = self.engine().await.filter(|_| running) {
             stale = engine.outdated_defaults(&rules, &defaults);
+            drawn = engine.random_thresholds();
         }
 
+        let thresholds = rule_check::thresholds(&rules, &drawn);
         let sample = instances.first().cloned();
         let study = tokio::task::spawn_blocking(move || {
             rule_check::check(&rule_check::Input {
@@ -275,12 +277,13 @@ impl DaemonService {
         let Ok(report) = study.await else {
             return failure(500, "The check of the rules failed");
         };
-        let preview = crate::preview::preview(instances, &self.config).await;
+        let preview = crate::preview::preview(instances, &self.config, &drawn).await;
         (
             200,
             json!({
                 "report": report,
                 "preview": preview,
+                "thresholds": thresholds,
                 "running": running,
                 "dry_run": settings.dry_run,
                 "stale_defaults": stale,

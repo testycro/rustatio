@@ -331,7 +331,43 @@ async fn the_rules_are_checked_without_touching_the_torrents() {
     assert_eq!(body["report"]["rules"].as_array().unwrap().len(), 2);
     assert_eq!(body["report"]["findings"][0]["code"], "deletion");
     // Even in dry run, the preview tells what the rules would do
-    assert_eq!(body["preview"]["delete"], json!({ "count": 1, "names": ["A"] }));
-    assert_eq!(body["preview"]["update"]["count"], json!(1));
+    assert_eq!(body["preview"]["sure"]["delete"], json!({ "count": 1, "names": ["A"] }));
+    assert_eq!(body["preview"]["sure"]["update"]["count"], json!(1));
     assert_eq!(writes(&fake), Vec::<Call>::new());
+}
+
+#[tokio::test]
+async fn the_preview_uses_the_thresholds_of_the_daemon() {
+    use rustatio_daemon::preview::preview;
+    let rules = "stats.ratio: 1 - 3 | addtags | SR\n";
+    let ratios = [("a", 0.5), ("b", 1.5), ("c", 2.5), ("d", 3.5)];
+    let torrents: Vec<Value> = ratios
+        .iter()
+        .map(|(id, ratio)| instance(id, id, "Running", "http://x/1", *ratio))
+        .collect();
+    let s = setup(rules, json!(torrents.clone()));
+    let paths = DaemonPaths::in_data_dir(s.dir.path());
+    let config = ConfigManager::new(&paths, &BTreeMap::new());
+
+    // Not drawn yet: only the torrent above the whole range is sure to get the tag
+    let seen = preview(torrents.clone(), &config, &[]).await;
+    assert_eq!(seen["sure"]["tags"]["names"], json!(["d"]));
+    assert_eq!(seen["possible"]["tags"]["names"], json!(["b", "c"]));
+
+    // Drawn and kept: a torrent under it is left alone, as the daemon does
+    let alone = json!([instance("b", "b", "Running", "http://x/1", 1.5)]);
+    let waiting = setup(rules, alone.clone());
+    waiting.engine.set_random_source(Box::new(|_, _| 2.0));
+    waiting.engine.process_rules().await;
+    assert_eq!(writes(&waiting.fake), Vec::<Call>::new());
+    let drawn = waiting.engine.random_thresholds();
+    assert_eq!(drawn.len(), 1);
+    let seen = preview(alone.as_array().unwrap().clone(), &config, &drawn).await;
+    assert_eq!((&seen["sure"], &seen["possible"]), (&json!({}), &json!({})));
+
+    let shown = rustatio_daemon::rule_check::thresholds(rules, &drawn);
+    let expected =
+        json!([{ "path": "stats.ratio", "low": 1.0, "high": 3.0, "value": 2.0, "rules": [1] }]);
+    assert_eq!(json!(shown), expected);
+    assert_eq!(rustatio_daemon::rule_check::thresholds(rules, &[])[0]["value"], Value::Null);
 }

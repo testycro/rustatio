@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 
-import { describeExample, describeFinding, describePreview } from './ruleCheck.js';
+import {
+  describeExample,
+  describeFinding,
+  describePath,
+  describePreview,
+  describeThresholds,
+} from './ruleCheck.js';
 
 test('every problem the daemon can report has a text', () => {
   const file = new URL('../../../../rustatio-daemon/src/rule_check.rs', import.meta.url);
@@ -46,4 +52,28 @@ test('the preview puts the deletions first', () => {
     ]
   );
   assert.deepEqual(describePreview(undefined), []);
+});
+
+test('the way to a conflict is told cycle by cycle', () => {
+  const path = [{ example: [['stats.ratio', 3]], steps: [6, 7], tags: ['F', 'SR'] }];
+  assert.deepEqual(describePath({ path }), [
+    { seen: ['stats.ratio = 3'], rules: '6, 7', tags: 'F, SR' },
+  ]);
+  // A daemon that does not send it yet
+  assert.deepEqual(describePath({}), []);
+});
+
+test('the thresholds drawn by the daemon are shown', () => {
+  const range = { path: 'stats.ratio', low: 1.4, high: 2.4, rules: [6] };
+  assert.deepEqual(
+    describeThresholds([
+      { ...range, value: 2.1234 },
+      { ...range, value: null },
+    ]),
+    [
+      { range: 'stats.ratio: 1.4 - 2.4', rules: '6', value: '2.13' },
+      { range: 'stats.ratio: 1.4 - 2.4', rules: '6', value: '' },
+    ]
+  );
+  assert.deepEqual(describeThresholds(undefined), []);
 });

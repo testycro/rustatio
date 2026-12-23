@@ -304,7 +304,7 @@ The **Statistics** entry of the left menu gives a global view of all your torren
 | Match Completion State | Recommended | Torrents under 100 % that upload but never download (stuck at the same percentage) | Mark them as complete |
 | Don't Overdo It | Recommended | Torrents with no stop condition, or stopping only at a ratio above the proposed one | Stop at the ratio set in *Stop ratio proposed by the fixes* (2 by default); torrents already past it would stop at once: the confirmation lists them apart and leaves them alone unless you tick the box |
 
-**Daemon rules (prototype).** The page also checks the rules of the admin daemon, without running them: rules that contradict each other or repeat themselves at every cycle, rules that can never apply, unknown fields and settings, rules that undo the log watcher. It shows a torrent on which each problem happens, how a torrent ends up deleted, and what the rules would do to your torrents at the next cycle. Nothing is changed.
+**Daemon rules (prototype).** The page also checks the rules of the admin daemon, without running them: rules that contradict each other or repeat themselves at every cycle, rules that can never apply, unknown fields and settings, rules that undo the log watcher. Tags added or removed by hand are taken into account. It shows how a torrent gets into each conflict and which change of a rule solves it (each one is checked), how a torrent ends up deleted, and what the rules would do to your torrents at the next cycle. Nothing is changed.
 
 **Undo.** Every fix can be undone for 24 hours from *Recent fixes* (kept in the browser that applied it). Settings changed again since the fix keep their newer value, and a deleted torrent cannot be brought back.
 

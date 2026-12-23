@@ -797,8 +797,8 @@ export default {
     'Eine negative Rate oder ein Prozentsatz über 100 ergibt keinen Sinn.',
   'A watcher rule cannot be read and is ignored.':
     'Eine Watcher-Regel ist nicht lesbar und wird ignoriert.',
-  'All {count} situations the rules can tell apart were tried. No torrent is changed.':
-    'Alle {count} Situationen, die die Regeln unterscheiden können, wurden geprüft. Kein Torrent wird geändert.',
+  'Every mix of state, peers, ratio, settings and tags that your rules look at was tried ({count}), including tags added or removed by hand. No torrent is changed.':
+    'Jede Mischung aus Zustand, Peers, Ratio, Einstellungen und Tags, die Ihre Regeln betrachten, wurde geprüft ({count}), auch von Hand gesetzte oder entfernte Tags. Kein Torrent wird geändert.',
   'At the next cycle, the rules would:': 'Im nächsten Zyklus würden die Regeln:',
   'Check again': 'Erneut prüfen',
   'Check its name in the help of the rules editor.':
@@ -818,8 +818,8 @@ export default {
   'No conflict found in {count} rules.': 'Kein Konflikt in {count} Regeln gefunden.',
   'Not a mistake: check that this is what you want, a deleted torrent cannot be brought back.':
     'Kein Fehler: Prüfen Sie, ob das gewollt ist, ein gelöschter Torrent kann nicht wiederhergestellt werden.',
-  'On this torrent they act again at every cycle and never settle. Make their conditions exclude each other, for example with a tag.':
-    'Bei diesem Torrent greifen sie in jedem Zyklus erneut und kommen nie zur Ruhe. Sorgen Sie dafür, dass sich die Bedingungen ausschließen, etwa mit einem Tag.',
+  'On such a torrent, each one undoes the other at every cycle: the last one wins and the first one has no effect.':
+    'Bei so einem Torrent macht jede die andere in jedem Zyklus rückgängig: Die letzte gewinnt, die erste bleibt wirkungslos.',
   'One of them can be removed.': 'Eine davon kann entfernt werden.',
   'Only its file in the watch folder is deleted or archived: a torrent added another way stays, and the rule starts again at every cycle. Add "instance" to delete it too.':
     'Nur die Datei im Überwachungsordner wird gelöscht oder archiviert: Ein anders hinzugefügter Torrent bleibt, und die Regel greift in jedem Zyklus erneut. Ergänzen Sie „instance“, um ihn ebenfalls zu löschen.',
@@ -904,6 +904,20 @@ export default {
   'stop {count} torrent(s)': '{count} Torrent(s) stoppen',
   '{problems} problem(s) found in {count} rules.':
     '{problems} Problem(e) in {count} Regeln gefunden.',
+  'The rules never get there by themselves: only a tag added or removed by hand leads to it. They then act again at every cycle.':
+    'Die Regeln kommen nie von selbst dorthin: Nur ein von Hand gesetzter oder entfernter Tag führt dazu. Dann greifen sie in jedem Zyklus erneut.',
+  'How it happens, starting from a torrent without any tag:':
+    'So kommt es dazu, ausgehend von einem Torrent ohne Tags:',
+  '→ rules {rules} act, tags: {tags}': '→ Regeln {rules} greifen, Tags: {tags}',
+  'To solve it, choose which rule gives way (each change was checked):':
+    'Zur Lösung wählen Sie, welche Regel nachgibt (jede Änderung wurde geprüft):',
+  'Rule {rule} gives way. Replace it with:': 'Regel {rule} gibt nach. Ersetzen Sie sie durch:',
+  'And maybe, depending on a threshold not drawn yet:':
+    'Und vielleicht, je nach einem noch nicht gezogenen Schwellenwert:',
+  'Random thresholds: each range is drawn once, then kept until the rule acts. Until the value goes above it, nothing happens.':
+    'Zufällige Schwellen: Jeder Bereich wird einmal gezogen und behalten, bis die Regel greift. Solange der Wert nicht darüber liegt, passiert nichts.',
+  'Rule {rules}:': 'Regel {rules}:',
+  'not drawn yet': 'noch nicht gezogen',
   '{length} torrent(s) concerned': '{length} Torrent(s) betroffen',
   'Fix {length}': '{length} korrigieren',
   Problem: 'Problem',

@@ -10,9 +10,13 @@ const TEXTS = {
       rules: numbers(rules),
       targets: (values.targets ?? []).join(', '),
     }),
-    t(
-      'On this torrent they act again at every cycle and never settle. Make their conditions exclude each other, for example with a tag.'
-    ),
+    values.by_hand
+      ? t(
+          'The rules never get there by themselves: only a tag added or removed by hand leads to it. They then act again at every cycle.'
+        )
+      : t(
+          'On such a torrent, each one undoes the other at every cycle: the last one wins and the first one has no effect.'
+        ),
   ],
   repeat: ({ rules }) => [
     t('Rule {rules} acts again at every cycle.', { rules: numbers(rules) }),
@@ -172,6 +176,15 @@ export function describeExample(example) {
   });
 }
 
+/** How a torrent gets into a conflict: `[{ seen, rules, tags }]`, one entry per cycle. */
+export function describePath(finding) {
+  return (finding.path ?? []).map(({ example, steps, tags }) => ({
+    seen: describeExample(example),
+    rules: steps.join(', '),
+    tags: tags.length > 0 ? tags.join(', ') : t('no tag'),
+  }));
+}
+
 const PREVIEW = {
   delete: count => t('delete {count} torrent(s)', { count }),
   stop: count => t('stop {count} torrent(s)', { count }),
@@ -192,4 +205,14 @@ export function describePreview(preview) {
       names: preview[action].names,
       count: preview[action].count,
     }));
+}
+
+/** The random ranges of the rules: `[{ range, rules, value }]`, `value` empty until it is drawn. */
+export function describeThresholds(thresholds) {
+  return (thresholds ?? []).map(({ path, low, high, value, rules }) => ({
+    range: `${path}: ${low} - ${high}`,
+    rules: rules.join(', '),
+    // Rounded up, so that a ratio shown as equal is not taken for one that is above
+    value: value === null ? '' : (Math.ceil(value * 100) / 100).toFixed(2),
+  }));
 }

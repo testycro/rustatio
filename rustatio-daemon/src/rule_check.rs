@@ -7,7 +7,9 @@
 //! torrent whose situation does not change must end up left alone: when rules keep acting on it
 //! for ever, they undo each other or repeat themselves.
 //!
-//! Tags put by the rules are only studied in the combinations the rules can lead to. When there
+//! Tags put by the rules are first studied in the combinations the rules can lead to by
+//! themselves, from a torrent without any of them; [`Finding::path`] tells how. Then in all the
+//! others, since the user can add or remove a tag at any time (`by_hand`). When there
 //! are too many combinations, a large sample is followed instead ([`Report::complete`] is then
 //! `false`, and what needs a full study is not reported).
 
@@ -32,8 +34,9 @@ const SAMPLE_WALKS: usize = 20_000;
 const SAMPLE_CHANGES: usize = 8;
 /// Random thresholds (`1.8 - 2.4`) are tried at their low end, middle and high end.
 const DRAWS: [f64; 3] = [0.0, 0.5, 1.0];
-/// Conflicts of one kind shown at most.
+/// Conflicts of one kind shown at most, and those that get a proposed change.
 const MAX_SAME_KIND: usize = 12;
+const MAX_FIXED: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -56,11 +59,40 @@ pub struct Finding {
     pub example: Vec<(String, Value)>,
     /// The rules that act on this torrent, in order.
     pub steps: Vec<usize>,
+    /// How a torrent without any tag of the rules gets there.
+    pub path: Vec<Moment>,
+    /// Changes of one rule that end the conflict, checked: the user chooses which rule gives way.
+    pub fixes: Vec<Fix>,
+}
+
+/// One cycle on the way to a conflict.
+#[derive(Debug, Clone, Serialize)]
+pub struct Moment {
+    /// What the rules that acted saw.
+    pub example: Vec<(String, Value)>,
+    pub steps: Vec<usize>,
+    /// Tags of the torrent afterwards.
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Fix {
+    pub rule: usize,
+    pub text: String,
 }
 
 impl Finding {
     fn new(code: &'static str, severity: Severity, rules: Vec<usize>) -> Self {
-        Self { code, severity, rules, values: Map::new(), example: Vec::new(), steps: Vec::new() }
+        Self {
+            code,
+            severity,
+            rules,
+            values: Map::new(),
+            example: Vec::new(),
+            steps: Vec::new(),
+            path: Vec::new(),
+            fixes: Vec::new(),
+        }
     }
 
     fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
@@ -592,6 +624,15 @@ impl Model {
         }
     }
 
+    fn tag_names(&self, torrent: &Torrent) -> Vec<String> {
+        self.tags
+            .iter()
+            .zip(&torrent.tags)
+            .filter(|(_, present)| **present)
+            .map(|(tag, _)| tag.name.clone())
+            .collect()
+    }
+
     /// The torrent in words: its tags, and the fields read by `rules`.
     fn describe(&self, torrent: &Torrent, rules: &[usize]) -> Vec<(String, Value)> {
         let mut slots = Vec::new();
@@ -613,14 +654,7 @@ impl Model {
             };
             fields.insert(path, value);
         }
-        let tags: Vec<&str> = self
-            .tags
-            .iter()
-            .zip(&torrent.tags)
-            .filter(|(_, present)| **present)
-            .map(|(tag, _)| tag.name.as_str())
-            .collect();
-        fields.insert("tags".to_string(), json!(tags));
+        fields.insert("tags".to_string(), json!(self.tag_names(torrent)));
         fields.into_iter().collect()
     }
 }
@@ -860,6 +894,8 @@ struct Study {
     acted: BTreeSet<usize>,
     /// Two rules of a same cycle: the second one replaces the setting written by the first one.
     overwrites: BTreeMap<(usize, usize), Loop>,
+    /// For what the rules own in a combination, the combination and the draw that led to it.
+    came_from: HashMap<usize, (usize, usize)>,
 }
 
 impl Study {
@@ -1000,6 +1036,11 @@ impl Space {
         self.node(digits(&self.free), digits(&self.set) * self.tag_count + tags, status)
     }
 
+    /// Any setting and any tag, the user can change them at will.
+    fn any_owns(&self) -> Vec<usize> {
+        (0..self.set_count * self.tag_count).collect()
+    }
+
     /// Before the rules did anything: no tag of theirs, any setting.
     fn first_owns(&self, model: &Model) -> Vec<usize> {
         let added: usize =
@@ -1013,12 +1054,13 @@ impl Space {
 const UNKNOWN: u32 = u32::MAX;
 const GONE: u32 = u32::MAX - 1;
 
-fn study_all(model: &Model, space: &Space) -> Study {
+/// `starts`: what the rules own (settings and tags) in the torrents to begin with.
+fn study_all(model: &Model, space: &Space, starts: Vec<usize>) -> Study {
     let mut study = Study { situations: space.total(), complete: true, ..Study::default() };
     let own_count = space.set_count * space.tag_count;
     let mut next = vec![vec![UNKNOWN; space.total()]; DRAWS.len()];
     let mut reached = vec![false; own_count];
-    let mut queue: VecDeque<usize> = space.first_owns(model).into();
+    let mut queue: VecDeque<usize> = starts.into();
     for &own in &queue {
         reached[own] = true;
     }
@@ -1045,6 +1087,7 @@ fn study_all(model: &Model, space: &Space) -> Study {
                     let own = space.own_of(after);
                     if !reached[own] {
                         reached[own] = true;
+                        study.came_from.insert(own, (node, draw));
                         queue.push_back(own);
                     }
                 }
@@ -1093,14 +1136,37 @@ impl Dice {
     }
 }
 
-fn study_sample(model: &Model) -> Study {
+/// The cycles that lead a torrent without any tag of the rules to `torrent`.
+fn path_to(model: &Model, space: &Space, study: &Study, torrent: &Torrent) -> Vec<Moment> {
+    let mut path = Vec::new();
+    let mut own = space.own_of(space.number(model, torrent));
+    while let Some(&(node, draw)) = study.came_from.get(&own) {
+        let before = space.torrent(model, node);
+        let mut after = before.clone();
+        let rules: Vec<usize> =
+            model.cycle(&mut after, draw).acted.into_iter().map(|(rule, _)| rule).collect();
+        let mut example = model.describe(&before, &rules);
+        example.retain(|(path, _)| path != "tags");
+        path.push(Moment { example, steps: model.numbers(rules), tags: model.tag_names(&after) });
+        own = space.own_of(node);
+    }
+    path.reverse();
+    path
+}
+
+/// `by_hand`: the user also adds and removes the tags of the rules.
+fn study_sample(model: &Model, by_hand: bool) -> Study {
     let mut study = Study::default();
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
     for walk in 0..SAMPLE_WALKS {
         let draw = walk % DRAWS.len();
         let mut torrent = Torrent {
             vars: model.vars.iter().map(|var| dice.below(var.values.len())).collect(),
-            tags: model.tags.iter().map(|tag| !tag.added && dice.below(2) == 1).collect(),
+            tags: model
+                .tags
+                .iter()
+                .map(|tag| (by_hand || !tag.added) && dice.below(2) == 1)
+                .collect(),
             status: model.statuses[dice.below(model.statuses.len())],
             idling: false,
         };
@@ -1496,22 +1562,138 @@ fn check_alone(model: &Model, findings: &mut Vec<Finding>) -> BTreeSet<usize> {
     useless
 }
 
+/// What the rules were studied on.
+struct Studies {
+    /// The rules alone.
+    alone: Study,
+    /// The user adds and removes tags too.
+    by_hand: Study,
+}
+
+fn study(model: &Model, space: Option<&Space>) -> Studies {
+    space.map_or_else(
+        || Studies { alone: study_sample(model, false), by_hand: study_sample(model, true) },
+        |space| Studies {
+            alone: study_all(model, space, space.first_owns(model)),
+            by_hand: study_all(model, space, space.any_owns()),
+        },
+    )
+}
+
+/// The conflicts, `true` for those that need a tag added or removed by hand.
+fn all_fights(studies: &mut Studies) -> Vec<(BTreeSet<usize>, Loop, bool)> {
+    let alone = smallest(std::mem::take(&mut studies.alone.fights));
+    let by_hand = smallest(std::mem::take(&mut studies.by_hand.fights));
+    let mut list: Vec<_> =
+        alone.into_iter().map(|(rules, example)| (rules, example, false)).collect();
+    let known = list.len();
+    for (rules, example) in by_hand {
+        if !list[..known].iter().any(|(known, _, _)| known.is_subset(&rules)) {
+            list.push((rules, example, true));
+        }
+    }
+    list
+}
+
+/// The rules under study, in every form.
+struct Rules<'a> {
+    model: &'a Model,
+    space: Option<&'a Space>,
+    parsed: &'a [(usize, &'a Rule)],
+    input: &'a Input<'a>,
+}
+
+/// `condition` with one more requirement.
+fn with_requirement(rule: &Rule, requirement: &str) -> String {
+    let mut parts = rule.raw.splitn(2, '|');
+    let condition = parts.next().unwrap_or_default().trim();
+    let rest = parts.next().unwrap_or_default().trim();
+    if matches!(rule.expr, Expr::Or(_)) {
+        format!("({condition}) AND {requirement} | {rest}")
+    } else {
+        format!("{condition} AND {requirement} | {rest}")
+    }
+}
+
+/// For each rule of the conflict, the tag to exclude so that it gives way to the others. Every
+/// change is tried: it is only proposed when the conflict is gone and no other one appears.
+fn fixes_of(
+    rules: &BTreeSet<usize>,
+    known: &[BTreeSet<usize>],
+    torrent: &Torrent,
+    all: &Rules<'_>,
+) -> Vec<Fix> {
+    let Rules { model, parsed, input, .. } = *all;
+    let mut fixes = Vec::new();
+    for &index in rules {
+        let (number, rule) = parsed[index];
+        for tag in model.tag_names(torrent) {
+            let tag = if tag.chars().all(|c| c.is_ascii_alphanumeric() || "_@./:-".contains(c)) {
+                tag
+            } else {
+                format!("\"{tag}\"")
+            };
+            let text = with_requirement(rule, &format!("tags != {tag}"));
+            let (changed, _) = parse_rules(&text);
+            let [changed] = changed.as_slice() else {
+                continue;
+            };
+            let mut tried = parsed.to_vec();
+            tried[index] = (number, changed);
+            let model = build(input, &tried);
+            let useful =
+                possibilities(&model, index).is_some_and(|(possible, valid, _)| possible && valid);
+            let Some(space) = Space::new(&model).filter(|_| useful) else {
+                continue;
+            };
+            // With any tag to begin with: what the rules do alone is part of it
+            let study = study_all(&model, &space, space.any_owns());
+            let acts = study.acted.contains(&index);
+            let solved = study.fights.keys().all(|left| {
+                !rules.is_subset(left) && known.iter().any(|known| known.is_subset(left))
+            });
+            if acts && solved {
+                fixes.push(Fix { rule: number, text });
+                break;
+            }
+        }
+    }
+    fixes
+}
+
 fn check_together(
-    model: &Model,
-    study: Study,
+    all: &Rules<'_>,
+    mut studies: Studies,
     useless: &BTreeSet<usize>,
-    parsed: &[(usize, &Rule)],
     findings: &mut Vec<Finding>,
 ) {
+    let Rules { model, space, parsed, .. } = *all;
     let mut fighting = BTreeSet::new();
-    for (rules, example) in smallest(study.fights).into_iter().take(MAX_SAME_KIND) {
+    let fights = all_fights(&mut studies);
+    let known: Vec<BTreeSet<usize>> = fights.iter().map(|(rules, _, _)| rules.clone()).collect();
+    let study = studies.alone;
+    for (position, (rules, example, by_hand)) in fights.into_iter().take(MAX_SAME_KIND).enumerate()
+    {
         let indexes: Vec<usize> = rules.iter().copied().collect();
         let restarts = rules.iter().any(|&rule| matches!(model.rules[rule].effect, Effect::Go(_)));
-        let severity = if restarts { Severity::Error } else { Severity::Warning };
+        let severity = match (by_hand, restarts) {
+            (true, _) => Severity::Info,
+            (false, true) => Severity::Error,
+            (false, false) => Severity::Warning,
+        };
         let mut finding = Finding::new("conflict", severity, model.numbers(indexes.clone()))
-            .with("targets", targets(&rules, model, parsed));
+            .with("targets", targets(&rules, model, parsed))
+            .with("by_hand", by_hand);
         finding.example = model.describe(&example.torrent, &indexes);
         finding.steps = model.numbers(example.steps);
+        if let Some(space) = space {
+            if !by_hand {
+                finding.path = path_to(model, space, &study, &example.torrent);
+            }
+            if position < MAX_FIXED {
+                finding.fixes = fixes_of(&rules, &known, &example.torrent, all);
+            }
+        }
         findings.push(finding);
         fighting.extend(rules);
     }
@@ -1553,6 +1735,34 @@ fn check_together(
     }
 }
 
+/// The ranges of the rules (`stats.ratio: 1.4 - 2.4`) and the threshold drawn in each one,
+/// `null` when it is not drawn yet. The rules that share a range share its threshold.
+pub fn thresholds(rules: &str, drawn: &[(String, f64)]) -> Vec<Value> {
+    let mut list: Vec<(String, Vec<usize>, Value)> = Vec::new();
+    for (index, rule) in parse_rules(rules).0.iter().enumerate() {
+        let mut terms = Vec::new();
+        terms_of(&rule.expr, &mut terms);
+        for term in terms {
+            let Term::Range { path, low, high, key } = term else {
+                continue;
+            };
+            if let Some((_, rules, _)) = list.iter_mut().find(|(known, _, _)| known == key) {
+                rules.push(index + 1);
+                continue;
+            }
+            let value = drawn.iter().find(|(known, _)| known == key).map(|(_, value)| *value);
+            let range = json!({ "path": path, "low": low, "high": high, "value": value });
+            list.push((key.clone(), vec![index + 1], range));
+        }
+    }
+    list.into_iter()
+        .map(|(_, rules, mut range)| {
+            range["rules"] = json!(rules);
+            range
+        })
+        .collect()
+}
+
 /// Checks the rules. It takes a second or so at most: not to be called from an async task.
 pub fn check(input: &Input<'_>) -> Report {
     let (rules, problems) = parse_rules(input.rules);
@@ -1586,10 +1796,15 @@ pub fn check(input: &Input<'_>) -> Report {
     let model = build(input, &parsed);
     let useless = check_alone(&model, &mut findings);
     let space = Space::new(&model);
-    let study =
-        space.as_ref().map_or_else(|| study_sample(&model), |space| study_all(&model, space));
-    let (situations, complete) = (study.situations, study.complete);
-    check_together(&model, study, &useless, &parsed, &mut findings);
+    let studies = study(&model, space.as_ref());
+    let complete = studies.alone.complete;
+    let situations = if complete {
+        studies.alone.situations
+    } else {
+        studies.alone.situations + studies.by_hand.situations
+    };
+    let all = Rules { model: &model, space: space.as_ref(), parsed: &parsed, input };
+    check_together(&all, studies, &useless, &mut findings);
 
     let ways = space.as_ref().map_or_default(|space| ways_to_deletion(&model, space));
     for (index, way) in ways {
