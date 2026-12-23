@@ -581,8 +581,9 @@ impl AppState {
     }
 
     /// Saves within [`SAVE_DELAY`], together with every change made meanwhile. For the actions
-    /// that often come in number (start, stop, pause, watch folder): the state file holds all
-    /// the instances, so one write per instance would be very expensive.
+    /// that often come in number (start, stop, pause, watch folder, and the tags, settings and
+    /// deletions of the daemon, sent one by one): the state file holds all the instances, so one
+    /// write per instance would be very expensive.
     pub fn save_soon(&self) {
         if self.save_scheduled.swap(true, Ordering::AcqRel) {
             return;
@@ -703,9 +704,7 @@ impl AppState {
         instance.config = config;
         drop(instances);
 
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after updating instance config: {}", e);
-        }
+        self.save_soon();
 
         self.refresh_peer_listener_port().await;
 
@@ -730,9 +729,7 @@ impl AppState {
             .map_err(|e| format!("Failed to update faker config: {e}"))?;
         drop(instances);
 
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after updating instance config: {}", e);
-        }
+        self.save_soon();
 
         self.refresh_peer_listener_port().await;
 
@@ -910,9 +907,7 @@ impl AppState {
     pub async fn delete_instance(&self, id: &str, force: bool) -> Result<(), String> {
         self.remove_instance_inner(id, force).await?;
 
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after deleting instance: {}", e);
-        }
+        self.save_soon();
 
         self.refresh_peer_listener_port().await;
 
@@ -1110,9 +1105,7 @@ impl AppState {
         instance.tags = tags;
         drop(instances);
 
-        if let Err(e) = self.save_state().await {
-            tracing::warn!("Failed to save state after updating tags: {}", e);
-        }
+        self.save_soon();
         self.emit_instance_summaries(&[id.to_string()]).await;
         Ok(())
     }
@@ -1142,9 +1135,7 @@ impl AppState {
 
         drop(instances);
         if updated > 0 {
-            if let Err(e) = self.save_state().await {
-                tracing::warn!("Failed to save state after grid tag update: {}", e);
-            }
+            self.save_soon();
             self.emit_instance_summaries(&updated_ids).await;
         }
         Ok(updated)
@@ -1605,6 +1596,8 @@ mod tests {
             )
             .await;
         assert!(updated.is_ok());
+        // Saved shortly after, with the other changes: no need to wait for it here
+        assert!(state.save_state().await.is_ok());
 
         let reloaded = state.persistence.load().await;
         let persisted = reloaded.instances.get("synced");
