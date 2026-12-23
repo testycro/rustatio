@@ -41,6 +41,8 @@ fn age_limit(read: Duration) -> Duration {
 
 const STREAM_SILENCE: Duration = Duration::from_mins(1);
 const RECONNECT_DELAY: Duration = Duration::from_secs(5);
+/// How often the end of the strikes and of the actions is checked while logs arrive.
+const EXPIRATION_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -856,6 +858,7 @@ impl Engine {
 
     async fn watch_logs(self: Arc<Self>, token: CancellationToken) {
         self.log.log("Starting logs_watcher_thread", "trace");
+        let mut next_check = Instant::now();
         while !self.should_stop() {
             match self.backend.logs().await {
                 Ok(mut stream) => loop {
@@ -872,7 +875,11 @@ impl Engine {
                         }
                         Ok(None) => break,
                         Ok(Some(Ok(line))) => {
-                            self.check_expirations().await;
+                            // Goes through every torrent: not at each of the many lines
+                            if Instant::now() >= next_check {
+                                self.check_expirations().await;
+                                next_check = Instant::now() + EXPIRATION_CHECK_INTERVAL;
+                            }
                             if let Some(data) = line.strip_prefix("data:") {
                                 self.handle_log_event(data.trim()).await;
                             }
