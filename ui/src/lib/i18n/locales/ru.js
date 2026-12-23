@@ -782,6 +782,114 @@ export default {
   'Fix undone on {count} torrent(s).': 'Исправление отменено, torrent: {count}.',
   'You can undo this fix for {hours} hours from this page, in this browser. A torrent deleted meanwhile cannot be brought back.':
     'Это исправление можно отменить в течение {hours} ч на этой странице в этом браузере. Удалённый за это время torrent восстановить нельзя.',
+  'A line cannot be read and is ignored.': 'Строка не читается и пропускается.',
+  'A negative rate or a percentage above 100 makes no sense.':
+    'Отрицательная скорость или процент выше 100 не имеют смысла.',
+  'A watcher rule cannot be read and is ignored.': 'Правило watcher не читается и пропускается.',
+  'All {count} situations the rules can tell apart were tried. No torrent is changed.':
+    'Проверены все {count} ситуаций, которые различают правила. Ни один torrent не изменяется.',
+  'At the next cycle, the rules would:': 'В следующем цикле правила сделали бы:',
+  'Check again': 'Проверить снова',
+  'Check its name in the help of the rules editor.':
+    'Проверьте название в справке редактора правил.',
+  'Daemon rules': 'Правила daemon',
+  'Example of torrent:': 'Пример torrent:',
+  'Expected: condition, action and value, separated by vertical bars':
+    'Ожидается: условие, действие и значение через вертикальную черту',
+  'Expected: config.setting = value': 'Ожидается: config.настройка = значение',
+  'Good to know': 'К сведению',
+  'Harmless, but it fills the journal at every cycle. Add the tag to its condition.':
+    'Безвредно, но заполняет журнал в каждом цикле. Добавьте тег в условие.',
+  'Its condition is always true. Add a condition that limits it.':
+    'Условие всегда истинно. Добавьте ограничивающее условие.',
+  'Its condition is still true once it has acted. Exclude the value it sets, for example: AND config.upload_rate != 0.':
+    'После действия условие остаётся истинным. Исключите задаваемое значение, например: AND config.upload_rate != 0.',
+  'No conflict found in {count} rules.': 'Конфликтов не найдено, правил: {count}.',
+  'Not a mistake: check that this is what you want, a deleted torrent cannot be brought back.':
+    'Это не ошибка: убедитесь, что так и задумано, удалённый torrent восстановить нельзя.',
+  'On this torrent they act again at every cycle and never settle. Make their conditions exclude each other, for example with a tag.':
+    'На этом torrent они срабатывают в каждом цикле и никогда не успокаиваются. Сделайте условия взаимоисключающими, например с помощью тега.',
+  'One of them can be removed.': 'Одно из них можно убрать.',
+  'Only its file in the watch folder is deleted or archived: a torrent added another way stays, and the rule starts again at every cycle. Add "instance" to delete it too.':
+    'Удаляется или архивируется только файл в папке наблюдения: torrent, добавленный иначе, остаётся, и правило повторяется в каждом цикле. Добавьте «instance», чтобы удалять и его.',
+  'Possible actions: start, stop, pause, resume, delete, update, addtags, removetags.':
+    'Возможные действия: start, stop, pause, resume, delete, update, addtags, removetags.',
+  Prototype: 'Прототип',
+  'Rule {rules} acts again at every cycle.': 'Правило {rules} срабатывает в каждом цикле.',
+  'Rule {rules} always fails: "{assign}" is refused by the app.':
+    'Правило {rules} всегда завершается ошибкой: приложение отклоняет «{assign}».',
+  'Rule {rules} applies "{action}" to every torrent.':
+    'Правило {rules} применяет «{action}» ко всем torrent.',
+  'Rule {rules} can never apply: "{action}" is not possible in the state it asks for.':
+    'Правило {rules} никогда не сработает: «{action}» невозможно в требуемом состоянии.',
+  'Rule {rules} can never apply: its condition is impossible.':
+    'Правило {rules} никогда не сработает: условие невыполнимо.',
+  'Rule {rules} changes nothing: "{assign}" cannot be read.':
+    'Правило {rules} ничего не меняет: «{assign}» не читается.',
+  'Rule {rules} changes nothing: the setting "config.{setting}" does not exist.':
+    'Правило {rules} ничего не меняет: настройки «config.{setting}» не существует.',
+  'Rule {rules} deletes nothing.': 'Правило {rules} ничего не удаляет.',
+  'Rule {rules} deletes torrents: here is the shortest way there, in a single cycle.':
+    'Правило {rules} удаляет torrent: вот кратчайший путь к этому, за один цикл.',
+  'Rule {rules} deletes torrents: here is the shortest way there, in {cycles} cycles.':
+    'Правило {rules} удаляет torrent: вот кратчайший путь к этому, циклов: {cycles}.',
+  'Rule {rules} does not delete the torrent itself.': 'Правило {rules} не удаляет сам torrent.',
+  'Rule {rules} does nothing: no tag is given.': 'Правило {rules} ничего не делает: тег не указан.',
+  'Rule {rules} is ignored: "default_config.{key}" is not set.':
+    'Правило {rules} пропускается: «default_config.{key}» не задано.',
+  'Rule {rules} is ignored: the field "{field}" does not exist.':
+    'Правило {rules} пропускается: поля «{field}» не существует.',
+  'Rule {rules} is ignored: unknown action "{action}".':
+    'Правило {rules} пропускается: неизвестное действие «{action}».',
+  'Rule {rules} never gets to act.': 'Правило {rules} никогда не успевает сработать.',
+  'Rule {rules} sets an unusual value: "{assign}".':
+    'Правило {rules} задаёт необычное значение: «{assign}».',
+  'Rule {rules} still applies once its tags are up to date.':
+    'Правило {rules} применяется, даже когда теги уже обновлены.',
+  'Rule {rules} undoes the watcher rule {watcher} at the next cycle.':
+    'Правило {rules} отменяет правило watcher {watcher} в следующем цикле.',
+  'Rule {second} replaces the value set by rule {first} in the same cycle.':
+    'Правило {second} заменяет значение правила {first} в том же цикле.',
+  'Rules applied, in order:': 'Применённые правила по порядку:',
+  'Rules {rules} are identical.': 'Правила {rules} одинаковы.',
+  'Rules {rules} contradict each other on {targets}.':
+    'Правила {rules} противоречат друг другу: {targets}.',
+  'Save the default settings of the app, or write a value in the rule.':
+    'Сохраните настройки приложения по умолчанию или укажите значение в правиле.',
+  'Say what to delete: instance, watchfile, archive.':
+    'Укажите, что удалять: instance, watchfile, archive.',
+  'The app ignores it without an error, and the rule starts again at every cycle.':
+    'Приложение пропускает её без ошибки, и правило повторяется в каждом цикле.',
+  'The daemon is not acting now. If it were, the rules would:':
+    'Сейчас daemon не действует. Иначе правила сделали бы:',
+  'The default settings used by the rules have changed ({keys}): restart the daemon to apply them.':
+    'Настройки по умолчанию, используемые правилами, изменились ({keys}): перезапустите daemon, чтобы применить их.',
+  'The last rule wins. Check that their order is the one you want.':
+    'Побеждает последнее правило. Проверьте, что порядок именно такой, как нужно.',
+  'The rules above it always change the torrent first, or it needs a tag that never stays.':
+    'Правила выше всегда меняют torrent раньше, или ему нужен тег, который никогда не остаётся.',
+  'The value has the wrong type or is out of range.':
+    'Значение неверного типа или вне допустимых пределов.',
+  'The watcher pauses or stops the torrent, then this rule starts it again. Exclude the tag put by the watcher: AND tags != ...':
+    'Watcher приостанавливает или останавливает torrent, а это правило снова его запускает. Исключите тег, который ставит watcher: AND tags != ...',
+  'Too many combinations to try them all: {count} were tried, some conflicts may be missing. No torrent is changed.':
+    'Слишком много сочетаний, чтобы проверить все: проверено {count}, часть конфликтов могла остаться незамеченной. Ни один torrent не изменяется.',
+  'Two parts of the condition exclude each other, or a value does not exist (states start with a capital letter: Running, Stopped, Paused).':
+    'Две части условия исключают друг друга или значения не существует (состояния пишутся с заглавной буквы: Running, Stopped, Paused).',
+  'Write the tags after the action, separated by commas.':
+    'Укажите теги после действия через запятую.',
+  'change nothing.': 'ничего не меняется.',
+  'change the settings of {count} torrent(s)': 'изменить настройки torrent: {count}',
+  'change the tags of {count} torrent(s)': 'изменить теги torrent: {count}',
+  'delete {count} torrent(s)': 'удалить torrent: {count}',
+  'no tag': 'без тегов',
+  'pause {count} torrent(s)': 'приостановить torrent: {count}',
+  'resume {count} torrent(s)': 'возобновить torrent: {count}',
+  'start needs a stopped torrent, stop and pause a running one, resume a paused one. Any other torrent is skipped.':
+    'start требует остановленный torrent, stop и pause — работающий, resume — приостановленный. Остальные пропускаются.',
+  'start {count} torrent(s)': 'запустить torrent: {count}',
+  'stop {count} torrent(s)': 'остановить torrent: {count}',
+  '{problems} problem(s) found in {count} rules.': 'Найдено проблем: {problems}, правил: {count}.',
   '{length} torrent(s) concerned': 'Затронуто torrent: {length}',
   'Fix {length}': 'Исправить: {length}',
   Problem: 'Проблема',

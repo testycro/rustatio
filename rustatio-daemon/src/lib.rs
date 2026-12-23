@@ -8,6 +8,8 @@ pub mod backend;
 pub mod config;
 pub mod engine;
 pub mod logger;
+pub mod preview;
+pub mod rule_check;
 pub mod rules;
 pub mod service;
 pub mod watch_rules;

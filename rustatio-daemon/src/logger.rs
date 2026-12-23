@@ -17,6 +17,8 @@ pub enum Level {
     Info = 20,
     Warning = 30,
     Error = 40,
+    /// Nothing at all.
+    Off = 50,
 }
 
 impl Level {
@@ -25,6 +27,7 @@ impl Level {
             10 => Self::Debug,
             30 => Self::Warning,
             40 => Self::Error,
+            50 => Self::Off,
             _ => Self::Info,
         }
     }

@@ -109,12 +109,27 @@ fn info_hash_hex(instance: &Value) -> String {
     })
 }
 
-fn split_list(text: &str) -> Vec<String> {
+pub(crate) fn split_list(text: &str) -> Vec<String> {
     text.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect()
 }
 
+fn default_config_of(data: Value) -> Value {
+    // `default_config` is null in the desktop state file until one is saved
+    let defaults = data.get("default_config").cloned().unwrap_or(data);
+    if defaults.is_object() {
+        defaults
+    } else {
+        json!({})
+    }
+}
+
+/// The default settings in the text of the defaults file, none when it cannot be read.
+pub(crate) fn defaults_in(text: &str) -> Value {
+    serde_json::from_str(text).map_or_else(|_| json!({}), default_config_of)
+}
+
 /// The value written after `config.KEY =` in an `update` rule.
-fn assignment_value(raw: &str, defaults: &Value) -> Value {
+pub(crate) fn assignment_value(raw: &str, defaults: &Value) -> Value {
     let raw = raw.trim();
     if let Some(key) = raw.strip_prefix("default_config.") {
         return get_path(defaults, key).cloned().unwrap_or(Value::Null);
@@ -264,6 +279,28 @@ impl Engine {
         lock(&self.random).snapshot()
     }
 
+    /// The default settings named by `rules` that changed since this engine read them.
+    pub fn outdated_defaults(&self, rules: &str, current: &Value) -> Vec<String> {
+        let known = lock(&self.defaults).clone();
+        let mut keys: Vec<String> = rules
+            .split("default_config.")
+            .skip(1)
+            .map(|rest| {
+                rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect()
+            })
+            .filter(|key: &String| known.get(key) != current.get(key))
+            .collect();
+        keys.sort();
+        keys.dedup();
+        keys
+    }
+
+    /// The first instance, as the last cycle left it.
+    #[cfg(test)]
+    pub(crate) fn instance_for_tests(&self) -> Value {
+        lock(&self.instances)[0].clone()
+    }
+
     pub fn stop(&self) {
         self.stop.cancel();
     }
@@ -288,9 +325,7 @@ impl Engine {
         match std::fs::read_to_string(&settings.defaults_file) {
             Ok(text) => match serde_json::from_str::<Value>(&text) {
                 Ok(data) => {
-                    // `default_config` is null in the desktop state file until one is saved
-                    let defaults = data.get("default_config").cloned().unwrap_or(data);
-                    *lock(&self.defaults) = if defaults.is_object() { defaults } else { json!({}) };
+                    *lock(&self.defaults) = default_config_of(data);
                     self.log.log(
                         &format!("Defaults loaded from {}", settings.defaults_file.display()),
                         "start",

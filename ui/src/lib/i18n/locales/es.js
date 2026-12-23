@@ -792,6 +792,118 @@ export default {
   'Fix undone on {count} torrent(s).': 'Corrección deshecha en {count} torrent(s).',
   'You can undo this fix for {hours} hours from this page, in this browser. A torrent deleted meanwhile cannot be brought back.':
     'Puedes deshacer esta corrección durante {hours} h desde esta página, en este navegador. Un torrent eliminado entretanto no se puede recuperar.',
+  'A line cannot be read and is ignored.': 'Una línea no se puede leer y se ignora.',
+  'A negative rate or a percentage above 100 makes no sense.':
+    'Una velocidad negativa o un porcentaje superior a 100 no tiene sentido.',
+  'A watcher rule cannot be read and is ignored.':
+    'Una regla del watcher no se puede leer y se ignora.',
+  'All {count} situations the rules can tell apart were tried. No torrent is changed.':
+    'Se probaron las {count} situaciones que las reglas pueden distinguir. No se modifica ningún torrent.',
+  'At the next cycle, the rules would:': 'En el próximo ciclo, las reglas harían lo siguiente:',
+  'Check again': 'Volver a comprobar',
+  'Check its name in the help of the rules editor.':
+    'Comprueba su nombre en la ayuda del editor de reglas.',
+  'Daemon rules': 'Reglas del daemon',
+  'Example of torrent:': 'Ejemplo de torrent:',
+  'Expected: condition, action and value, separated by vertical bars':
+    'Se espera: condición, acción y valor, separados por barras verticales',
+  'Expected: config.setting = value': 'Se espera: config.ajuste = valor',
+  'Good to know': 'Conviene saberlo',
+  'Harmless, but it fills the journal at every cycle. Add the tag to its condition.':
+    'Inofensivo, pero llena el registro en cada ciclo. Añade la etiqueta a su condición.',
+  'Its condition is always true. Add a condition that limits it.':
+    'Su condición siempre se cumple. Añade una condición que la limite.',
+  'Its condition is still true once it has acted. Exclude the value it sets, for example: AND config.upload_rate != 0.':
+    'Su condición sigue siendo cierta después de actuar. Excluye el valor que establece, por ejemplo: AND config.upload_rate != 0.',
+  'No conflict found in {count} rules.': 'No se encontraron conflictos en {count} reglas.',
+  'Not a mistake: check that this is what you want, a deleted torrent cannot be brought back.':
+    'No es un error: comprueba que es lo que quieres, un torrent eliminado no se puede recuperar.',
+  'On this torrent they act again at every cycle and never settle. Make their conditions exclude each other, for example with a tag.':
+    'En este torrent vuelven a actuar en cada ciclo y nunca se estabilizan. Haz que sus condiciones se excluyan, por ejemplo con una etiqueta.',
+  'One of them can be removed.': 'Una de ellas se puede quitar.',
+  'Only its file in the watch folder is deleted or archived: a torrent added another way stays, and the rule starts again at every cycle. Add "instance" to delete it too.':
+    'Solo se elimina o archiva su archivo de la carpeta vigilada: un torrent añadido de otra forma se queda y la regla se repite en cada ciclo. Añade «instance» para eliminarlo también.',
+  'Possible actions: start, stop, pause, resume, delete, update, addtags, removetags.':
+    'Acciones posibles: start, stop, pause, resume, delete, update, addtags, removetags.',
+  Prototype: 'Prototipo',
+  'Rule {rules} acts again at every cycle.': 'La regla {rules} vuelve a actuar en cada ciclo.',
+  'Rule {rules} always fails: "{assign}" is refused by the app.':
+    'La regla {rules} siempre falla: la aplicación rechaza «{assign}».',
+  'Rule {rules} applies "{action}" to every torrent.':
+    'La regla {rules} aplica «{action}» a todos los torrents.',
+  'Rule {rules} can never apply: "{action}" is not possible in the state it asks for.':
+    'La regla {rules} nunca puede aplicarse: «{action}» no es posible en el estado que pide.',
+  'Rule {rules} can never apply: its condition is impossible.':
+    'La regla {rules} nunca puede aplicarse: su condición es imposible.',
+  'Rule {rules} changes nothing: "{assign}" cannot be read.':
+    'La regla {rules} no cambia nada: «{assign}» no se puede leer.',
+  'Rule {rules} changes nothing: the setting "config.{setting}" does not exist.':
+    'La regla {rules} no cambia nada: el ajuste «config.{setting}» no existe.',
+  'Rule {rules} deletes nothing.': 'La regla {rules} no elimina nada.',
+  'Rule {rules} deletes torrents: here is the shortest way there, in a single cycle.':
+    'La regla {rules} elimina torrents: este es el camino más corto, en un solo ciclo.',
+  'Rule {rules} deletes torrents: here is the shortest way there, in {cycles} cycles.':
+    'La regla {rules} elimina torrents: este es el camino más corto, en {cycles} ciclos.',
+  'Rule {rules} does not delete the torrent itself.':
+    'La regla {rules} no elimina el torrent en sí.',
+  'Rule {rules} does nothing: no tag is given.':
+    'La regla {rules} no hace nada: no se indica ninguna etiqueta.',
+  'Rule {rules} is ignored: "default_config.{key}" is not set.':
+    'La regla {rules} se ignora: «default_config.{key}» no está definido.',
+  'Rule {rules} is ignored: the field "{field}" does not exist.':
+    'La regla {rules} se ignora: el campo «{field}» no existe.',
+  'Rule {rules} is ignored: unknown action "{action}".':
+    'La regla {rules} se ignora: acción desconocida «{action}».',
+  'Rule {rules} never gets to act.': 'La regla {rules} nunca llega a actuar.',
+  'Rule {rules} sets an unusual value: "{assign}".':
+    'La regla {rules} establece un valor inusual: «{assign}».',
+  'Rule {rules} still applies once its tags are up to date.':
+    'La regla {rules} sigue aplicándose cuando sus etiquetas ya están al día.',
+  'Rule {rules} undoes the watcher rule {watcher} at the next cycle.':
+    'La regla {rules} deshace la regla {watcher} del watcher en el ciclo siguiente.',
+  'Rule {second} replaces the value set by rule {first} in the same cycle.':
+    'La regla {second} sustituye el valor establecido por la regla {first} en el mismo ciclo.',
+  'Rules applied, in order:': 'Reglas aplicadas, en orden:',
+  'Rules {rules} are identical.': 'Las reglas {rules} son idénticas.',
+  'Rules {rules} contradict each other on {targets}.':
+    'Las reglas {rules} se contradicen sobre {targets}.',
+  'Save the default settings of the app, or write a value in the rule.':
+    'Guarda los ajustes predeterminados de la aplicación o escribe un valor en la regla.',
+  'Say what to delete: instance, watchfile, archive.':
+    'Indica qué eliminar: instance, watchfile, archive.',
+  'The app ignores it without an error, and the rule starts again at every cycle.':
+    'La aplicación lo ignora sin error y la regla se repite en cada ciclo.',
+  'The daemon is not acting now. If it were, the rules would:':
+    'El daemon no actúa ahora. Si lo hiciera, las reglas harían lo siguiente:',
+  'The default settings used by the rules have changed ({keys}): restart the daemon to apply them.':
+    'Los ajustes predeterminados que usan las reglas han cambiado ({keys}): reinicia el daemon para aplicarlos.',
+  'The last rule wins. Check that their order is the one you want.':
+    'Gana la última regla. Comprueba que el orden es el que quieres.',
+  'The rules above it always change the torrent first, or it needs a tag that never stays.':
+    'Las reglas anteriores siempre cambian antes el torrent, o necesita una etiqueta que nunca permanece.',
+  'The value has the wrong type or is out of range.':
+    'El valor es de tipo incorrecto o está fuera de rango.',
+  'The watcher pauses or stops the torrent, then this rule starts it again. Exclude the tag put by the watcher: AND tags != ...':
+    'El watcher pausa o detiene el torrent y luego esta regla lo vuelve a iniciar. Excluye la etiqueta que pone el watcher: AND tags != ...',
+  'Too many combinations to try them all: {count} were tried, some conflicts may be missing. No torrent is changed.':
+    'Demasiadas combinaciones para probarlas todas: se probaron {count}, pueden faltar conflictos. No se modifica ningún torrent.',
+  'Two parts of the condition exclude each other, or a value does not exist (states start with a capital letter: Running, Stopped, Paused).':
+    'Dos partes de la condición se excluyen o un valor no existe (los estados empiezan por mayúscula: Running, Stopped, Paused).',
+  'Write the tags after the action, separated by commas.':
+    'Escribe las etiquetas después de la acción, separadas por comas.',
+  'change nothing.': 'no cambiar nada.',
+  'change the settings of {count} torrent(s)': 'cambiar los ajustes de {count} torrent(s)',
+  'change the tags of {count} torrent(s)': 'cambiar las etiquetas de {count} torrent(s)',
+  'delete {count} torrent(s)': 'eliminar {count} torrent(s)',
+  'no tag': 'sin etiqueta',
+  'pause {count} torrent(s)': 'pausar {count} torrent(s)',
+  'resume {count} torrent(s)': 'reanudar {count} torrent(s)',
+  'start needs a stopped torrent, stop and pause a running one, resume a paused one. Any other torrent is skipped.':
+    'start necesita un torrent detenido, stop y pause uno en marcha, resume uno en pausa. Los demás se omiten.',
+  'start {count} torrent(s)': 'iniciar {count} torrent(s)',
+  'stop {count} torrent(s)': 'detener {count} torrent(s)',
+  '{problems} problem(s) found in {count} rules.':
+    '{problems} problema(s) encontrado(s) en {count} reglas.',
   '{length} torrent(s) concerned': '{length} torrent(s) afectado(s)',
   'Fix {length}': 'Corregir {length}',
   Problem: 'Problema',

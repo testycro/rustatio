@@ -38,6 +38,7 @@
   } from '$lib/stats/detection.js';
   import { importanceText } from '$lib/stats/detectionTips.js';
   import FixDialog from './FixDialog.svelte';
+  import RuleCheck from './RuleCheck.svelte';
   import ImportanceBadge from '../common/ImportanceBadge.svelte';
   import { kbpsToMbps, settingsToLimits, statsSettings } from '$lib/stats/statsSettings.js';
   import {
@@ -630,6 +631,11 @@
       {/each}
     </div>
   </section>
+
+  <!-- Daemon rules: no daemon in the browser build -->
+  {#if getRunMode() !== 'wasm'}
+    <RuleCheck />
+  {/if}
 
   <!-- Consistency -->
   <section class={cardClass}>

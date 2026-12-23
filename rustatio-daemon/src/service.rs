@@ -10,10 +10,11 @@ use serde_json::{json, Map, Value};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, Method};
 use crate::config::ConfigManager;
 use crate::engine::Engine;
 use crate::logger::{DaemonLog, Level};
+use crate::rule_check;
 
 const STOPPED_ERROR: &str = "Le daemon principal est arrêté";
 
@@ -134,6 +135,7 @@ impl DaemonService {
             }
             "rules" if get => self.read_rules(),
             "rules" if post => self.write_rules(body).await,
+            "rules/check" if get => self.check_rules().await,
             "logs" if get => self.read_logs(query),
             "logs/clear" if post => self.clear_logs(),
             "logs/archive" if post => self.archive_logs(),
@@ -236,6 +238,54 @@ impl DaemonService {
         let path = self.config.settings().rules_file;
         let content = std::fs::read_to_string(path).unwrap_or_default();
         (200, json!({ "content": content }))
+    }
+
+    /// Conflicts and inconsistencies of the saved rules (see [`crate::rule_check`]), and what
+    /// they would do to the torrents now. Nothing is changed.
+    async fn check_rules(&self) -> Reply {
+        let settings = self.config.settings();
+        let read = |path: &std::path::Path| std::fs::read_to_string(path).unwrap_or_default();
+        let rules = read(&settings.rules_file);
+        let watch_rules = std::fs::read_to_string(&settings.watcher_rules_file)
+            .unwrap_or_else(|_| crate::watch_rules::DEFAULT_WATCH_RULES.to_string());
+        let defaults = crate::engine::defaults_in(&read(&settings.defaults_file));
+        let instances = self
+            .backend
+            .request(Method::Get, "instances", None)
+            .await
+            .and_then(|answer| answer.get("data").and_then(Value::as_array).cloned())
+            .unwrap_or_default();
+
+        // The daemon reads its files when it starts: what it applies may be older
+        let mut stale = Vec::new();
+        let running = self.is_running().await;
+        if let Some(engine) = self.engine().await.filter(|_| running) {
+            stale = engine.outdated_defaults(&rules, &defaults);
+        }
+
+        let sample = instances.first().cloned();
+        let study = tokio::task::spawn_blocking(move || {
+            rule_check::check(&rule_check::Input {
+                rules: &rules,
+                watch_rules: &watch_rules,
+                defaults: &defaults,
+                sample: sample.as_ref(),
+            })
+        });
+        let Ok(report) = study.await else {
+            return failure(500, "The check of the rules failed");
+        };
+        let preview = crate::preview::preview(instances, &self.config).await;
+        (
+            200,
+            json!({
+                "report": report,
+                "preview": preview,
+                "running": running,
+                "dry_run": settings.dry_run,
+                "stale_defaults": stale,
+            }),
+        )
     }
 
     async fn write_rules(&self, body: Option<Value>) -> Reply {

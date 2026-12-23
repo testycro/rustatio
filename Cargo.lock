@@ -4193,6 +4193,7 @@ dependencies = [
  "futures-util",
  "rand 0.10.5",
  "reqwest",
+ "rustatio-core",
  "serde",
  "serde_json",
  "tempfile",

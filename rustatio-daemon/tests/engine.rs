@@ -306,3 +306,32 @@ async fn a_range_that_is_not_reached_is_not_drawn() {
     s.engine.process_rules().await;
     assert_eq!(draws(&count), 0);
 }
+
+#[tokio::test]
+async fn the_rules_are_checked_without_touching_the_torrents() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = DaemonPaths::in_data_dir(dir.path());
+    let rules = "stats.ratio >= 2 AND config.upload_rate != default_config.upload_rate | update | \
+                 config.upload_rate = default_config.upload_rate\n\
+                 stats.ratio >= 2 | delete | instance";
+    std::fs::write(&paths.rules, rules).unwrap();
+    std::fs::write(&paths.defaults, r#"{"default_config":{"upload_rate":50.0}}"#).unwrap();
+    let overrides = BTreeMap::from([("DRY_RUN".to_string(), json!(true))]);
+    let config = Arc::new(ConfigManager::new(&paths, &overrides));
+    let mut torrent = instance("a", "A", "Running", "http://x/1", 3.0);
+    torrent["config"]["upload_rate"] = json!(1.0);
+    let instances = json!([torrent, instance("b", "B", "Running", "http://x/1", 1.0)]);
+    let fake = Arc::new(Fake { instances, calls: Mutex::new(Vec::new()), failing: false.into() });
+    let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
+    let service = DaemonService::new(backend, config, Arc::new(DaemonLog::new(Level::Error)));
+
+    let (status, body) = service.handle("GET", "/rules/check", "", None).await;
+    assert_eq!(status, 200);
+    assert_eq!((&body["running"], &body["dry_run"]), (&json!(false), &json!(true)));
+    assert_eq!(body["report"]["rules"].as_array().unwrap().len(), 2);
+    assert_eq!(body["report"]["findings"][0]["code"], "deletion");
+    // Even in dry run, the preview tells what the rules would do
+    assert_eq!(body["preview"]["delete"], json!({ "count": 1, "names": ["A"] }));
+    assert_eq!(body["preview"]["update"]["count"], json!(1));
+    assert_eq!(writes(&fake), Vec::<Call>::new());
+}

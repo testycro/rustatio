@@ -200,6 +200,14 @@ impl ConfigManager {
         Ok(())
     }
 
+    /// The same settings, but the rules act for real.
+    #[must_use]
+    pub fn without_dry_run(&self) -> Self {
+        let mut state = self.read();
+        state.insert("DRY_RUN".to_string(), json!(false));
+        Self { initial: self.initial.clone(), state: RwLock::new(state) }
+    }
+
     /// Back to the values the daemon started with.
     pub fn reset(&self) {
         if let Ok(mut guard) = self.state.write() {
