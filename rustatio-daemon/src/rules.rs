@@ -119,8 +119,9 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_spaces(&mut self) {
-        while self.peek().is_some_and(char::is_whitespace) {
-            self.pos += 1;
+        // A space can take several bytes (non-breaking space of a pasted text)
+        while let Some(space) = self.peek().filter(|c| c.is_whitespace()) {
+            self.pos += space.len_utf8();
         }
     }
 
@@ -669,6 +670,20 @@ mod tests {
         let (instance, defaults) = (instance(), defaults());
         let ctx = EvalContext { instance: &instance, defaults: &defaults };
         expr.eval(&ctx, &mut RandomCache::default(), &mut Vec::new())
+    }
+
+    #[test]
+    fn non_breaking_spaces_are_spaces() {
+        // U+00A0 and U+202F, typed by a French keyboard or pasted from a page
+        for space in ['\u{a0}', '\u{202f}'] {
+            let text = format!(
+                "stats.ratio{space}>{space}2{space}AND{space}tags{space}={space}P | stop |"
+            );
+            let (rules, problems) = parse_rules(&text);
+            assert_eq!((rules.len(), problems.len()), (1, 0), "{text}");
+            let plain = parse_condition("stats.ratio > 2 AND tags = P").unwrap();
+            assert_eq!(format!("{:?}", rules[0].expr), format!("{plain:?}"));
+        }
     }
 
     #[test]
