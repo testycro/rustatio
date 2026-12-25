@@ -265,7 +265,7 @@ impl DaemonService {
         }
 
         let thresholds = rule_check::thresholds(&rules, &drawn);
-        let sample = instances.first().cloned();
+        let sample = crate::engine::fields_of(&instances);
         let study = tokio::task::spawn_blocking(move || {
             rule_check::check(&rule_check::Input {
                 rules: &rules,

@@ -1291,8 +1291,8 @@ const STATS_FIELDS: &str = "uploaded downloaded ratio left torrent_completion se
     download_rate_history ratio_history history_timestamps stop_condition_met post_stop_action \
     announce_count";
 
-/// Does the engine find this field? It looks on the first torrent; without one, the fields of
-/// the app are known.
+/// Does the engine find this field? It looks on the torrents (see `fields_of`); without
+/// one, the fields of the app are known.
 fn is_known_field(path: &str, sample: Option<&Value>) -> bool {
     if let Some(sample) = sample {
         return get_path(sample, path).is_some();

@@ -570,7 +570,7 @@ impl Engine {
         let rules = lock(&self.rules).clone();
         let defaults = lock(&self.defaults).clone();
         let settings = self.config.settings();
-        let Some(sample) = lock(&self.instances).first().cloned() else {
+        let Some(sample) = fields_of(&lock(&self.instances)) else {
             return;
         };
 
@@ -1328,6 +1328,39 @@ impl Engine {
             }
         }
         self.log.log("Rustatio daemon stopped", "finish");
+    }
+}
+
+/// The first instance, completed with the fields that only other ones have.
+///
+/// A comment, a creation date or a time left is not there for every torrent. A condition on a field
+/// that no instance has is a mistake.
+pub fn fields_of(instances: &[Value]) -> Option<Value> {
+    let (first, others) = instances.split_first()?;
+    let mut fields = first.clone();
+    for other in others {
+        add_fields(&mut fields, other);
+    }
+    Some(fields)
+}
+
+fn add_fields(fields: &mut Value, other: &Value) {
+    let Value::Object(other_fields) = other else {
+        return;
+    };
+    if fields.is_null() {
+        *fields = other.clone();
+        return;
+    }
+    if let Value::Object(map) = fields {
+        for (key, value) in other_fields {
+            match map.get_mut(key) {
+                Some(field) => add_fields(field, value),
+                None => {
+                    map.insert(key.clone(), value.clone());
+                }
+            }
+        }
     }
 }
 

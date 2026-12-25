@@ -536,3 +536,27 @@ async fn the_watcher_reads_the_torrents_again_when_it_does_not_know_one() {
     s.engine.handle_log_event(&line.to_string()).await;
     assert_eq!(writes(&s.fake)[0].2, Some(json!({ "ids": ["b"] })));
 }
+
+#[tokio::test]
+async fn a_rule_on_an_optional_field_is_applied_whatever_the_first_torrent() {
+    let mut second = instance("b", "B", "Running", "http://x/1", 1.0);
+    second["torrent"]["comment"] = json!("special");
+    second["stats"]["eta_ratio"] = json!({ "secs": 60 });
+    let mut first = instance("a", "A", "Running", "http://x/1", 1.0);
+    first["stats"]["eta_ratio"] = Value::Null;
+    let s = setup(
+        "torrent.comment = special | addtags | C\n\
+         stats.eta_ratio.secs > 30 | addtags | E\n\
+         torrent.coment != x | addtags | TYPO\n",
+        json!([first, second]),
+    );
+    s.engine.process_rules().await;
+    let tags: Vec<Option<Value>> = writes(&s.fake).into_iter().map(|call| call.2).collect();
+    assert_eq!(
+        tags,
+        [
+            Some(json!({ "ids": ["b"], "add_tags": ["C"], "remove_tags": [] })),
+            Some(json!({ "ids": ["b"], "add_tags": ["E"], "remove_tags": [] })),
+        ]
+    );
+}
