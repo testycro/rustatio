@@ -19,6 +19,8 @@
     idleWhenNoLeechers,
     idleWhenNoSeeders,
     postStopAction,
+    archiveOnDelete = false,
+    archiveDir = '',
     trackerErrorAction = 'retry',
     completionPercent = 100,
     isRunning,
@@ -39,6 +41,8 @@
   let localIdleWhenNoLeechers = $state(false);
   let localIdleWhenNoSeeders = $state(false);
   let localPostStopAction = $state('idle');
+  let localArchiveOnDelete = $state(false);
+  let localArchiveDir = $state('');
   let localTrackerErrorAction = $state('retry');
 
   // Track if we're currently editing to prevent external updates from interfering
@@ -61,6 +65,8 @@
       localIdleWhenNoLeechers = idleWhenNoLeechers;
       localIdleWhenNoSeeders = idleWhenNoSeeders;
       localPostStopAction = postStopAction;
+      localArchiveOnDelete = archiveOnDelete ?? false;
+      localArchiveDir = archiveDir ?? '';
       localTrackerErrorAction = trackerErrorAction || 'retry';
     }
   });
@@ -124,6 +130,8 @@
       bind:idleWhenNoLeechers={localIdleWhenNoLeechers}
       bind:idleWhenNoSeeders={localIdleWhenNoSeeders}
       bind:postStopAction={localPostStopAction}
+      bind:archiveOnDelete={localArchiveOnDelete}
+      bind:archiveDir={localArchiveDir}
       bind:trackerErrorAction={localTrackerErrorAction}
       {completionPercent}
       disabled={isRunning}

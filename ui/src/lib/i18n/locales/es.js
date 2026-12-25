@@ -39,6 +39,10 @@ export default {
   Quit: 'Salir',
   'Failed to open the folder picker': 'No se pudo abrir el selector de carpetas',
   'Also archive the torrent file (if it exists)': 'Archivar también el archivo torrent (si existe)',
+  'Choose a folder: without one, the instance and its torrent file are kept.':
+    'Elija una carpeta: sin carpeta, la instancia y su archivo torrent se conservan.',
+  'Archive the torrent file instead of deleting it':
+    'Archivar el archivo torrent en lugar de eliminarlo',
   'Archive folder, e.g. /data/archive': 'Carpeta de archivo, p. ej. /data/archive',
   'Archive folder': 'Carpeta de archivo',
   'Browse for the archive folder': 'Examinar para elegir la carpeta de archivo',

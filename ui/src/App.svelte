@@ -932,9 +932,9 @@
 
     clearInstanceIntervals(instanceId);
 
-    // The desktop scheduler owns deletion and emits instance-deleted; removing
+    // The desktop and the server own deletion and emit instance-deleted; removing
     // here would race with that event and issue a redundant backend delete.
-    if (getRunMode() === 'desktop') {
+    if (getRunMode() !== 'wasm') {
       return true;
     }
 
@@ -1879,6 +1879,8 @@
                   idleWhenNoLeechers={$activeInstance.idleWhenNoLeechers}
                   idleWhenNoSeeders={$activeInstance.idleWhenNoSeeders}
                   postStopAction={$activeInstance.postStopAction}
+                  archiveOnDelete={$activeInstance.archiveOnDelete}
+                  archiveDir={$activeInstance.archiveDir}
                   trackerErrorAction={$activeInstance.trackerErrorAction}
                   completionPercent={$activeInstance.completionPercent}
                   isRunning={$activeInstance.isRunning || false}

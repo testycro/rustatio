@@ -2,6 +2,7 @@
   import { t } from '$lib/i18n/index.js';
   import { untrack } from 'svelte';
   import { X } from '@lucide/svelte';
+  import ArchiveFields from '../common/ArchiveFields.svelte';
   import BaseModal from '../common/BaseModal.svelte';
   import { latestVersion } from '$lib/clients/clientCatalog.js';
   import {
@@ -185,6 +186,14 @@
                   />
                   {field.label}
                 </label>
+              {:else if field.type === 'archive'}
+                <ArchiveFields
+                  idPrefix="edit-preset-archive"
+                  class="col-span-2"
+                  label={field.label}
+                  bind:enabled={draft.settings[field.key]}
+                  bind:dir={draft.settings[field.dirKey]}
+                />
               {:else if field.type === 'select'}
                 <div class="col-span-2">
                   <label for="edit-preset-{field.key}" class={labelClass}>{field.label}</label>

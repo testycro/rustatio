@@ -36,6 +36,8 @@ export const PRESET_DEFAULTS = Object.freeze({
   idleWhenNoLeechers: false,
   idleWhenNoSeeders: false,
   postStopAction: 'idle',
+  archiveOnDelete: false,
+  archiveDir: '',
   trackerErrorAction: 'retry',
 });
 
@@ -191,6 +193,13 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
         options: POST_STOP_OPTIONS,
       },
       {
+        key: 'archiveOnDelete',
+        label: t('Archive the torrent file instead of deleting it'),
+        type: 'archive',
+        dirKey: 'archiveDir',
+        visible: settings => settings.postStopAction === 'delete_instance',
+      },
+      {
         key: 'trackerErrorAction',
         label: t('On tracker error'),
         type: 'select',
@@ -205,6 +214,7 @@ const EDITABLE_KEYS = [...PRESET_INSTANCE_KEYS, 'useLatestClientVersion'];
 
 // Whether a field is shown with the current values of the draft.
 export function isFieldVisible(field, settings) {
+  if (field.visible && !field.visible(settings)) return false;
   if (field.showWhen && !settings[field.showWhen]) return false;
   if (field.andShowWhen && !settings[field.andShowWhen]) return false;
   return true;

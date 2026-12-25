@@ -60,11 +60,15 @@ impl AppState {
     /// Run a periodic update and sync the totals (no save: the scheduler saves on its own).
     async fn run_update(&self, id: &str, stats_only: bool) -> Result<FakerStats, String> {
         self.with_faker(id, |faker| async move {
+            let running = faker.state() == FakerState::Running;
             let result =
                 if stats_only { faker.update_stats_only().await } else { faker.update().await };
             result.map_err(|e| e.to_string())?;
             let stats = faker.stats_snapshot();
             self.sync_instance_totals(id, &stats).await;
+            if running {
+                self.delete_if_over(id, &faker).await;
+            }
             Ok(stats)
         })
         .await

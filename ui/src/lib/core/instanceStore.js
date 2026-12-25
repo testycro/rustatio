@@ -128,6 +128,10 @@ function createDefaultInstance(id, defaults = {}) {
     // Post stop action
     postStopAction: defaults.postStopAction !== undefined ? defaults.postStopAction : 'idle',
 
+    // Torrent file of an instance deleted at its limit: archived instead of deleted
+    archiveOnDelete: defaults.archiveOnDelete ?? false,
+    archiveDir: defaults.archiveDir ?? '',
+
     // Tracker error behaviour: 'retry' (keep running) or 'stop'
     trackerErrorAction:
       defaults.trackerErrorAction !== undefined ? defaults.trackerErrorAction : 'retry',
@@ -273,6 +277,8 @@ function loadSessionFromStorage(config = null) {
         idleWhenNoLeechers: inst.idle_when_no_leechers || false,
         idleWhenNoSeeders: inst.idle_when_no_seeders || false,
         postStopAction: inst.post_stop_action || 'idle',
+        archiveOnDelete: inst.archive_on_delete || false,
+        archiveDir: inst.archive_dir || '',
         trackerErrorAction: inst.tracker_error_action || 'retry',
         progressiveRatesEnabled: inst.progressive_rates_enabled,
         targetUploadRate: inst.target_upload_rate,
@@ -346,15 +352,18 @@ function buildInstanceDefaultsFromServer(serverInst) {
     randomizeRatio: config.randomize_ratio || false,
     randomRatioRangePercent: config.random_ratio_range_percent ?? 10,
     effectiveStopAtRatio: null,
+    // A limit that is off proposes the usual value: 0 would be reached at once when turned on
     stopAtUploadedEnabled: config.stop_at_uploaded !== null,
-    stopAtUploadedGB: bytesToGb(config.stop_at_uploaded),
+    stopAtUploadedGB: bytesToGb(config.stop_at_uploaded) || 10,
     stopAtDownloadedEnabled: config.stop_at_downloaded !== null,
-    stopAtDownloadedGB: bytesToGb(config.stop_at_downloaded),
+    stopAtDownloadedGB: bytesToGb(config.stop_at_downloaded) || 10,
     stopAtSeedTimeEnabled: config.stop_at_seed_time !== null,
-    stopAtSeedTimeHours: (config.stop_at_seed_time || 0) / 3600,
+    stopAtSeedTimeHours: (config.stop_at_seed_time || 0) / 3600 || 24,
     idleWhenNoLeechers: config.idle_when_no_leechers || false,
     idleWhenNoSeeders: config.idle_when_no_seeders || false,
     postStopAction: config.post_stop_action || 'idle',
+    archiveOnDelete: config.archive_on_delete || false,
+    archiveDir: config.archive_dir || '',
     trackerErrorAction: config.tracker_error_action || 'retry',
     progressiveRatesEnabled: config.progressive_rates || false,
     targetUploadRate:
@@ -990,6 +999,8 @@ export const instanceActions = {
           idleWhenNoLeechers: serverDefaults.idleWhenNoLeechers,
           idleWhenNoSeeders: serverDefaults.idleWhenNoSeeders,
           postStopAction: serverDefaults.postStopAction,
+          archiveOnDelete: serverDefaults.archiveOnDelete,
+          archiveDir: serverDefaults.archiveDir,
           trackerErrorAction: serverDefaults.trackerErrorAction,
           scrapeInterval: serverDefaults.scrapeInterval,
         });

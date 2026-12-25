@@ -154,6 +154,7 @@ async fn main() {
         tracing::error!("Failed to start watch folder service: {}", e);
     }
     let watch_service = Arc::new(RwLock::new(watch_service));
+    state.attach_watch(Arc::clone(&watch_service));
 
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
 

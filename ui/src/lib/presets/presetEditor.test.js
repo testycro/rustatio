@@ -36,7 +36,11 @@ const preset = {
 };
 
 test('every editable setting of a preset has a field or is a client setting', () => {
-  const fieldKeys = new Set(PRESET_FIELD_GROUPS.flatMap(group => group.fields.map(f => f.key)));
+  const fieldKeys = new Set(
+    PRESET_FIELD_GROUPS.flatMap(group =>
+      group.fields.flatMap(f => (f.dirKey ? [f.key, f.dirKey] : [f.key]))
+    )
+  );
   const handledApart = new Set(['selectedClient', 'selectedClientVersion']);
   for (const key of PRESET_INSTANCE_KEYS) {
     assert.ok(fieldKeys.has(key) || handledApart.has(key), `no field for ${key}`);

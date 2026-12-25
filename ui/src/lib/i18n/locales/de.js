@@ -40,6 +40,9 @@ export default {
   'Failed to open the folder picker': 'Ordnerauswahl konnte nicht geöffnet werden',
   'Also archive the torrent file (if it exists)':
     'Auch die Torrent-Datei archivieren (falls vorhanden)',
+  'Choose a folder: without one, the instance and its torrent file are kept.':
+    'Wählen Sie einen Ordner: Ohne Ordner bleiben die Instanz und ihre Torrent-Datei erhalten.',
+  'Archive the torrent file instead of deleting it': 'Torrent-Datei archivieren statt löschen',
   'Archive folder, e.g. /data/archive': 'Archivordner, z. B. /data/archive',
   'Archive folder': 'Archivordner',
   'Browse for the archive folder': 'Archivordner durchsuchen',

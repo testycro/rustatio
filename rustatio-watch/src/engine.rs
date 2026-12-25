@@ -471,6 +471,47 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         Ok(Some(destination))
     }
 
+    async fn files_of(&self, info_hash: &[u8; 20]) -> Vec<PathBuf> {
+        let path_to_hash = self.path_to_hash.read().await;
+        path_to_hash
+            .iter()
+            .filter(|(path, hash)| *hash == info_hash && self.config.watch_dir.join(path).is_file())
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    /// Is a torrent file with this info hash in the watch folder?
+    pub async fn has_file(&self, info_hash: &[u8; 20]) -> bool {
+        !self.files_of(info_hash).await.is_empty()
+    }
+
+    /// Takes every torrent file with this info hash out of the watch folder: moved to
+    /// `archive_dir`, or deleted without one. Returns how many there were. The instance itself is
+    /// left to the caller.
+    pub async fn remove_files_by_info_hash(
+        &self,
+        info_hash: &[u8; 20],
+        archive_dir: Option<&Path>,
+    ) -> Result<usize, String> {
+        let files = self.files_of(info_hash).await;
+        if let (false, Some(dir)) = (files.is_empty(), archive_dir) {
+            self.check_archive_dir(dir)?;
+        }
+        for relative in &files {
+            let file = self.config.watch_dir.join(relative);
+            match archive_dir {
+                Some(dir) => {
+                    archive_torrent_file(&file, dir)?;
+                }
+                None => std::fs::remove_file(&file)
+                    .map_err(|e| format!("Failed to delete {}: {e}", file.display()))?,
+            }
+            self.path_to_hash.write().await.remove(relative);
+        }
+        self.loaded_hashes.write().await.remove(info_hash);
+        Ok(files.len())
+    }
+
     pub async fn remove_info_hash(&self, info_hash: &[u8; 20]) {
         let removed = self.loaded_hashes.write().await.remove(info_hash);
         if removed {
@@ -820,6 +861,48 @@ mod tests {
 
         let started = engine.started_ids().await;
         assert_eq!(started, Vec::<String>::new());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn remove_files_by_info_hash_takes_every_copy() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = TempDir::new()?;
+        let watch_dir = temp.path().join("watch");
+        std::fs::create_dir_all(&watch_dir)?;
+        let archive = temp.path().join("archive");
+        let config = EngineConfig {
+            watch_dir: watch_dir.clone(),
+            auto_start: false,
+            enabled: true,
+            max_depth: 1,
+        };
+        let service = WatchService::new(config, Arc::new(MockEngine::with_instances(vec![])));
+        let hash = [7_u8; 20];
+        let put = || async {
+            for name in ["one.torrent", "copy.torrent", "other.torrent"] {
+                std::fs::write(watch_dir.join(name), name)?;
+                let hash = if name == "other.torrent" { [8; 20] } else { hash };
+                service.path_to_hash.write().await.insert(PathBuf::from(name), hash);
+                service.loaded_hashes.write().await.insert(hash);
+            }
+            Ok::<(), std::io::Error>(())
+        };
+
+        put().await?;
+        assert_eq!(service.remove_files_by_info_hash(&hash, None).await?, 2);
+        assert!(!service.has_file(&hash).await && service.has_file(&[8; 20]).await);
+        assert!(!service.loaded_hashes.read().await.contains(&hash));
+
+        put().await?;
+        let inside = watch_dir.join("archive");
+        assert!(service.remove_files_by_info_hash(&hash, Some(&inside)).await.is_err());
+        assert!(service.has_file(&hash).await);
+        assert_eq!(service.remove_files_by_info_hash(&hash, Some(&archive)).await?, 2);
+        assert!(archive.join("one.torrent").is_file() && archive.join("copy.torrent").is_file());
+        assert!(!service.has_file(&hash).await && service.has_file(&[8; 20]).await);
+        // Nothing left: not an error
+        assert_eq!(service.remove_files_by_info_hash(&hash, Some(&archive)).await?, 0);
         Ok(())
     }
 

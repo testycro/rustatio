@@ -215,6 +215,10 @@ async fn update_instance(
         instance.config.completion_percent = completion;
     }
 
+    if before.state == FakerState::Running && state.delete_if_over(id, faker).await {
+        return Some(true);
+    }
+
     Some(after != *before)
 }
 

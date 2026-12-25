@@ -118,8 +118,7 @@ async fn tick(
     for (id, interval, before, after) in updates.collect(COLLECT_WINDOW).await {
         due.insert(id, now + interval);
 
-        if should_delete(&after) {
-            delete(state, id).await;
+        if should_delete(&after) && delete(state, id).await {
             due.remove(&id);
             deleted.push(id);
             dirty = true;
@@ -187,25 +186,63 @@ async fn retry_due(stats: &FakerStats, faker: &RatioFakerHandle) -> bool {
         && faker.tracker_retry_due_now().await
 }
 
-async fn delete(state: &AppState, id: u32) {
-    let removed = state.fakers.write().await.remove(&id);
-    let Some(instance) = removed else {
-        return;
+/// Deletes a finished instance and its torrent file of the watch folder, moved to the archive
+/// folder when the instance asks for it. `false` when it could not be archived: the instance and
+/// the file are then kept.
+async fn delete(state: &AppState, id: u32) -> bool {
+    let found = state.fakers.read().await.get(&id).map(|instance| {
+        let config = &instance.config;
+        let archive =
+            config.archive_on_delete.then(|| config.archive_dir.clone().unwrap_or_default());
+        (instance.summary.info_hash, archive)
+    });
+    let Some((hash, archive)) = found else {
+        return true;
     };
 
-    if matches!(instance.source, rustatio_watch::InstanceSource::WatchFolder) {
-        remove_hash(state, instance.summary.info_hash).await;
+    if let Some(dir) = archive {
+        if let Err(error) = archive_files(state, &hash, dir.trim()).await {
+            log::warn!(
+                "Limit reached by instance {id}, but its torrent file could not be archived \
+                 (instance and file kept): {error}"
+            );
+            return false;
+        }
     }
+
+    let removed = state.fakers.write().await.remove(&id);
+    let Some(instance) = removed else {
+        return true;
+    };
+
+    remove_files(state, id, &hash).await;
 
     if let Err(error) = instance.faker.stop().await {
         log::warn!("Scheduler failed to stop deleted instance {id}: {error}");
     }
+    true
 }
 
-async fn remove_hash(state: &AppState, hash: [u8; 20]) {
+async fn archive_files(state: &AppState, hash: &[u8; 20], dir: &str) -> Result<(), String> {
+    let guard = state.watch.read().await;
+    let Some(watch) = guard.as_ref() else {
+        return Ok(());
+    };
+    if !watch.has_file(hash).await {
+        return Ok(());
+    }
+    if dir.is_empty() {
+        return Err("no archive folder is chosen".to_string());
+    }
+    watch.remove_files_by_info_hash(hash, Some(std::path::Path::new(dir))).await.map(|_| ())
+}
+
+async fn remove_files(state: &AppState, id: u32, hash: &[u8; 20]) {
     let guard = state.watch.read().await;
     if let Some(watch) = guard.as_ref() {
-        watch.remove_info_hash(&hash).await;
+        if let Err(error) = watch.remove_files_by_info_hash(hash, None).await {
+            log::warn!("Torrent file of instance {id} still in the watch folder: {error}");
+        }
     }
 }
 

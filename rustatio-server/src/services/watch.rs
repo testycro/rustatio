@@ -305,6 +305,20 @@ impl WatchServiceWrapper {
         self.inner.archive_by_info_hash(info_hash, archive_dir).await
     }
 
+    /// Is a torrent file with this info hash in the watch folder?
+    pub async fn has_file(&self, info_hash: &[u8; 20]) -> bool {
+        self.inner.has_file(info_hash).await
+    }
+
+    /// Moves the torrent files with this info hash to `archive_dir`, or deletes them without one.
+    pub async fn remove_files_by_info_hash(
+        &self,
+        info_hash: &[u8; 20],
+        archive_dir: Option<&Path>,
+    ) -> Result<usize, String> {
+        self.inner.remove_files_by_info_hash(info_hash, archive_dir).await
+    }
+
     pub async fn remove_info_hash(&self, info_hash: &[u8; 20]) {
         self.inner.remove_info_hash(info_hash).await;
     }

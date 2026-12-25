@@ -2,6 +2,7 @@
   import { t } from '$lib/i18n/index.js';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
+  import ArchiveFields from '../common/ArchiveFields.svelte';
   import Label from '$lib/components/ui/label.svelte';
   import {
     Percent,
@@ -30,6 +31,8 @@
     idleWhenNoLeechers = $bindable(false),
     idleWhenNoSeeders = $bindable(false),
     postStopAction = $bindable('idle'),
+    archiveOnDelete = $bindable(false),
+    archiveDir = $bindable(''),
     trackerErrorAction = $bindable('retry'),
     completionPercent = 100,
     disabled = false,
@@ -344,6 +347,18 @@
         <option value="delete_instance">{t('Delete instance')}</option>
       </select>
     </div>
+    {#if postStopAction === 'delete_instance'}
+      <ArchiveFields
+        idPrefix="stop-archive"
+        class="border-t border-border bg-muted/30 px-2 py-1.5"
+        bind:enabled={archiveOnDelete}
+        bind:dir={archiveDir}
+        label={t('Archive the torrent file instead of deleting it')}
+        emptyHint={t('Choose a folder: without one, the instance and its torrent file are kept.')}
+        {disabled}
+        onchange={({ enabled, dir }) => onchange?.({ archiveOnDelete: enabled, archiveDir: dir })}
+      />
+    {/if}
   {/if}
 
   <!-- Tracker error -->

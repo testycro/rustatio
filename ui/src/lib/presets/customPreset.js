@@ -46,6 +46,8 @@ export const PRESET_INSTANCE_KEYS = Object.freeze([
   'idleWhenNoLeechers',
   'idleWhenNoSeeders',
   'postStopAction',
+  'archiveOnDelete',
+  'archiveDir',
   'trackerErrorAction',
 ]);
 
@@ -152,6 +154,8 @@ export function buildCustomPreset(
       idleWhenNoLeechers: instance.idleWhenNoLeechers,
       idleWhenNoSeeders: instance.idleWhenNoSeeders,
       postStopAction: instance.postStopAction,
+      archiveOnDelete: instance.archiveOnDelete ?? false,
+      archiveDir: instance.archiveDir ?? '',
       trackerErrorAction: instance.trackerErrorAction,
     },
   };

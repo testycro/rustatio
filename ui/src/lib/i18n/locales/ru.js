@@ -39,6 +39,9 @@ export default {
   Quit: 'Выйти',
   'Failed to open the folder picker': 'Не удалось открыть выбор папки',
   'Also archive the torrent file (if it exists)': 'Также архивировать torrent-файл (если он есть)',
+  'Choose a folder: without one, the instance and its torrent file are kept.':
+    'Выберите папку: без неё экземпляр и его torrent-файл сохраняются.',
+  'Archive the torrent file instead of deleting it': 'Архивировать torrent-файл вместо удаления',
   'Archive folder, e.g. /data/archive': 'Папка архива, например /data/archive',
   'Archive folder': 'Папка архива',
   'Browse for the archive folder': 'Выбрать папку архива',

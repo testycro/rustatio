@@ -77,6 +77,8 @@ export function createBulkEditState(instances = []) {
     idleWhenNoLeechers: inst.idleWhenNoLeechers,
     idleWhenNoSeeders: inst.idleWhenNoSeeders,
     postStopAction: inst.postStopAction,
+    archiveOnDelete: inst.archiveOnDelete ?? false,
+    archiveDir: inst.archiveDir ?? '',
     trackerErrorAction: inst.trackerErrorAction ?? 'retry',
   }));
 
@@ -215,6 +217,8 @@ export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} 
     settings.idleWhenNoLeechers != null ||
     settings.idleWhenNoSeeders != null ||
     settings.postStopAction != null ||
+    settings.archiveOnDelete != null ||
+    settings.archiveDir != null ||
     settings.trackerErrorAction != null
   ) {
     next.sections.stopConditions.apply = true;
@@ -257,6 +261,8 @@ export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} 
         ? { idleWhenNoSeeders: settings.idleWhenNoSeeders }
         : {}),
       ...(settings.postStopAction != null ? { postStopAction: settings.postStopAction } : {}),
+      ...(settings.archiveOnDelete != null ? { archiveOnDelete: settings.archiveOnDelete } : {}),
+      ...(settings.archiveDir != null ? { archiveDir: settings.archiveDir } : {}),
       ...(settings.trackerErrorAction != null
         ? { trackerErrorAction: settings.trackerErrorAction }
         : {}),

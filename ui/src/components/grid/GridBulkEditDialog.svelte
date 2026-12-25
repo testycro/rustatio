@@ -78,6 +78,8 @@
   let idleWhenNoLeechers = $state(false);
   let idleWhenNoSeeders = $state(false);
   let postStopAction = $state('idle');
+  let archiveOnDelete = $state(false);
+  let archiveDir = $state('');
   let trackerErrorAction = $state('retry');
 
   let selectedCount = $derived(selectedIds.length);
@@ -160,6 +162,8 @@
     idleWhenNoLeechers = stopConditions.idleWhenNoLeechers ?? false;
     idleWhenNoSeeders = stopConditions.idleWhenNoSeeders ?? false;
     postStopAction = stopConditions.postStopAction || 'idle';
+    archiveOnDelete = stopConditions.archiveOnDelete ?? false;
+    archiveDir = stopConditions.archiveDir ?? '';
     trackerErrorAction = stopConditions.trackerErrorAction || 'retry';
   });
 
@@ -214,6 +218,8 @@
       idleWhenNoLeechers: false,
       idleWhenNoSeeders: false,
       postStopAction: 'idle',
+      archiveOnDelete: false,
+      archiveDir: '',
       trackerErrorAction: 'retry',
       progressiveRatesEnabled: false,
       targetUploadRate: 100,
@@ -253,6 +259,8 @@
       idleWhenNoLeechers: instance.idleWhenNoLeechers,
       idleWhenNoSeeders: instance.idleWhenNoSeeders,
       postStopAction: instance.postStopAction,
+      archiveOnDelete: instance.archiveOnDelete ?? false,
+      archiveDir: instance.archiveDir ?? '',
       trackerErrorAction: instance.trackerErrorAction || 'retry',
       progressiveRatesEnabled: instance.progressiveRatesEnabled,
       targetUploadRate: instance.targetUploadRate,
@@ -789,6 +797,8 @@
               bind:idleWhenNoLeechers
               bind:idleWhenNoSeeders
               bind:postStopAction
+              bind:archiveOnDelete
+              bind:archiveDir
               bind:trackerErrorAction
               {completionPercent}
               onchange={updates => autoEnable('stopConditions', updates)}

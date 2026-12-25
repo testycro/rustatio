@@ -40,6 +40,8 @@ export const FIELDS = [
   'config.target_download_rate',
   'config.progressive_duration',
   'config.post_stop_action',
+  'config.archive_on_delete',
+  'config.archive_dir',
   'config.tracker_error_action',
   'stats.uploaded',
   'stats.downloaded',
@@ -103,6 +105,8 @@ export const CONFIG_TYPES = {
   'config.target_download_rate': 'number',
   'config.progressive_duration': 'number',
   'config.post_stop_action': 'string',
+  'config.archive_on_delete': 'boolean',
+  'config.archive_dir': 'string',
   'config.tracker_error_action': 'string',
 };
 

@@ -81,6 +81,10 @@ pub struct InstanceConfig {
     #[serde(default)]
     pub post_stop_action: PostStopAction,
     #[serde(default)]
+    pub archive_on_delete: bool,
+    #[serde(default)]
+    pub archive_dir: Option<String>,
+    #[serde(default)]
     pub tracker_error_action: TrackerErrorAction,
     pub progressive_rates_enabled: bool,
     pub target_upload_rate: f64,

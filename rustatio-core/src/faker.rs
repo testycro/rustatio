@@ -135,6 +135,15 @@ pub struct FakerConfig {
     #[serde(default)]
     pub post_stop_action: PostStopAction,
 
+    /// When the limit deletes the instance: move its torrent file from the watch folder to
+    /// `archive_dir` instead of deleting it
+    #[serde(default)]
+    pub archive_on_delete: bool,
+
+    /// Absolute folder, outside the watch folder, for `archive_on_delete`
+    #[serde(default)]
+    pub archive_dir: Option<String>,
+
     /// What to do when the tracker returns an error (default: keep running and retry)
     #[serde(default)]
     pub tracker_error_action: TrackerErrorAction,
@@ -181,6 +190,8 @@ pub struct PresetSettings {
     /// whole preset unreadable.
     pub scrape_interval: Option<f64>,
     pub post_stop_action: Option<String>,
+    pub archive_on_delete: Option<bool>,
+    pub archive_dir: Option<String>,
     /// "retry" (default) or "stop"
     pub tracker_error_action: Option<String>,
     // Progressive rates
@@ -246,6 +257,8 @@ impl From<PresetSettings> for FakerConfig {
                 Some("delete_instance") => PostStopAction::DeleteInstance,
                 _ => PostStopAction::Idle,
             },
+            archive_on_delete: p.archive_on_delete.unwrap_or(false),
+            archive_dir: p.archive_dir,
             tracker_error_action: match p.tracker_error_action.as_deref() {
                 Some("stop") => TrackerErrorAction::Stop,
                 _ => TrackerErrorAction::Retry,
@@ -352,6 +365,8 @@ impl Default for FakerConfig {
             target_download_rate: None,
             progressive_duration: 3600,
             post_stop_action: PostStopAction::Idle,
+            archive_on_delete: false,
+            archive_dir: None,
             tracker_error_action: TrackerErrorAction::Retry,
         }
     }
@@ -1655,6 +1670,7 @@ impl RatioFaker {
         self.stop_ratio_base = base;
         Self::resolve_stop_ratio(&mut config);
         self.stats.effective_stop_at_ratio = config.stop_at_ratio;
+        self.stats.post_stop_action = config.post_stop_action;
 
         self.config = config;
         self.release_lifted_limit();

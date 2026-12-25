@@ -5,13 +5,15 @@ use super::persistence::{
     now_timestamp, CustomPreset, DefaultPreset, InstanceSource, PersistedInstance,
     PersistedRuntime, PersistedState, Persistence, WatchSettings,
 };
+use crate::api::guard;
 use rustatio_core::{
     primary_tracker_host, FakerConfig, FakerState, FakerStats, InstanceSummary,
-    PeerListenerService, PeerListenerStatus, ProxySettings, RatioFaker, RatioFakerHandle,
-    TorrentInfo, TorrentSummary,
+    PeerListenerService, PeerListenerStatus, PostStopAction, ProxySettings, RatioFaker,
+    RatioFakerHandle, TorrentInfo, TorrentSummary,
 };
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,6 +48,8 @@ pub struct AppState {
     save_lock: Arc<tokio::sync::Mutex<()>>,
     /// A save asked by [`AppState::save_soon`] is waiting for its delay.
     save_scheduled: Arc<AtomicBool>,
+    /// The watch folder, told when a finished instance is deleted.
+    watch: Arc<std::sync::OnceLock<Arc<RwLock<super::watch::WatchService>>>>,
 }
 
 /// How long [`AppState::save_soon`] waits for other changes to write them together.
@@ -155,6 +159,7 @@ impl AppState {
             final_state_saved: Arc::new(AtomicBool::new(false)),
             save_lock: Arc::default(),
             save_scheduled: Arc::default(),
+            watch: Arc::default(),
         }
     }
 
@@ -224,6 +229,73 @@ impl AppState {
 
     pub async fn set_peer_listener_status(&self, status: PeerListenerStatus) {
         *self.peer_listener_status.write().await = status;
+    }
+
+    pub fn attach_watch(&self, watch: Arc<RwLock<super::watch::WatchService>>) {
+        let _ = self.watch.set(watch);
+    }
+
+    /// After an update: deletes the instance that has just reached its limit, when that is what
+    /// must be done then, and its torrent file of the watch folder (moved to the archive folder
+    /// when the instance asks for it). Returns whether it was deleted.
+    pub async fn delete_if_over(&self, id: &str, faker: &RatioFakerHandle) -> bool {
+        let over = faker.with_stats(|stats| {
+            stats.state == FakerState::Stopped
+                && stats.stop_condition_met
+                && stats.post_stop_action == PostStopAction::DeleteInstance
+        });
+        if !over {
+            return false;
+        }
+        let found = self.instances.read().await.get(id).map(|instance| {
+            let config = &instance.config;
+            let archive =
+                config.archive_on_delete.then(|| config.archive_dir.clone().unwrap_or_default());
+            (instance.summary.name.clone(), instance.summary.info_hash, archive)
+        });
+        let Some((name, info_hash, archive)) = found else {
+            return false;
+        };
+
+        // Archive first: when it fails the instance and its file are kept, so nothing is lost
+        if let Some(dir) = &archive {
+            if let Err(e) = self.archive_finished(&info_hash, dir.trim()).await {
+                tracing::warn!(
+                    "Limit reached by '{name}', but its torrent file could not be archived \
+                     (instance and file kept): {e}"
+                );
+                return false;
+            }
+        }
+        if let Err(e) = self.delete_instance(id, true).await {
+            tracing::warn!("Failed to delete finished instance '{name}': {e}");
+            return false;
+        }
+        tracing::info!("Limit reached: instance '{name}' deleted");
+        if let Some(watch) = self.watch.get() {
+            // Nothing is left here once archived
+            let removed = watch.read().await.remove_files_by_info_hash(&info_hash, None).await;
+            if let Err(e) = removed {
+                tracing::warn!("Torrent file of '{name}' still in the watch folder: {e}");
+            }
+        }
+        true
+    }
+
+    async fn archive_finished(&self, info_hash: &[u8; 20], dir: &str) -> Result<(), String> {
+        let Some(watch) = self.watch.get() else {
+            return Ok(());
+        };
+        let watch = watch.read().await;
+        if !watch.has_file(info_hash).await {
+            return Ok(());
+        }
+        if dir.is_empty() {
+            return Err("no archive folder is chosen".to_string());
+        }
+        let dir = Path::new(dir);
+        guard::check_allowed_target_dir(dir, &guard::allowed_roots())?;
+        watch.remove_files_by_info_hash(info_hash, Some(dir)).await.map(|_| ())
     }
 
     pub async fn attach_peer_listener(&self, listener: PeerListenerHandle) {
@@ -1407,7 +1479,7 @@ impl EventBroadcaster for AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustatio_core::{FakerConfig, FakerState, PostStopAction, PresetSettings, TorrentInfo};
+    use rustatio_core::{FakerConfig, FakerState, PresetSettings, TorrentInfo};
 
     fn torrent() -> TorrentInfo {
         torrent_with_hash(7)
@@ -2045,6 +2117,76 @@ mod tests {
         assert!(state.list_instances().await.is_empty());
         tracker.abort();
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_finished_instance_is_deleted_without_a_browser(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let state = AppState::new(&temp.path().to_string_lossy());
+        for (id, byte) in [("delete", 1), ("stop", 2)] {
+            state.create_instance(id, torrent_with_hash(byte), FakerConfig::default()).await?;
+            // Chosen after the creation
+            let action = if id == "delete" { "delete_instance" } else { "stop_seeding" };
+            let changes = serde_json::json!({ "stop_at_seed_time": 0, "post_stop_action": action });
+            state.change_instance_config(id, &changes).await?;
+            set_instance_state(&state, id, FakerState::Running).await;
+            state.update_stats_only(id).await?;
+        }
+
+        let left: Vec<String> = state.list_instances().await.into_iter().map(|i| i.id).collect();
+        assert_eq!(left, ["stop"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_torrent_file_of_a_finished_instance_goes_with_it() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let state = AppState::new(&temp.path().join("data").to_string_lossy());
+        let folder = temp.path().join("watch");
+        std::fs::create_dir_all(&folder).expect("watch folder");
+        for name in ["deleted", "refused", "no_folder", "running"] {
+            let data = format!(
+                "d8:announce11:http://x/an4:infod6:lengthi1024e4:name{}:{name}\
+                 12:piece lengthi1024e6:pieces20:aaaaaaaaaaaaaaaaaaaaee",
+                name.len()
+            );
+            std::fs::write(folder.join(format!("{name}.torrent")), data).expect("torrent");
+        }
+        let mut config = crate::services::WatchConfig::from_env().0;
+        config.watch_dir.clone_from(&folder);
+        config.auto_start = false;
+        config.enabled = true;
+        let mut watch = crate::services::WatchService::new(config, state.clone());
+        watch.start().await.expect("watch");
+        state.attach_watch(Arc::new(RwLock::new(watch)));
+
+        let outside = temp.path().join("elsewhere");
+        for instance in state.list_instances().await {
+            let name = instance.torrent.name.clone();
+            let mut changes = serde_json::json!({
+                "stop_at_seed_time": 0, "post_stop_action": "delete_instance",
+                "archive_on_delete": name != "deleted",
+            });
+            if name == "refused" {
+                changes["archive_dir"] = serde_json::json!(outside);
+            }
+            state.change_instance_config(&instance.id, &changes).await.expect("changed");
+            if name != "running" {
+                set_instance_state(&state, &instance.id, FakerState::Running).await;
+                state.update_stats_only(&instance.id).await.expect("updated");
+            }
+        }
+
+        // Nothing is lost when the file cannot be archived
+        let mut left: Vec<String> =
+            state.list_instances().await.into_iter().map(|i| i.torrent.name.clone()).collect();
+        left.sort();
+        assert_eq!(left, ["no_folder", "refused", "running"]);
+        for name in ["deleted", "no_folder", "refused", "running"] {
+            assert_eq!(folder.join(format!("{name}.torrent")).exists(), name != "deleted");
+        }
+        assert!(!outside.exists());
     }
 
     #[tokio::test]
