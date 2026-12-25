@@ -589,6 +589,23 @@ impl ScrapePlan {
     }
 }
 
+/// Announce interval used when the tracker does not give a usable one.
+const DEFAULT_ANNOUNCE_INTERVAL: Duration = Duration::from_mins(30);
+/// Bounds of the interval asked by a tracker, in seconds.
+const MIN_ANNOUNCE_SECS: u64 = 60;
+const MAX_ANNOUNCE_SECS: u64 = 24 * 3600;
+
+/// Delay before the next announce, from the `interval` of a tracker. The value comes from outside:
+/// a negative or huge one must not overflow the clock, nor a tiny one flood the tracker.
+fn announce_interval(seconds: i64) -> Duration {
+    match u64::try_from(seconds) {
+        Ok(secs) if secs > 0 => {
+            Duration::from_secs(secs.clamp(MIN_ANNOUNCE_SECS, MAX_ANNOUNCE_SECS))
+        }
+        _ => DEFAULT_ANNOUNCE_INTERVAL,
+    }
+}
+
 impl RatioFaker {
     fn current_timestamp_millis() -> u64 {
         #[cfg(not(target_arch = "wasm32"))]
@@ -890,7 +907,7 @@ impl RatioFaker {
             elapsed_offset,
             last_update: Instant::now(),
             session_base: Duration::ZERO,
-            announce_interval: Duration::from_mins(30), // Default 30 minutes
+            announce_interval: DEFAULT_ANNOUNCE_INTERVAL,
             last_scrape: Instant::now(),
             scrape_supported: true,
             stop_ratio_base,
@@ -987,7 +1004,7 @@ impl RatioFaker {
         self.seed_tracker_retry_if_needed();
         self.rebase_timers_from_elapsed(now);
         self.tracker_id = None;
-        self.announce_interval = Duration::from_mins(30);
+        self.announce_interval = DEFAULT_ANNOUNCE_INTERVAL;
         self.last_scrape = now;
         self.scrape_supported = true;
     }
@@ -1006,7 +1023,7 @@ impl RatioFaker {
         match result {
             Ok(response) => {
                 self.clear_tracker_error();
-                self.announce_interval = Duration::from_secs(response.interval as u64);
+                self.announce_interval = announce_interval(response.interval);
                 self.tracker_id = response.tracker_id;
 
                 self.stats.seeders = response.complete;
@@ -1436,7 +1453,7 @@ impl RatioFaker {
         match result {
             Ok(response) => {
                 self.clear_tracker_error();
-                self.announce_interval = Duration::from_secs(response.interval as u64);
+                self.announce_interval = announce_interval(response.interval);
                 self.stats.seeders = response.complete;
                 self.stats.leechers = response.incomplete;
                 self.stats.last_announce = Some(Instant::now());
@@ -3174,6 +3191,21 @@ mod tests {
 
         assert!(faker.stats.elapsed_time >= saved);
         assert!(faker.stats.elapsed_time < saved + Duration::from_mins(1));
+    }
+
+    #[test]
+    fn announce_interval_is_bounded() {
+        for (given, expected) in [
+            (-1, 1800),
+            (i64::MIN, 1800),
+            (0, 1800),
+            (1, 60),
+            (900, 900),
+            (1800, 1800),
+            (i64::MAX, 86_400),
+        ] {
+            assert_eq!(super::announce_interval(given).as_secs(), expected, "interval {given}");
+        }
     }
 
     #[test]
