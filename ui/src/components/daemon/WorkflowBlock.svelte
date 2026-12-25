@@ -4,7 +4,9 @@
   import { Handle, Position } from '@xyflow/svelte';
   import { t } from '$lib/daemon/i18n.svelte.js';
   import { assignmentOf, formatAtom } from '$lib/daemon/workflow.js';
-  import { blockIcon } from './workflowIcons.js';
+  import { blockIcon, toneClass } from './workflowIcons.js';
+
+  const SHOWN = 3; // comparisons of a group shown on its block
 
   let { id, data, selected } = $props();
   const workflow = getContext('daemonWorkflow');
@@ -16,49 +18,67 @@
   let param = $derived(
     data.kind === 'action' ? (workflow.summary ? workflow.summary(data) : assignmentOf(data)) : ''
   );
+  // Full text on hover: long comparisons are cut, and a group only shows the first ones
+  let full = $derived.by(() => {
+    if (data.kind === 'cond') return formatAtom(data.atom);
+    if (group) return data.items.map(formatAtom).join(`\n${data.kind === 'and' ? 'AND' : 'OR'} `);
+    return data.kind === 'expr' ? data.text : param;
+  });
 </script>
 
+{#snippet comparison(atom)}
+  <div class="wf-atom">
+    <span class="wf-atom-field">{atom.field}</span>
+    <span class="wf-atom-op">{atom.op}</span>
+    <span class="wf-atom-val">{atom.val}</span>
+  </div>
+{/snippet}
+
 <div
-  class="wf-block wf-{data.kind} {data.kind === 'action' ? `dm-act-${data.action}` : ''}"
+  class="wf-block wf-{data.kind} {toneClass(data)}"
   class:wf-selected={selected}
   class:wf-issue={!!issue}
-  title={issue ? t(issue) : undefined}
+  title={(issue ? t(issue) : full) || undefined}
 >
   {#if data.kind !== 'start'}
     <Handle type="target" position={Position.Left} class="wf-handle" />
   {/if}
 
-  <div class="flex min-w-0 items-start gap-2">
-    <Icon size={15} class="mt-0.5 shrink-0" aria-hidden="true" />
-    <div class="min-w-0 flex-1">
-      {#if data.kind === 'start'}
-        <strong>{t(workflow.start ?? 'wf_start')}</strong>
-      {:else if data.kind === 'cond'}
-        <div class="wf-text">{formatAtom(data.atom)}</div>
-      {:else if group}
-        <strong class="text-[0.6875rem] uppercase tracking-wider">
-          {data.kind === 'and' ? 'AND' : 'OR'} · {data.items.length}
-        </strong>
-        {#each data.items.slice(0, 3) as atom, i (i)}
-          <div class="wf-text truncate">{formatAtom(atom)}</div>
-        {/each}
-        {#if data.items.length > 3}
-          <div class="text-[0.6875rem] opacity-70">+{data.items.length - 3}</div>
-        {/if}
-      {:else if data.kind === 'expr'}
-        <strong class="text-[0.6875rem] uppercase tracking-wider">{t('wf_expr')}</strong>
-        <div class="wf-text line-clamp-3">{data.text || '…'}</div>
-      {:else}
-        <div class="flex items-center gap-2">
-          <strong class="uppercase">{data.action}</strong>
-          {#if order}
-            <span class="wf-order ml-auto">{t('wf_rule_n', { n: order })}</span>
-          {/if}
-        </div>
-        {#if param}<div class="wf-text truncate">{param}</div>{/if}
+  <div class="wf-head">
+    <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
+    {#if data.kind === 'start'}
+      <strong class="truncate">{t(workflow.start ?? 'wf_start')}</strong>
+    {:else if data.kind === 'cond'}
+      <strong class="truncate">{t('wf_cond')}</strong>
+    {:else if group}
+      <strong>{data.kind === 'and' ? 'AND' : 'OR'}</strong>
+      <span class="wf-badge ml-auto">{data.items.length}</span>
+    {:else if data.kind === 'expr'}
+      <strong class="truncate">{t('wf_expr')}</strong>
+    {:else}
+      <strong class="truncate">{data.action}</strong>
+      {#if order}
+        <span class="wf-badge ml-auto">{t('wf_rule_n', { n: order })}</span>
+      {/if}
+    {/if}
+  </div>
+
+  {#if data.kind === 'cond'}
+    <div class="wf-body">{@render comparison(data.atom)}</div>
+  {:else if group}
+    <div class="wf-body">
+      {#each data.items.slice(0, SHOWN) as atom, i (i)}
+        {@render comparison(atom)}
+      {/each}
+      {#if data.items.length > SHOWN}
+        <div class="wf-more">+{data.items.length - SHOWN}</div>
       {/if}
     </div>
-  </div>
+  {:else if data.kind === 'expr'}
+    <div class="wf-body"><div class="line-clamp-3 break-words">{data.text || '…'}</div></div>
+  {:else if param}
+    <div class="wf-body"><div class="truncate">{param}</div></div>
+  {/if}
 
   {#if data.kind !== 'action'}
     <Handle type="source" position={Position.Right} class="wf-handle" />

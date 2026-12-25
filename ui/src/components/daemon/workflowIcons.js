@@ -37,3 +37,8 @@ const KIND_ICONS = {
 export function blockIcon(data) {
   return data.kind === 'action' ? (ACTION_ICONS[data.action] ?? Zap) : KIND_ICONS[data.kind];
 }
+
+/** Class that gives a block, its palette entry, its link and its minimap mark the same color. */
+export function toneClass(data) {
+  return data.kind === 'action' ? `dm-act-${data.action}` : `wf-tone-${data.kind}`;
+}

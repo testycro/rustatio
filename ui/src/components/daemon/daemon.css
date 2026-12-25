@@ -12,6 +12,9 @@
   --act-update: light-dark(#0f766e, #2dd4bf);
   --act-addtags: light-dark(#0e7490, #22d3ee);
   --act-removetags: light-dark(#8a5a44, #d6a58c);
+  --wf-cond: var(--color-stat-download);
+  --wf-group: var(--color-stat-ratio);
+  --wf-start: var(--color-primary);
 }
 
 .dm-start,
@@ -59,9 +62,26 @@
   background-color: var(--color-popover);
 }
 
-/* One rule = one colored edge, the color of its action */
+/* One rule = one card in the color of its action, with the header of the workflow blocks */
 .dm-rule {
-  border-left: 3px solid var(--tone, var(--color-border));
+  --wf-anchor: 1.0625rem;
+  border-color: color-mix(in srgb, var(--tone, var(--color-border)) 40%, var(--color-border));
+  border-radius: var(--radius-lg);
+  background-color: var(--color-card);
+  transition: border-color 120ms;
+}
+.dm-rule:hover,
+.dm-rule:focus-within {
+  border-color: var(--tone, var(--color-border));
+}
+/* Operators: same color as on the workflow blocks, and written as in the rules (no ligature) */
+.dm-op {
+  color: var(--tone);
+  font-variant-ligatures: none;
+  font-weight: 700;
+}
+.dm-op option {
+  color: var(--color-foreground);
 }
 .dm-arrow {
   color: var(--tone, var(--color-muted-foreground));
@@ -101,9 +121,6 @@
 
 /* Workflow view of the rules (WorkflowEditor.svelte) */
 .dm-wf {
-  --wf-cond: var(--color-stat-download);
-  --wf-group: var(--color-stat-ratio);
-  --wf-start: var(--color-primary);
   --xy-background-color: var(--color-background);
   --xy-background-pattern-color: color-mix(in srgb, var(--color-muted-foreground) 35%, transparent);
   --xy-edge-stroke: var(--color-muted-foreground);
@@ -123,6 +140,10 @@
   --xy-controls-button-color: var(--color-foreground);
   --xy-controls-button-border-color: var(--color-border);
   --xy-attribution-background-color: transparent;
+  color-scheme: inherit;
+}
+/* The library sets `light dark` here, so light-dark() followed the system instead of the theme */
+.dm-wf .svelte-flow {
   color-scheme: inherit;
 }
 .dm-wf-full {
@@ -169,84 +190,190 @@
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
   margin-bottom: 0.25rem;
-  padding: 0.3rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
-  background-color: color-mix(in srgb, var(--tone) 10%, transparent);
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
   color: var(--tone);
   font-size: 0.75rem;
   text-align: left;
   cursor: grab;
+  transition:
+    border-color 120ms,
+    background-color 120ms;
 }
 .dm-wf-tool:hover {
-  background-color: color-mix(in srgb, var(--tone) 22%, transparent);
+  border-color: color-mix(in srgb, var(--tone) 60%, transparent);
+  background-color: color-mix(in srgb, var(--tone) 10%, var(--color-card));
 }
-.wf-tool-cond {
+.dm-wf-tool:active {
+  cursor: grabbing;
+}
+
+/* Color of the blocks that are not actions (the actions use .dm-act-*), see toneClass() */
+.wf-tone-start {
+  --tone: var(--wf-start);
+}
+.wf-tone-cond {
   --tone: var(--wf-cond);
 }
-.wf-tool-and,
-.wf-tool-or {
+.wf-tone-and,
+.wf-tone-or {
   --tone: var(--wf-group);
 }
-.wf-tool-expr {
+.wf-tone-expr {
   --tone: var(--color-muted-foreground);
 }
 
-.wf-block {
-  border-radius: var(--radius-md);
-  --tone: var(--wf-cond);
-  width: 230px;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
-  border-left: 3px solid var(--tone);
-  background-color: color-mix(in srgb, var(--tone) 8%, var(--color-card));
-  color: var(--color-foreground);
-  font-size: 0.75rem;
-  line-height: 1.35;
-}
-.wf-block svg,
-.wf-block strong {
+/* Icon on a tinted square: the same mark in the palette and on the canvas */
+.wf-chip {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--tone) 18%, transparent);
   color: var(--tone);
 }
-.wf-start {
-  --tone: var(--wf-start);
-  width: 170px;
+
+.wf-block {
+  /* Center of the header: the links leave and arrive there, so they stay straight whatever the
+     height of the blocks */
+  --wf-anchor: 1.0625rem;
+  width: 250px;
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--color-border));
+  border-radius: var(--radius-lg);
+  background-color: var(--color-card);
+  color: var(--color-foreground);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  transition: border-color 120ms;
 }
-.wf-and,
-.wf-or {
-  --tone: var(--wf-group);
+.wf-block:hover {
+  border-color: var(--tone);
 }
-.wf-expr {
-  --tone: var(--color-muted-foreground);
+.wf-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: calc(2 * var(--wf-anchor));
+  padding: 0 0.5rem 0 0.375rem;
+  border-radius: calc(var(--radius-lg) - 1px);
+  background-color: color-mix(in srgb, var(--tone) 10%, transparent);
+  color: var(--tone);
+  font-size: 0.75rem;
 }
-.wf-text {
-  font-family: var(--font-mono, ui-monospace, monospace);
+.wf-head:has(+ .wf-body) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.wf-body {
+  padding: 0.375rem 0.625rem 0.4375rem;
+}
+.wf-atom {
+  display: flex;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+.wf-atom-field {
+  overflow: hidden;
+  color: var(--color-muted-foreground);
+  text-overflow: ellipsis;
+}
+.wf-atom-op {
+  flex-shrink: 0;
+  color: var(--tone);
+  font-variant-ligatures: none; /* `!=` as it is written in the rules, not as one sign */
+  font-weight: 700;
+}
+.wf-atom-val {
+  overflow: hidden;
+  flex-shrink: 0;
+  max-width: 60%;
+  text-overflow: ellipsis;
+}
+/* A comparison alone on its block has room to be shown in full */
+.wf-cond .wf-atom {
+  flex-wrap: wrap;
+  row-gap: 0;
+  white-space: normal;
+}
+.wf-cond .wf-atom > span {
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
-.wf-order {
+/* A very long value (a tracker URL) must not reach the block below: the full text is on hover */
+.wf-cond .wf-atom > .wf-atom-val {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.wf-more {
+  color: var(--color-muted-foreground);
+}
+.wf-badge {
+  flex-shrink: 0;
+  padding: 0 0.375rem;
   border-radius: var(--radius-sm);
-  padding: 0 0.3rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  background-color: color-mix(in srgb, var(--tone) 16%, transparent);
   color: var(--tone);
   font-size: 0.625rem;
   white-space: nowrap;
 }
-.wf-selected {
-  outline: 2px solid var(--tone);
-  outline-offset: 2px;
+.wf-block.wf-selected {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 30%, transparent);
 }
-.wf-issue {
+.wf-block.wf-issue {
   outline: 2px dashed var(--color-stat-danger);
   outline-offset: 2px;
 }
 .wf-block .wf-handle {
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--tone);
-  background: var(--color-background);
+  top: var(--wf-anchor);
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-background);
+  background: var(--tone);
 }
-.dm-wf .svelte-flow__edge.wf-hover .svelte-flow__edge-path {
+.wf-block .wf-handle:hover {
+  border-color: var(--tone);
+}
+
+/* Links: neutral up to the last condition, then the color of the action */
+.dm-wf .wf-edge {
+  stroke: var(--tone, color-mix(in srgb, var(--color-muted-foreground) 55%, var(--color-border)));
+}
+.dm-wf .wf-edge-path {
+  stroke: var(--tone, var(--color-foreground));
+  stroke-width: 2.5;
+}
+/* Above the other links, which share the same trunk (the library sets z-index inline) */
+.dm-wf .svelte-flow__edge-wrapper:has(.wf-edge-path) {
+  z-index: 1 !important;
+}
+.dm-wf .svelte-flow__edge.selected .wf-edge {
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+}
+.dm-wf .svelte-flow__edge.wf-hover .wf-edge {
   stroke: var(--color-primary);
   stroke-width: 3;
+}
+
+/* Zoom buttons and minimap */
+.dm-wf .svelte-flow__controls,
+.dm-wf .svelte-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.dm-wf .svelte-flow__controls-button {
+  border-radius: 0;
+}
+.dm-wf .svelte-flow__minimap-node {
+  fill: var(--tone);
 }

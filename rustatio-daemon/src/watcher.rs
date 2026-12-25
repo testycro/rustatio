@@ -369,7 +369,7 @@ impl WatcherState {
                         duration: rule.duration,
                         strikes,
                         detail: rest.clone(),
-                        counter: counter.clone(),
+                        counter,
                         window: rule.window,
                     });
                 }
@@ -390,7 +390,7 @@ impl WatcherState {
                     duration,
                     strikes,
                     detail: rest.clone(),
-                    counter: counter.clone(),
+                    counter,
                     window: rule.window,
                 });
             }

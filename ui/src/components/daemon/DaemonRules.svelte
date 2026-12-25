@@ -19,10 +19,11 @@
     serializeRules,
     withCurrent,
   } from '$lib/daemon/rules.js';
-  import { btn, btnPrimary, field } from '$lib/daemon/ui.js';
+  import { btn, btnAdd, btnPrimary, field } from '$lib/daemon/ui.js';
   import DaemonHelp from './DaemonHelp.svelte';
   import DaemonSection from './DaemonSection.svelte';
   import DaemonWorkflow from './DaemonWorkflow.svelte';
+  import { blockIcon } from './workflowIcons.js';
 
   const MODES = ['list', 'graph', 'raw'];
   const MODE_KEY = 'rustatio_daemon_rules_mode';
@@ -197,121 +198,138 @@
         class="{field} h-auto w-full resize-y py-1.5 font-mono leading-relaxed"></textarea>
     {:else}
       <div class="space-y-2">
-        {#each rules as rule (rule.id)}
+        {#each rules as rule, ruleIndex (rule.id)}
           {@const simple = isSimpleAction(rule.action)}
-          <div
-            class="dm-rule dm-act-{rule.action} flex flex-wrap items-stretch gap-2 border border-border bg-background p-2"
-          >
-            <!-- 1. Conditions -->
-            <div class="flex min-w-[18rem] flex-[2] flex-col gap-1">
-              <span class={blockTitle}>{t('rule_cond')}</span>
-              {#each rule.conditions as condition, index (condition.id)}
-                <div class="flex flex-wrap items-center gap-1">
-                  {#if index > 0}
-                    <select bind:value={condition.logOp} class={field}>
-                      {#each LOGICAL_OPS as op (op)}
+          {@const Icon = blockIcon({ kind: 'action', action: rule.action })}
+          <div class="dm-rule dm-act-{rule.action} border border-border">
+            <div class="wf-head">
+              <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
+              <strong class="truncate">{rule.action}</strong>
+              <span class="wf-badge">{t('wf_rule_n', { n: ruleIndex + 1 })}</span>
+              <button
+                type="button"
+                class="ml-auto p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
+                onclick={() => removeRule(rule.id)}
+                title={t('btn_del_rule')}
+                aria-label={t('btn_del_rule')}
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+            <div class="wf-body flex flex-wrap items-stretch gap-x-3 gap-y-2">
+              <!-- 1. Conditions -->
+              <div class="flex min-w-[18rem] flex-[2] flex-col gap-1">
+                <div class="flex items-center gap-2">
+                  <span class={blockTitle}>{t('rule_cond')}</span>
+                  <button type="button" class={btnAdd} onclick={() => addCondition(rule)}>
+                    <Plus size={11} />
+                    {t('btn_add_cond')}
+                  </button>
+                </div>
+                {#each rule.conditions as condition, index (condition.id)}
+                  <div class="flex flex-wrap items-center gap-1">
+                    {#if index > 0}
+                      <select
+                        bind:value={condition.logOp}
+                        class="{field} dm-op {rule.conditions.length > 1
+                          ? 'wf-tone-and'
+                          : 'wf-tone-cond'}"
+                      >
+                        {#each LOGICAL_OPS as op (op)}
+                          <option value={op}>{op}</option>
+                        {/each}
+                      </select>
+                    {/if}
+                    <select bind:value={condition.field} class="{field} min-w-0 flex-1">
+                      {#each withCurrent(FIELDS, condition.field) as name (name)}
+                        <option value={name}>{name}</option>
+                      {/each}
+                    </select>
+                    <select
+                      bind:value={condition.op}
+                      class="{field} dm-op {rule.conditions.length > 1
+                        ? 'wf-tone-and'
+                        : 'wf-tone-cond'}"
+                    >
+                      {#each OPERATORS as op (op)}
                         <option value={op}>{op}</option>
                       {/each}
                     </select>
-                  {/if}
-                  <select bind:value={condition.field} class="{field} min-w-0 flex-1">
-                    {#each withCurrent(FIELDS, condition.field) as name (name)}
-                      <option value={name}>{name}</option>
-                    {/each}
-                  </select>
-                  <select bind:value={condition.op} class={field}>
-                    {#each OPERATORS as op (op)}
-                      <option value={op}>{op}</option>
-                    {/each}
-                  </select>
-                  <input
-                    type="text"
-                    bind:value={condition.val}
-                    placeholder={condition.op === ':' ? t('ph_ex') : t('ph_val_only')}
-                    class="{field} w-40"
-                  />
-                  {#if index > 0}
-                    <button
-                      type="button"
-                      class="p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
-                      onclick={() => removeCondition(rule, condition.id)}
-                      title={t('btn_del')}
-                      aria-label={t('btn_del')}
-                    >
-                      <X size={12} />
-                    </button>
-                  {/if}
-                </div>
-              {/each}
-              <button type="button" class="{btn} self-start" onclick={() => addCondition(rule)}>
-                <Plus size={11} />
-                {t('btn_add_cond')}
-              </button>
-            </div>
-
-            <ArrowRight size={14} class="dm-arrow hidden flex-shrink-0 self-center lg:block" />
-
-            <!-- 2. Action -->
-            <div class="flex min-w-[9rem] flex-col gap-1">
-              <span class={blockTitle}>{t('rule_act')}</span>
-              <select
-                bind:value={rule.action}
-                class="{field} dm-tone dm-act-{rule.action} font-semibold uppercase"
-              >
-                {#each withCurrent(ACTIONS, rule.action) as action (action)}
-                  <option value={action}>{action}</option>
+                    <input
+                      type="text"
+                      bind:value={condition.val}
+                      placeholder={condition.op === ':' ? t('ph_ex') : t('ph_val_only')}
+                      class="{field} w-40"
+                    />
+                    {#if index > 0}
+                      <button
+                        type="button"
+                        class="p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
+                        onclick={() => removeCondition(rule, condition.id)}
+                        title={t('btn_del')}
+                        aria-label={t('btn_del')}
+                      >
+                        <X size={12} />
+                      </button>
+                    {/if}
+                  </div>
                 {/each}
-              </select>
-            </div>
+              </div>
 
-            <ArrowRight
-              size={14}
-              class={cn(
-                'dm-arrow hidden flex-shrink-0 self-center lg:block',
-                simple && 'opacity-40'
-              )}
-            />
+              <ArrowRight size={14} class="dm-arrow hidden flex-shrink-0 self-center lg:block" />
 
-            <!-- 3. Parameters -->
-            <div class={cn('flex min-w-[16rem] flex-[2] flex-col gap-1', simple && 'opacity-50')}>
-              <span class={blockTitle}>{t('rule_param')}</span>
-              {#if simple}
-                <span class="text-xs italic text-muted-foreground">{t('no_params')}</span>
-              {:else if rule.action === 'update'}
-                <div class="flex items-center gap-1.5">
-                  <select bind:value={rule.conf} class="{field} min-w-0 flex-1">
-                    {#each withCurrent(CONFIG_KEYS, rule.conf) as key (key)}
-                      <option value={key}>{key}</option>
-                    {/each}
-                  </select>
-                  <span class="font-bold text-muted-foreground">=</span>
+              <!-- 2. Action -->
+              <div class="flex min-w-[9rem] flex-col gap-1">
+                <span class={blockTitle}>{t('rule_act')}</span>
+                <select
+                  bind:value={rule.action}
+                  class="{field} dm-tone dm-act-{rule.action} font-semibold uppercase"
+                >
+                  {#each withCurrent(ACTIONS, rule.action) as action (action)}
+                    <option value={action}>{action}</option>
+                  {/each}
+                </select>
+              </div>
+
+              <ArrowRight
+                size={14}
+                class={cn(
+                  'dm-arrow hidden flex-shrink-0 self-center lg:block',
+                  simple && 'opacity-40'
+                )}
+              />
+
+              <!-- 3. Parameters -->
+              <div class={cn('flex min-w-[16rem] flex-[2] flex-col gap-1', simple && 'opacity-50')}>
+                <span class={blockTitle}>{t('rule_param')}</span>
+                {#if simple}
+                  <span class="text-xs italic text-muted-foreground">{t('no_params')}</span>
+                {:else if rule.action === 'update'}
+                  <div class="flex items-center gap-1.5">
+                    <select bind:value={rule.conf} class="{field} min-w-0 flex-1">
+                      {#each withCurrent(CONFIG_KEYS, rule.conf) as key (key)}
+                        <option value={key}>{key}</option>
+                      {/each}
+                    </select>
+                    <span class="font-bold text-muted-foreground">=</span>
+                    <input
+                      type="text"
+                      list="daemon-default-config-list"
+                      bind:value={rule.value}
+                      placeholder={t('ph_val')}
+                      class="{field} w-44"
+                    />
+                  </div>
+                {:else}
                   <input
                     type="text"
-                    list="daemon-default-config-list"
-                    bind:value={rule.value}
-                    placeholder={t('ph_val')}
-                    class="{field} w-44"
+                    bind:value={rule.text}
+                    placeholder={t('ph_param')}
+                    class="{field} w-full"
                   />
-                </div>
-              {:else}
-                <input
-                  type="text"
-                  bind:value={rule.text}
-                  placeholder={t('ph_param')}
-                  class="{field} w-full"
-                />
-              {/if}
+                {/if}
+              </div>
             </div>
-
-            <button
-              type="button"
-              class="self-start p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
-              onclick={() => removeRule(rule.id)}
-              title={t('btn_del_rule')}
-              aria-label={t('btn_del_rule')}
-            >
-              <Trash2 size={13} />
-            </button>
           </div>
         {/each}
       </div>

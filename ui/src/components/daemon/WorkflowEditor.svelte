@@ -53,7 +53,8 @@
   import { btn, field } from '$lib/daemon/ui.js';
   import WatchActionPanel from './WatchActionPanel.svelte';
   import WorkflowBlock from './WorkflowBlock.svelte';
-  import { blockIcon } from './workflowIcons.js';
+  import WorkflowEdge from './WorkflowEdge.svelte';
+  import { blockIcon, toneClass } from './workflowIcons.js';
 
   // `profile`: 'daemon' (rules.txt) or 'watcher' (watcher_rules.txt)
   let { source, onchange, profile = 'daemon' } = $props();
@@ -68,6 +69,7 @@
   const { screenToFlowPosition, fitView } = useSvelteFlow();
   const initial = untrack(() => rulesToGraph(source, dialect));
   const nodeTypes = { block: WorkflowBlock };
+  const edgeTypes = { rule: WorkflowEdge };
 
   let nodes = $state.raw(initial.nodes);
   let edges = $state.raw(initial.edges);
@@ -87,7 +89,20 @@
   let risks = $derived(watcher ? {} : impact(nodes));
   let ruleCount = $derived(Object.keys(result.order).length);
 
+  // Blocks from the start to the selected one: their links stand out
+  let path = $derived.by(() => {
+    const parents = new Map(edges.map(e => [e.target, e.source]));
+    const ids = new Set();
+    for (let id = current?.id; id && !ids.has(id); id = parents.get(id)) ids.add(id);
+    return ids;
+  });
+  let actionTones = $derived(
+    new Map(nodes.filter(n => n.data.kind === 'action').map(n => [n.id, toneClass(n.data)]))
+  );
+
   setContext('daemonWorkflow', {
+    edgeTone: target => actionTones.get(target) ?? '',
+    onPath: target => path.has(target),
     issue: id => issueById.get(id),
     order: id => result.order[id],
     summary: watcher ? watchSummary : null,
@@ -141,9 +156,9 @@
   // ---- Blocks --------------------------------------------------------------------------
 
   function freePosition(point) {
-    // A block is 230px wide and at most ~100px high
+    // A block is 250px wide and at most ~120px high
     const taken = p =>
-      nodes.some(n => Math.abs(n.position.x - p.x) < 230 && Math.abs(n.position.y - p.y) < 100);
+      nodes.some(n => Math.abs(n.position.x - p.x) < 250 && Math.abs(n.position.y - p.y) < 120);
     while (taken(point)) point = { ...point, y: point.y + LANE };
     return point;
   }
@@ -229,7 +244,7 @@
   function tidy() {
     remember();
     ({ nodes, edges } = layout(nodes, edges));
-    fitView({ padding: 0.15, duration: 200 });
+    fitView({ padding: '5%', duration: 200 });
   }
 
   function focusIssue(issue) {
@@ -364,15 +379,13 @@
             <button
               type="button"
               draggable="true"
-              class="dm-wf-tool {item.kind === 'action'
-                ? `dm-act-${item.action}`
-                : `wf-tool-${item.kind}`}"
+              class="dm-wf-tool {toneClass(item)}"
               ondragstart={event =>
                 event.dataTransfer.setData('application/x-rustatio-block', String(index))}
               ondragend={() => setHover('')}
               onclick={() => add(item)}
             >
-              <Icon size={13} class="shrink-0" aria-hidden="true" />
+              <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
               <span class="truncate" title={item.kind === 'action' ? item.action : t(item.label)}>
                 {item.kind === 'action' ? item.action : t(item.short ?? item.label)}
               </span>
@@ -397,19 +410,27 @@
         bind:nodes
         bind:edges
         {nodeTypes}
+        {edgeTypes}
         fitView
-        fitViewOptions={{ padding: 0.1, maxZoom: 1, nodes: firstRules(initial.nodes) }}
+        fitViewOptions={{ padding: '4%', maxZoom: 1, nodes: firstRules(initial.nodes) }}
         minZoom={0.15}
         deleteKey={['Delete', 'Backspace']}
         isValidConnection={c => canConnect(nodes, edges, c.source, c.target)}
         onbeforeconnect={beforeConnect}
         onbeforedelete={beforeDelete}
         onnodedragstart={remember}
-        defaultEdgeOptions={{ type: 'smoothstep' }}
+        defaultEdgeOptions={{ type: 'rule' }}
       >
         <Background gap={20} />
         <Controls showLock={false} />
-        <MiniMap width={140} height={90} pannable zoomable />
+        <MiniMap
+          width={140}
+          height={90}
+          nodeClass={n => toneClass(n.data)}
+          nodeBorderRadius={20}
+          pannable
+          zoomable
+        />
       </SvelteFlow>
     </section>
 

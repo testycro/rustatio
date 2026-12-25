@@ -22,7 +22,7 @@
 import { createRule, isSimpleAction } from './rules.js';
 
 export const START_ID = 'start';
-export const COLUMN = 290;
+export const COLUMN = 310;
 export const LANE = 140;
 
 const ATOM_REGEX = /^([A-Za-z_][A-Za-z0-9_.]*)\s*(<=|>=|!=|:|=|<|>|~)\s*(.+)$/s;

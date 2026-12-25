@@ -547,7 +547,7 @@ async fn a_rule_on_an_optional_field_is_applied_whatever_the_first_torrent() {
     let s = setup(
         "torrent.comment = special | addtags | C\n\
          stats.eta_ratio.secs > 30 | addtags | E\n\
-         torrent.coment != x | addtags | TYPO\n",
+         torrent.unknown != x | addtags | TYPO\n",
         json!([first, second]),
     );
     s.engine.process_rules().await;

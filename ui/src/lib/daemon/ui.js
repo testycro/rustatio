@@ -3,6 +3,9 @@ const base =
   'inline-flex h-7 items-center gap-1 border px-2.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer';
 
 export const btn = `${base} border-border text-foreground hover:bg-muted`;
+/** Small button that sits next to a column title. */
+export const btnAdd =
+  '-my-0.5 inline-flex h-5 items-center gap-1 border border-border px-1.5 text-[0.6875rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer';
 export const btnPrimary = `${base} border-primary bg-primary font-medium text-primary-foreground hover:opacity-90`;
 /** Tinted button; `tone` is one of: start, stop, restart (colors live in daemon.css). */
 const btnTone = tone => `${base} dm-tone dm-${tone}`;

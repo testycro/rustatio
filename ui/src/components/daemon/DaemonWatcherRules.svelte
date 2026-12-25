@@ -16,9 +16,10 @@
     parseWatchRules,
     serializeWatchRules,
   } from '$lib/daemon/watchRules.js';
-  import { btn, btnPrimary, field } from '$lib/daemon/ui.js';
+  import { btn, btnAdd, btnPrimary, field } from '$lib/daemon/ui.js';
   import DaemonHelp from './DaemonHelp.svelte';
   import DaemonWorkflow from './DaemonWorkflow.svelte';
+  import { blockIcon } from './workflowIcons.js';
 
   const MODES = ['list', 'graph', 'raw'];
   const MODE_KEY = 'rustatio_daemon_watcher_rules_mode';
@@ -198,161 +199,180 @@
           <div class="text-xs italic text-muted-foreground">{t('wr_empty')}</div>
         {/if}
         {#each rules as rule, ruleIndex (rule.id)}
-          <div
-            class="dm-rule dm-act-{rule.action} flex flex-wrap items-stretch gap-2 border border-border bg-background p-2"
-          >
-            <span class="self-start pt-5 font-mono text-xs text-muted-foreground">
-              R{ruleIndex + 1}
-            </span>
-
-            <!-- 1. Detection -->
-            <div class="flex min-w-[18rem] flex-[2] flex-col gap-1">
-              <span class={blockTitle}>{t('wr_detect')}</span>
-              {#if rule.raw}
-                <input type="text" bind:value={rule.raw} class="{field} w-full font-mono" />
-              {:else}
-                {#each rule.conditions as condition, index (condition.id)}
-                  <div class="flex flex-wrap items-center gap-1">
-                    {#if index > 0}
-                      <span class="px-1 text-xs font-semibold text-muted-foreground">AND</span>
-                    {/if}
-                    <select bind:value={condition.field} class="{field} min-w-0 flex-1">
-                      {#each withCurrent(WATCH_FIELDS, condition.field) as name (name)}
-                        <option value={name}>{name}</option>
-                      {/each}
-                    </select>
-                    <select bind:value={condition.op} class={field}>
-                      {#each withCurrent(WATCH_OPERATORS, condition.op) as op (op)}
-                        <option value={op}>{op === '~' ? t('wr_contains') : op}</option>
-                      {/each}
-                    </select>
-                    <input
-                      type="text"
-                      bind:value={condition.val}
-                      list={condition.field === 'log.level' ? 'daemon-watch-levels' : undefined}
-                      placeholder={t('wr_ph_text')}
-                      class="{field} w-48"
-                    />
-                    {#if rule.conditions.length > 1}
-                      <button
-                        type="button"
-                        class="p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
-                        onclick={() =>
-                          (rule.conditions = rule.conditions.filter(c => c.id !== condition.id))}
-                        title={t('btn_del')}
-                        aria-label={t('btn_del')}
+          {@const Icon = blockIcon({ kind: 'action', action: rule.action })}
+          <div class="dm-rule dm-act-{rule.action} border border-border">
+            <div class="wf-head">
+              <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
+              <strong class="truncate">{rule.action}</strong>
+              <span class="wf-badge">{t('wf_rule_n', { n: ruleIndex + 1 })}</span>
+              <button
+                type="button"
+                class="ml-auto p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
+                onclick={() => (rules = rules.filter(r => r.id !== rule.id))}
+                title={t('btn_del_rule')}
+                aria-label={t('btn_del_rule')}
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+            <div class="wf-body flex flex-wrap items-stretch gap-x-3 gap-y-2">
+              <!-- 1. Detection -->
+              <div class="flex min-w-[18rem] flex-[2] flex-col gap-1">
+                <div class="flex items-center gap-2">
+                  <span class={blockTitle}>{t('wr_detect')}</span>
+                  {#if !rule.raw}
+                    <button
+                      type="button"
+                      class={btnAdd}
+                      onclick={() => rule.conditions.push(createWatchCondition())}
+                    >
+                      <Plus size={11} />
+                      {t('btn_add_cond')}
+                    </button>
+                  {/if}
+                </div>
+                {#if rule.raw}
+                  <input type="text" bind:value={rule.raw} class="{field} w-full font-mono" />
+                {:else}
+                  {#each rule.conditions as condition, index (condition.id)}
+                    <div class="flex flex-wrap items-center gap-1">
+                      {#if index > 0}
+                        <span class="dm-op wf-tone-and px-1 text-xs">AND</span>
+                      {/if}
+                      <select bind:value={condition.field} class="{field} min-w-[8.5rem] flex-1">
+                        {#each withCurrent(WATCH_FIELDS, condition.field) as name (name)}
+                          <option value={name}>{name}</option>
+                        {/each}
+                      </select>
+                      <select
+                        bind:value={condition.op}
+                        class="{field} dm-op {rule.conditions.length > 1
+                          ? 'wf-tone-and'
+                          : 'wf-tone-cond'}"
                       >
-                        <X size={12} />
-                      </button>
-                    {/if}
-                  </div>
-                {/each}
-                <button
-                  type="button"
-                  class="{btn} self-start"
-                  onclick={() => rule.conditions.push(createWatchCondition())}
-                >
-                  <Plus size={11} />
-                  {t('btn_add_cond')}
-                </button>
-              {/if}
-            </div>
-
-            <!-- 2. Strikes -->
-            <div class="flex min-w-[14rem] flex-col gap-1">
-              <span class={blockTitle}>{t('wr_strikes')}</span>
-              <div class="flex items-center gap-1">
-                <input
-                  type="number"
-                  min="1"
-                  bind:value={rule.strikes}
-                  title={t('wr_strikes_hint')}
-                  class="{field} w-20"
-                />
-                <span class="text-xs text-muted-foreground">{t('wr_within')}</span>
-                <input
-                  type="text"
-                  bind:value={rule.window}
-                  title={t('wr_window_hint')}
-                  class="{field} w-20"
-                />
-              </div>
-            </div>
-
-            <!-- 3. Action -->
-            <div class="flex min-w-[16rem] flex-[1.5] flex-col gap-1">
-              <span class={blockTitle}>{t('rule_act')}</span>
-              <div class="flex flex-wrap items-center gap-1">
-                <select
-                  bind:value={rule.action}
-                  class="{field} dm-tone dm-act-{rule.action} font-semibold uppercase"
-                >
-                  {#each withCurrent(WATCH_ACTIONS, rule.action) as action (action)}
-                    <option value={action}>{action}</option>
+                        {#each withCurrent(WATCH_OPERATORS, condition.op) as op (op)}
+                          <option value={op}>{op === '~' ? t('wr_contains') : op}</option>
+                        {/each}
+                      </select>
+                      <!-- The value and its delete button wrap together -->
+                      <div class="flex min-w-[10rem] flex-1 items-center gap-1">
+                        <input
+                          type="text"
+                          bind:value={condition.val}
+                          list={condition.field === 'log.level' ? 'daemon-watch-levels' : undefined}
+                          placeholder={t('wr_ph_text')}
+                          class="{field} min-w-[4rem] flex-1"
+                        />
+                        {#if rule.conditions.length > 1}
+                          <button
+                            type="button"
+                            class="p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
+                            onclick={() =>
+                              (rule.conditions = rule.conditions.filter(
+                                c => c.id !== condition.id
+                              ))}
+                            title={t('btn_del')}
+                            aria-label={t('btn_del')}
+                          >
+                            <X size={12} />
+                          </button>
+                        {/if}
+                      </div>
+                    </div>
                   {/each}
-                </select>
-                <input
-                  type="text"
-                  bind:value={rule.tags}
-                  placeholder={rule.action === 'addtags' ? t('wr_ph_tags') : 'Err {time}'}
-                  title={t('wr_tags_hint')}
-                  class="{field} min-w-0 flex-1"
-                />
+                {/if}
               </div>
-              <div class="flex items-center gap-1">
-                <span class="text-xs text-muted-foreground">{t('wr_for')}</span>
-                <input
-                  type="text"
-                  bind:value={rule.duration}
-                  title={t('wr_duration_hint')}
-                  class="{field} w-24"
-                />
+
+              <!-- 2. Strikes -->
+              <div class="flex min-w-[14rem] flex-col gap-1">
+                <span class={blockTitle}>{t('wr_strikes')}</span>
+                <div class="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min="1"
+                    bind:value={rule.strikes}
+                    title={t('wr_strikes_hint')}
+                    class="{field} w-20"
+                  />
+                  <span class="text-xs text-muted-foreground">{t('wr_within')}</span>
+                  <input
+                    type="text"
+                    bind:value={rule.window}
+                    title={t('wr_window_hint')}
+                    class="{field} w-20"
+                  />
+                </div>
               </div>
-              <div class="flex items-center gap-1">
-                <span class="text-xs text-muted-foreground">{t('wr_announce')}</span>
-                <input
-                  type="text"
-                  bind:value={rule.announce}
-                  title={t('wr_announce_hint')}
-                  class="{field} w-24"
-                />
+
+              <!-- 3. Action -->
+              <div class="flex min-w-[16rem] flex-[1.5] flex-col gap-1">
+                <span class={blockTitle}>{t('rule_act')}</span>
+                <div class="flex flex-wrap items-center gap-1">
+                  <select
+                    bind:value={rule.action}
+                    class="{field} dm-tone dm-act-{rule.action} font-semibold uppercase"
+                  >
+                    {#each withCurrent(WATCH_ACTIONS, rule.action) as action (action)}
+                      <option value={action}>{action}</option>
+                    {/each}
+                  </select>
+                  <input
+                    type="text"
+                    bind:value={rule.tags}
+                    placeholder={rule.action === 'addtags' ? t('wr_ph_tags') : 'Err {time}'}
+                    title={t('wr_tags_hint')}
+                    class="{field} min-w-0 flex-1"
+                  />
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-muted-foreground">{t('wr_for')}</span>
+                  <input
+                    type="text"
+                    bind:value={rule.duration}
+                    title={t('wr_duration_hint')}
+                    class="{field} w-24"
+                  />
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-muted-foreground">{t('wr_announce')}</span>
+                  <input
+                    type="text"
+                    bind:value={rule.announce}
+                    title={t('wr_announce_hint')}
+                    class="{field} w-24"
+                  />
+                </div>
+              </div>
+
+              <!-- 4. Announce keywords -->
+              <div class="flex min-w-[14rem] flex-1 flex-col gap-1">
+                <span class={blockTitle}>{t('wr_keywords')}</span>
+                <div class="flex items-center gap-1">
+                  <span class="w-16 shrink-0 text-xs text-muted-foreground">
+                    {t('wr_announce_on')}
+                  </span>
+                  <input
+                    type="text"
+                    bind:value={rule.announce_on}
+                    placeholder={t('wr_none')}
+                    title={t('wr_announce_on_hint')}
+                    class="{field} min-w-0 flex-1 font-mono"
+                  />
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="w-16 shrink-0 text-xs text-muted-foreground">
+                    {t('wr_reset_on')}
+                  </span>
+                  <input
+                    type="text"
+                    bind:value={rule.reset_on}
+                    placeholder={t('wr_none')}
+                    title={t('wr_reset_on_hint')}
+                    class="{field} min-w-0 flex-1 font-mono"
+                  />
+                </div>
               </div>
             </div>
-
-            <!-- 4. Announce keywords -->
-            <div class="flex min-w-[14rem] flex-1 flex-col gap-1">
-              <span class={blockTitle}>{t('wr_keywords')}</span>
-              <div class="flex items-center gap-1">
-                <span class="w-14 text-xs text-muted-foreground">{t('wr_announce_on')}</span>
-                <input
-                  type="text"
-                  bind:value={rule.announce_on}
-                  placeholder={t('wr_none')}
-                  title={t('wr_announce_on_hint')}
-                  class="{field} min-w-0 flex-1 font-mono"
-                />
-              </div>
-              <div class="flex items-center gap-1">
-                <span class="w-14 text-xs text-muted-foreground">{t('wr_reset_on')}</span>
-                <input
-                  type="text"
-                  bind:value={rule.reset_on}
-                  placeholder={t('wr_none')}
-                  title={t('wr_reset_on_hint')}
-                  class="{field} min-w-0 flex-1 font-mono"
-                />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="self-start p-1 text-muted-foreground transition-colors hover:text-stat-danger cursor-pointer"
-              onclick={() => (rules = rules.filter(r => r.id !== rule.id))}
-              title={t('btn_del_rule')}
-              aria-label={t('btn_del_rule')}
-            >
-              <Trash2 size={13} />
-            </button>
           </div>
         {/each}
       </div>
