@@ -523,7 +523,13 @@ impl Engine {
     async fn grid_action(&self, instance: &mut Value, action: &str) -> bool {
         let payload = json!({ "ids": [id_of(instance)] });
         let endpoint = format!("grid/{action}");
-        if self.backend.request(Method::Post, &endpoint, Some(payload)).await.is_none() {
+        let Some(response) = self.backend.request(Method::Post, &endpoint, Some(payload)).await
+        else {
+            return false;
+        };
+        // The app answers "success" even when the only torrent asked for failed
+        let failed = response.pointer("/data/failed").and_then(Value::as_array);
+        if failed.is_some_and(|failed| !failed.is_empty()) {
             return false;
         }
         Self::set_state(instance, if action == "pause" { "Paused" } else { "Running" });
@@ -1043,10 +1049,13 @@ impl Engine {
         if outcome.save {
             self.save_watcher_state();
         }
-        let key = event.instance_id.unwrap_or(name);
+        let key = event.instance_id.unwrap_or_else(|| name.clone());
         // Tags first, then the pause or stop (which has its own)
         for trigger in outcome.tagging.iter().chain(&outcome.trigger) {
-            self.watcher_act(&key, trigger).await;
+            if !self.watcher_act(&key, trigger).await {
+                lock(&self.watcher).action_failed(&key, &name, trigger, timestamp);
+                self.save_watcher_state();
+            }
         }
     }
 
@@ -1097,10 +1106,18 @@ impl Engine {
         true
     }
 
-    /// Does what a watcher rule asks to the torrent `key` (see [`Self::find`]).
-    async fn watcher_act(&self, key: &str, trigger: &Trigger) {
-        let Some(mut instance) = self.find(key) else {
-            return;
+    /// Does what a watcher rule asks to the torrent `key` (see [`Self::find`]). `false` when it
+    /// could not be done.
+    async fn watcher_act(&self, key: &str, trigger: &Trigger) -> bool {
+        // A torrent added since the last pass of the rules is not in the list yet
+        let mut found = self.find(key);
+        if found.is_none() {
+            self.fetch_instances().await;
+            found = self.find(key);
+        }
+        let Some(mut instance) = found else {
+            self.log.log(&format!("Watcher: torrent '{key}' not found"), "error");
+            return false;
         };
         let tag = name_of(&instance);
         let state = state_of(&instance);
@@ -1108,7 +1125,7 @@ impl Engine {
         if !is_action_valid(action, &state) {
             self.log
                 .log(&format!("Watcher {action} skipped for '{tag}' (state: {state})"), "trace");
-            return;
+            return false;
         }
         let settings = self.config.settings();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -1130,7 +1147,7 @@ impl Engine {
         let tags = trigger.tags.join(", ");
         if settings.dry_run {
             self.log.log(&format!("Would {action} '{tag}' and addtags '{tags}'"), "f_recycle");
-            return;
+            return true;
         }
         let done = match trigger.action {
             WatchAction::Pause => self.grid_action(&mut instance, "pause").await,
@@ -1139,7 +1156,7 @@ impl Engine {
         };
         if !done {
             self.log.log(&format!("Watcher {action} failed"), "f_error");
-            return;
+            return false;
         }
         if trigger.action != WatchAction::AddTags {
             let mut label = action.to_string();
@@ -1149,6 +1166,9 @@ impl Engine {
         if self.update_tags(&mut instance, &trigger.tags, &[]).await {
             self.log.log(&format!("Tags applied ({tags})"), "f_success");
         }
+        // A pause or a stop is done, with or without its tags
+        let applied = tags_of(&instance);
+        trigger.action != WatchAction::AddTags || trigger.tags.iter().all(|t| applied.contains(t))
     }
 
     /// Undoes what the watcher did to a torrent: resume, start, and remove its tags.

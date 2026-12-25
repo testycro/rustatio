@@ -121,6 +121,9 @@ pub struct Trigger {
     pub strikes: u64,
     /// The text of the line that triggered it.
     pub detail: String,
+    /// The strikes it comes from, in [`TagState::counts`], and the seconds they last.
+    pub counter: String,
+    pub window: f64,
 }
 
 /// What a log line asks for.
@@ -332,10 +335,11 @@ impl WatcherState {
             if !rule.expr.eval(&ctx, &mut cache, &mut Vec::new()) {
                 continue;
             }
+            let counter = format!("R{}: {error}", rule.number);
             let count = {
-                let counter = state.counts.entry(format!("R{}: {error}", rule.number)).or_insert(0);
-                *counter += 1;
-                *counter
+                let count = state.counts.entry(counter.clone()).or_insert(0);
+                *count += 1;
+                *count
             };
             state.last_count_time = now;
             state.window = rule.window;
@@ -365,6 +369,8 @@ impl WatcherState {
                         duration: rule.duration,
                         strikes,
                         detail: rest.clone(),
+                        counter: counter.clone(),
+                        window: rule.window,
                     });
                 }
             } else if outcome.trigger.is_none() && count >= strikes {
@@ -384,6 +390,8 @@ impl WatcherState {
                     duration,
                     strikes,
                     detail: rest.clone(),
+                    counter: counter.clone(),
+                    window: rule.window,
                 });
             }
         }
@@ -489,6 +497,22 @@ impl WatcherState {
             self.tags.remove(&tag);
         }
         outcome
+    }
+
+    /// What a rule asked could not be done: the torrent is watched as before, with its strikes, and
+    /// the next error tries again.
+    pub fn action_failed(&mut self, key: &str, name: &str, trigger: &Trigger, now: f64) {
+        let state = self.tags.entry(key.to_string()).or_default();
+        state.name = name.to_string();
+        if trigger.action == WatchAction::AddTags {
+            state.tagged.retain(|tagged| tagged.rule != trigger.rule);
+        } else {
+            state.action = 0.0;
+            state.active = None;
+        }
+        state.counts.insert(trigger.counter.clone(), trigger.strikes);
+        state.last_count_time = now;
+        state.window = trigger.window;
     }
 
     /// Files under its id what was kept under the name of a torrent (state of an earlier version).

@@ -483,3 +483,56 @@ async fn a_state_saved_by_name_goes_to_the_torrent_that_has_its_tags() {
     let state = engine.watcher_snapshot();
     assert_eq!(state["state"].as_object().unwrap().keys().collect::<Vec<_>>(), ["b"]);
 }
+
+#[tokio::test]
+async fn a_pause_that_failed_is_tried_again_at_the_next_error() {
+    use std::sync::atomic::Ordering;
+
+    for duration in ["1h", "0"] {
+        let rule = format!("log.level = ERROR | pause | | strikes=2 duration={duration}");
+        let s = same_name(&rule);
+        s.engine.process_rules().await;
+        let line = json!({ "level": "error", "message": "[Ubuntu] boom", "instance_id": "a" });
+        let line = line.to_string();
+        let error = || s.engine.handle_log_event(&line);
+        error().await;
+        s.fake.failing.store(true, Ordering::Relaxed);
+        error().await;
+        assert_eq!(s.engine.watcher_snapshot()["state"]["a"]["status"], "observing", "{duration}");
+
+        s.fake.failing.store(false, Ordering::Relaxed);
+        error().await;
+        let pauses = writes(&s.fake).iter().filter(|call| call.1 == "grid/pause").count();
+        assert_eq!(pauses, 2, "{duration}");
+        // Done: nothing more until the torrent is resumed
+        error().await;
+        let pauses = writes(&s.fake).iter().filter(|call| call.1 == "grid/pause").count();
+        assert_eq!(pauses, 2, "{duration}");
+    }
+}
+
+#[tokio::test]
+async fn tags_that_were_not_applied_are_tried_again() {
+    use std::sync::atomic::Ordering;
+
+    let s = same_name("log.level = ERROR | addtags | bad | strikes=1 duration=1h");
+    s.engine.process_rules().await;
+    let line = json!({ "level": "error", "message": "[Ubuntu] boom", "instance_id": "a" });
+    s.fake.failing.store(true, Ordering::Relaxed);
+    s.engine.handle_log_event(&line.to_string()).await;
+    s.fake.failing.store(false, Ordering::Relaxed);
+    for _ in 0..2 {
+        s.engine.handle_log_event(&line.to_string()).await;
+    }
+    let tags = writes(&s.fake).iter().filter(|call| call.1 == "grid/tag").count();
+    assert_eq!(tags, 2);
+}
+
+#[tokio::test]
+async fn the_watcher_reads_the_torrents_again_when_it_does_not_know_one() {
+    let s = same_name("log.level = ERROR | pause | | strikes=1 duration=1h");
+    // No pass of the rules yet: the daemon has no list
+    let line = json!({ "level": "error", "message": "[Ubuntu] boom", "instance_id": "b" });
+    s.engine.handle_log_event(&line.to_string()).await;
+    assert_eq!(writes(&s.fake)[0].2, Some(json!({ "ids": ["b"] })));
+}
