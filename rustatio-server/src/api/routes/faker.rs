@@ -106,12 +106,17 @@ pub async fn stop_faker(State(state): State<ServerState>, Path(id): Path<String>
     responses(
         (status = 200, description = "Faker paused", body = ApiSuccess<EmptyData>),
         (status = 401, description = "Unauthorized", body = ApiError),
-        (status = 404, description = "Instance not found", body = ApiError)
+        (status = 404, description = "Instance not found", body = ApiError),
+        (status = 409, description = "The instance is not running", body = ApiError)
     )
 )]
 pub async fn pause_faker(State(state): State<ServerState>, Path(id): Path<String>) -> Response {
     match state.app.pause_instance(&id).await {
         Ok(()) => ApiSuccess::response(EmptyData {}),
+        // Not running (or not paused)
+        Err(e) if state.app.instance_exists(&id).await => {
+            ApiError::response(StatusCode::CONFLICT, e)
+        }
         Err(e) => ApiError::response(StatusCode::NOT_FOUND, e),
     }
 }
@@ -129,12 +134,17 @@ pub async fn pause_faker(State(state): State<ServerState>, Path(id): Path<String
     responses(
         (status = 200, description = "Faker resumed", body = ApiSuccess<EmptyData>),
         (status = 401, description = "Unauthorized", body = ApiError),
-        (status = 404, description = "Instance not found", body = ApiError)
+        (status = 404, description = "Instance not found", body = ApiError),
+        (status = 409, description = "The instance is not paused", body = ApiError)
     )
 )]
 pub async fn resume_faker(State(state): State<ServerState>, Path(id): Path<String>) -> Response {
     match state.app.resume_instance(&id).await {
         Ok(()) => ApiSuccess::response(EmptyData {}),
+        // Not running (or not paused)
+        Err(e) if state.app.instance_exists(&id).await => {
+            ApiError::response(StatusCode::CONFLICT, e)
+        }
         Err(e) => ApiError::response(StatusCode::NOT_FOUND, e),
     }
 }

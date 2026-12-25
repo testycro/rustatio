@@ -149,8 +149,9 @@
   let networkStatus = $state(null);
   let networkStatusLoading = $state(false);
   let networkStatusError = $state(null);
-  // Debounce timer for syncing config to server
-  let configSyncTimeout = null;
+  // Debounce timers for syncing config to server, by instance: a change of another instance must
+  // not cancel the pending one
+  const configSyncTimeouts = new Map();
 
   // Beforeunload handler reference for cleanup
   let beforeUnloadHandler = null;
@@ -771,10 +772,9 @@
     stopNetworkStatusPolling();
     stopTrackerRetryPolling();
 
-    // Clean up config sync timeout
-    if (configSyncTimeout) {
-      clearTimeout(configSyncTimeout);
-    }
+    // Clean up config sync timeouts
+    configSyncTimeouts.forEach(timeout => clearTimeout(timeout));
+    configSyncTimeouts.clear();
 
     // Clean up log RAF batching
     if (logRafId !== null) {
@@ -1668,12 +1668,12 @@
     if (!instance.torrent || instance.isRunning) return;
 
     // Clear existing timeout
-    if (configSyncTimeout) {
-      clearTimeout(configSyncTimeout);
-    }
+    const key = String(instanceId);
+    clearTimeout(configSyncTimeouts.get(key));
 
     // Debounce: wait 500ms after last change before syncing
-    configSyncTimeout = setTimeout(async () => {
+    const timeout = setTimeout(async () => {
+      configSyncTimeouts.delete(key);
       try {
         // Build FakerConfig from instance state
         const config = buildFakerConfig(instance, clientVersions, {
@@ -1687,6 +1687,7 @@
         console.warn('Failed to sync config to server:', error);
       }
     }, 500);
+    configSyncTimeouts.set(key, timeout);
   }
 
   async function handleCloseToTray() {

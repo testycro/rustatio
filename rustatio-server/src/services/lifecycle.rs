@@ -114,7 +114,7 @@ impl InstanceLifecycle for AppState {
 
     async fn pause_instance(&self, id: &str) -> Result<(), String> {
         self.with_faker(id, |faker| async move {
-            faker.pause().await.map_err(|e| e.to_string())?;
+            faker.pause_active().await.map_err(|e| e.to_string())?;
             self.after_state_change(id).await;
             Ok(())
         })
@@ -123,7 +123,7 @@ impl InstanceLifecycle for AppState {
 
     async fn resume_instance(&self, id: &str) -> Result<(), String> {
         self.with_faker(id, |faker| async move {
-            faker.resume().await.map_err(|e| e.to_string())?;
+            faker.resume_paused().await.map_err(|e| e.to_string())?;
             self.after_state_change(id).await;
             Ok(())
         })

@@ -2174,6 +2174,35 @@ impl RatioFakerHandle {
         result
     }
 
+    /// Like [`Self::pause`], asked from outside: only a session that runs can be paused (a stopped
+    /// one would then be resumed without ever starting).
+    pub async fn pause_active(&self) -> Result<()> {
+        let mut guard = self.inner.lock().await;
+        let result = match guard.stats.state {
+            FakerState::Running | FakerState::Starting | FakerState::Idle => guard.pause(),
+            FakerState::Paused => Ok(()),
+            FakerState::Stopping | FakerState::Stopped => {
+                Err(FakerError::InvalidState("the instance is not running".to_string()))
+            }
+        };
+        self.publish(&guard);
+        result
+    }
+
+    /// Like [`Self::resume`], asked from outside: only a paused session can be resumed.
+    pub async fn resume_paused(&self) -> Result<()> {
+        let mut guard = self.inner.lock().await;
+        let result = match guard.stats.state {
+            FakerState::Paused => guard.resume(),
+            FakerState::Running | FakerState::Starting | FakerState::Idle => Ok(()),
+            FakerState::Stopping | FakerState::Stopped => {
+                Err(FakerError::InvalidState("the instance is not paused".to_string()))
+            }
+        };
+        self.publish(&guard);
+        result
+    }
+
     pub async fn restore_running(&self) -> Result<()> {
         let (plan, epoch) = {
             let mut guard = self.inner.lock().await;
@@ -2217,15 +2246,16 @@ impl RatioFakerHandle {
         marked
     }
 
-    async fn apply_post_stop_action(&self) -> Result<()> {
-        let post_stop_action = {
-            let guard = self.inner.lock().await;
-            guard.config.post_stop_action
-        };
-        match post_stop_action {
+    /// `epoch` is the one of the update that met the condition: a start, a pause or a stop asked
+    /// since then wins.
+    async fn apply_post_stop_action(&self, epoch: u64) {
+        let mut guard = self.inner.lock().await;
+        if guard.epoch != epoch {
+            return;
+        }
+        match guard.config.post_stop_action {
             PostStopAction::Idle => {
                 log_info!("Stop condition met, idling (post_stop_action=idle)");
-                let mut guard = self.inner.lock().await;
                 guard.stats.stop_condition_met = true;
                 guard.stats.is_idling = true;
                 guard.stats.idling_reason = Some("stop_condition_met".to_string());
@@ -2234,19 +2264,18 @@ impl RatioFakerHandle {
             }
             PostStopAction::StopSeeding | PostStopAction::DeleteInstance => {
                 log_info!("Stop condition met, stopping faker");
-                let plan = {
-                    let mut guard = self.inner.lock().await;
-                    guard.stats.stop_condition_met = true;
-                    guard.begin_stop()
-                };
+                guard.stats.stop_condition_met = true;
+                let plan = guard.begin_stop();
+                drop(guard);
                 if let Some(plan) = plan {
                     let result = plan.execute().await;
                     let mut guard = self.inner.lock().await;
-                    guard.apply_stop_result(result);
+                    if matches!(guard.stats.state, FakerState::Stopping) {
+                        guard.apply_stop_result(result);
+                    }
                 }
             }
         }
-        Ok(())
     }
 
     /// Regular update: transfer stats, scrape and periodic announce when due.
@@ -2301,7 +2330,7 @@ impl RatioFakerHandle {
         }
 
         if outcome.stop && !stopped {
-            self.apply_post_stop_action().await?;
+            self.apply_post_stop_action(epoch).await;
         }
 
         self.publish(&*self.inner.lock().await);
@@ -2534,6 +2563,44 @@ mod tests {
         assert_eq!((next.target_upload_rate, next.target_download_rate), (Some(1.1), Some(80.0)));
         let both = serde_json::json!({ "upload_rate": 5, "target_upload_rate": 9 });
         assert_eq!(config.with_changes(&both).unwrap().target_upload_rate, Some(9.0));
+    }
+
+    #[tokio::test]
+    async fn only_an_active_session_is_paused_and_a_paused_one_resumed() {
+        let handle = RatioFakerHandle::new(sample_faker(81, FakerConfig::default()));
+        assert!(handle.pause_active().await.is_err());
+        assert!(handle.resume_paused().await.is_err());
+        assert_eq!(handle.state(), FakerState::Stopped);
+
+        handle.inner.lock().await.stats.state = FakerState::Running;
+        for _ in 0..2 {
+            handle.pause_active().await.unwrap();
+            assert_eq!(handle.state(), FakerState::Paused);
+        }
+        for _ in 0..2 {
+            handle.resume_paused().await.unwrap();
+            assert_eq!(handle.state(), FakerState::Running);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_start_during_the_automatic_stop_wins() {
+        let handle = slow_tracker_handle(Duration::from_millis(300)).await;
+        {
+            let mut guard = handle.inner.lock().await;
+            guard.stats.state = FakerState::Running;
+            guard.config.stop_at_seed_time = Some(0);
+            guard.config.post_stop_action = PostStopAction::StopSeeding;
+        }
+        let updating = handle.clone();
+        let update = tokio::spawn(async move { updating.update_stats_only().await });
+        while handle.inner.lock().await.stats.state != FakerState::Stopping {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        handle.inner.lock().await.config.stop_at_seed_time = None;
+        handle.start().await.unwrap();
+        update.await.unwrap().unwrap();
+        assert_eq!(handle.state(), FakerState::Running);
     }
 
     #[test]

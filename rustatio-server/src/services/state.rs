@@ -926,7 +926,11 @@ impl AppState {
             if !tags.is_empty() {
                 instance.tags = tags;
             }
-            self.instances.write().await.insert(id, instance);
+            // Another torrent on an instance that runs: the tracker is told that the first one stops
+            let replaced = self.instances.write().await.insert(id.clone(), instance);
+            if let Some(replaced) = replaced {
+                Self::stop_removed(&id, replaced);
+            }
             Ok(())
         })
         .await
@@ -997,7 +1001,7 @@ impl AppState {
         (succeeded, failed)
     }
 
-    /// Tell the tracker that an instance no longer in the list has stopped, in the background: a
+    /// Tell the tracker that an instance deleted or replaced has stopped, in the background: a
     /// tracker that is down takes up to its timeout to answer, and neither the caller nor the
     /// list of the instances may wait for it.
     fn stop_removed(id: &str, instance: FakerInstance) {
@@ -2230,6 +2234,23 @@ mod tests {
         stats.uploaded = 5000;
         faker.restore_snapshot(stats).await;
         assert_eq!(change(9000).await.0, 5000);
+    }
+
+    #[tokio::test]
+    async fn replacing_the_torrent_of_an_instance_stops_the_first_one() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let state = AppState::new(&temp.path().to_string_lossy());
+        state.create_instance("a", torrent_with_hash(1), FakerConfig::default()).await.expect("a");
+        set_instance_state(&state, "a", FakerState::Running).await;
+        let first = Arc::clone(&state.instances.read().await["a"].faker);
+        state.create_instance("a", torrent_with_hash(2), FakerConfig::default()).await.expect("b");
+        for _ in 0..100 {
+            if first.state() != FakerState::Running {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the first torrent still runs");
     }
 
     #[tokio::test]
