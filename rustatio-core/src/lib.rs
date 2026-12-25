@@ -16,8 +16,8 @@ pub use config::{AppConfig, ClientSettings, ConfigError, FakerSettings, UiSettin
 #[cfg(not(target_arch = "wasm32"))]
 pub use faker::RatioFakerHandle;
 pub use faker::{
-    FakerConfig, FakerError, FakerState, FakerStats, PostStopAction, PresetSettings, RatioFaker,
-    TrackerErrorAction,
+    resolve_preset_client, FakerConfig, FakerError, FakerState, FakerStats, PostStopAction,
+    PresetSettings, RatioFaker, TrackerErrorAction,
 };
 pub use grid::{primary_tracker_host, GridImportSettings, GridMode, InstanceSummary};
 #[cfg(not(target_arch = "wasm32"))]

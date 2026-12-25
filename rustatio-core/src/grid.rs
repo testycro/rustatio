@@ -85,6 +85,8 @@ impl GridImportSettings {
 
         if let Some(ref version) = self.client_version {
             config.selected_client_version = Some(version.clone());
+            // A version chosen for this import is kept, not replaced by the newest one
+            config.use_latest_client_version = Some(false);
         }
 
         config

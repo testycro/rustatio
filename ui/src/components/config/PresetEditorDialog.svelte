@@ -6,9 +6,13 @@
   import BaseModal from '../common/BaseModal.svelte';
   import { latestVersion } from '$lib/clients/clientCatalog.js';
   import {
+    PORT_FIELD,
     PRESET_FIELD_GROUPS,
     buildEditedPreset,
+    clientPort,
     createPresetDraft,
+    defaultClientName,
+    defaultClientShown,
     isFieldVisible,
   } from '$lib/presets/presetEditor.js';
 
@@ -41,18 +45,38 @@
 
   // The saved client may be missing from the list while it is loading
   let clientOptions = $derived(
-    definitions.length > 0
+    definitions.length > 0 || !draft.settings.selectedClient
       ? definitions
       : [{ id: draft.settings.selectedClient, name: draft.settings.selectedClient, versions: [] }]
   );
+  // No client: the default client decides the version (shown, not editable)
+  let usesDefaultClient = $derived(!draft.settings.selectedClient);
+  let defaultName = $derived(defaultClientName(definitions));
+  // Empty port: the port of the client (of the default client without client)
+  let portPlaceholder = $derived(
+    t('Port of the client ({port})', { port: clientPort(draft.settings, definitions) })
+  );
   let versionOptions = $derived(
-    clientOptions.find(definition => definition.id === draft.settings.selectedClient)?.versions ||
-      []
+    usesDefaultClient
+      ? [draft.settings.selectedClientVersion].filter(Boolean)
+      : clientOptions.find(definition => definition.id === draft.settings.selectedClient)
+          ?.versions || []
   );
 
   function handleClientChange() {
+    if (!draft.settings.selectedClient) {
+      Object.assign(draft.settings, defaultClientShown(definitions));
+      return;
+    }
     const definition = clientOptions.find(item => item.id === draft.settings.selectedClient);
     draft.settings.selectedClientVersion = definition ? latestVersion(definition) : null;
+  }
+
+  function handleLatestChange() {
+    if (draft.settings.useLatestClientVersion && !usesDefaultClient) {
+      const definition = clientOptions.find(item => item.id === draft.settings.selectedClient);
+      draft.settings.selectedClientVersion = definition ? latestVersion(definition) : null;
+    }
   }
 
   function close() {
@@ -132,6 +156,11 @@
             onchange={handleClientChange}
             class={inputClass}
           >
+            <option value="">
+              {defaultName
+                ? t('Default client ({name})', { name: defaultName })
+                : t('Default client')}
+            </option>
             {#each clientOptions as definition (definition.id)}
               <option value={definition.id}>{definition.name || definition.id}</option>
             {/each}
@@ -142,7 +171,7 @@
           <select
             id="edit-preset-version"
             bind:value={draft.settings.selectedClientVersion}
-            disabled={draft.settings.useLatestClientVersion}
+            disabled={usesDefaultClient || draft.settings.useLatestClientVersion}
             class={inputClass}
           >
             {#each versionOptions as version (version)}
@@ -150,21 +179,52 @@
             {/each}
           </select>
         </div>
+        <div>
+          <label for="edit-preset-port" class={labelClass}>{PORT_FIELD.label}</label>
+          <input
+            id="edit-preset-port"
+            type="number"
+            step="1"
+            min={PORT_FIELD.min}
+            max={PORT_FIELD.max}
+            bind:value={draft.settings.port}
+            placeholder={portPlaceholder}
+            class={inputClass}
+          />
+        </div>
+        <label class="flex cursor-pointer items-center gap-2 self-end pb-2 text-xs text-foreground">
+          <input
+            type="checkbox"
+            class="h-3.5 w-3.5 accent-foreground"
+            bind:checked={draft.settings.vpnPortSync}
+          />
+          {t('Sync the port with the VPN')}
+        </label>
       </div>
-      <label class="flex cursor-pointer items-start gap-2 text-xs text-foreground">
-        <input
-          type="checkbox"
-          class="mt-0.5 h-3.5 w-3.5 accent-foreground"
-          bind:checked={draft.settings.useLatestClientVersion}
-          onchange={handleClientChange}
-        />
-        <span>
-          {t('Always use the latest version of the client')}
-          <span class="block text-[0.6875rem] text-muted-foreground">
-            {t('Newest saved version when applied, or the default client if this one was deleted.')}
+      {#if usesDefaultClient}
+        <p class="text-[0.6875rem] text-muted-foreground">
+          {t(
+            'The default client decides the version: it follows the default client if it changes.'
+          )}
+        </p>
+      {:else}
+        <label class="flex cursor-pointer items-start gap-2 text-xs text-foreground">
+          <input
+            type="checkbox"
+            class="mt-0.5 h-3.5 w-3.5 accent-foreground"
+            bind:checked={draft.settings.useLatestClientVersion}
+            onchange={handleLatestChange}
+          />
+          <span>
+            {t('Always use the latest version of the client')}
+            <span class="block text-[0.6875rem] text-muted-foreground">
+              {t(
+                'Newest saved version when applied, or the default client if this one was deleted.'
+              )}
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+      {/if}
     </section>
 
     {#each PRESET_FIELD_GROUPS as group (group.id)}

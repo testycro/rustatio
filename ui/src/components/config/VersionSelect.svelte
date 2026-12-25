@@ -5,6 +5,7 @@
   let {
     versions = [],
     value = $bindable(),
+    defaultVersion = undefined,
     disabled = false,
     onchange,
     class: className = '',
@@ -16,7 +17,7 @@
   // Ensure a version is always selected when versions are available
   $effect(() => {
     if (versions.length > 0 && (!value || !versions.includes(value))) {
-      value = versions[0];
+      value = versions.includes(defaultVersion) ? defaultVersion : versions[0];
     }
   });
 

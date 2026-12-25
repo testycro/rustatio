@@ -1,18 +1,24 @@
 import { t } from '../i18n/index.js';
-import { resolvePresetClient } from '../clients/clientCatalog.js';
+import {
+  FALLBACK_PORT,
+  defaultClientDefinition,
+  resolvePresetClient,
+} from '../clients/clientCatalog.js';
 import { PRESET_INSTANCE_KEYS } from './customPreset.js';
 
 // Pure helpers of the custom preset editor: the fields it shows, the draft being edited, its
 // validation and the preset built from it.
 
 // Values shown for a setting a saved preset does not hold (same as a new instance).
+// No client means "the default client" (and its version). No port means "the port of the
+// client".
 export const PRESET_DEFAULTS = Object.freeze({
-  selectedClient: 'qbittorrent',
+  selectedClient: '',
   selectedClientVersion: null,
   useLatestClientVersion: true,
   uploadRate: 50,
   downloadRate: 100,
-  port: 6881,
+  port: null,
   vpnPortSync: false,
   completionPercent: 0,
   randomizeRates: true,
@@ -52,8 +58,19 @@ const TRACKER_ERROR_OPTIONS = [
   { value: 'stop', label: t('Stop') },
 ];
 
+// Port of the preset: shown with the client. Left empty, the port of the client is used.
+export const PORT_FIELD = Object.freeze({
+  key: 'port',
+  label: t('Port'),
+  type: 'number',
+  min: 1,
+  max: 65535,
+  integer: true,
+});
+
 // Fields of the editor, by group. `showWhen` hides a field until a checkbox is ticked.
-// The client and its version are handled apart (they depend on the saved clients).
+// The client, its version, its port and the VPN sync are handled apart (they depend on the saved
+// clients).
 export const PRESET_FIELD_GROUPS = Object.freeze([
   {
     id: 'rates',
@@ -69,8 +86,6 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
         min: 0,
         max: 100,
       },
-      { key: 'port', label: t('Port'), type: 'number', min: 1, max: 65535, integer: true },
-      { key: 'vpnPortSync', label: t('Sync the port with the VPN'), type: 'boolean' },
       {
         key: 'updateIntervalSeconds',
         label: t('Update interval'),
@@ -221,8 +236,10 @@ export function isFieldVisible(field, settings) {
 }
 
 // Draft of the editor: the name, the description and every setting (the ones the preset does
-// not hold get the value of a new instance). The client is the one the preset really uses
-// (see resolvePresetClient), so what the editor shows is what gets applied.
+// not hold get the value of a new instance). A chosen client shows the version and the port the
+// preset really uses (see resolvePresetClient). No client, or one that was deleted, shows as
+// "default client": the editor then shows the version of the default client. The port stays as
+// saved (empty: the port of the client).
 export function createPresetDraft(preset, definitions = []) {
   const saved = preset?.settings || {};
   const settings = { ...PRESET_DEFAULTS };
@@ -240,11 +257,39 @@ export function createPresetDraft(preset, definitions = []) {
   // A preset saved without version follows the latest one
   settings.selectedClientVersion = saved.selectedClientVersion ?? null;
 
+  const chosen = definitions.find(definition => definition.id === settings.selectedClient);
+  if (settings.selectedClient && (chosen || definitions.length === 0)) {
+    const { selectedClient, selectedClientVersion } = resolvePresetClient(settings, definitions);
+    Object.assign(settings, { selectedClient, selectedClientVersion });
+  } else {
+    Object.assign(settings, defaultClientShown(definitions));
+  }
+
   return {
     name: typeof preset?.name === 'string' ? preset.name : '',
     description: typeof preset?.description === 'string' ? preset.description : '',
-    settings: resolvePresetClient(settings, definitions),
+    settings,
   };
+}
+
+// What the editor shows for a preset without client: the default client's version (greyed out),
+// with no client chosen.
+export function defaultClientShown(definitions = []) {
+  const resolved = resolvePresetClient({}, definitions);
+  return { selectedClient: '', selectedClientVersion: resolved.selectedClientVersion ?? null };
+}
+
+// Port used when the preset has none: the one of its client (the default client without client).
+export function clientPort(settings = {}, definitions = []) {
+  const chosen = definitions.find(definition => definition.id === settings.selectedClient);
+  const definition = chosen || defaultClientDefinition(definitions);
+  return definition?.default_port ?? FALLBACK_PORT;
+}
+
+// Name of the default client, for the "Default client" choice of the editor.
+export function defaultClientName(definitions = []) {
+  const definition = defaultClientDefinition(definitions);
+  return definition ? definition.name || definition.id : '';
 }
 
 function checkNumber(field, value) {
@@ -268,7 +313,10 @@ export function validatePresetDraft(draft) {
   if (!draft?.name?.trim()) return t('Please enter a preset name.');
 
   const settings = draft.settings || {};
-  if (!settings.selectedClient) return t('Please choose a client.');
+  if (settings.port != null && settings.port !== '') {
+    const problem = checkNumber(PORT_FIELD, settings.port);
+    if (problem) return problem;
+  }
 
   for (const field of ALL_FIELDS) {
     if (field.type !== 'number' || !isFieldVisible(field, settings)) continue;
@@ -289,13 +337,27 @@ export function buildEditedPreset(preset, draft, definitions = []) {
     if (draft.settings[key] !== undefined) settings[key] = draft.settings[key];
   }
 
+  // Without client, the version is the default client's: none is saved. Without port, the port
+  // of the client is used.
+  if (!settings.selectedClient) {
+    delete settings.selectedClient;
+    delete settings.selectedClientVersion;
+  }
+  if (settings.port == null || settings.port === '') delete settings.port;
+
   return {
     ...preset,
     name: draft.name.trim(),
     description: (draft.description ?? '').trim(),
     custom: true,
-    settings: resolvePresetClient(settings, definitions),
+    settings: settings.selectedClient ? withResolvedVersion(settings, definitions) : settings,
   };
+}
+
+// The client and the version the preset really uses; the port is left as chosen.
+function withResolvedVersion(settings, definitions) {
+  const { selectedClient, selectedClientVersion } = resolvePresetClient(settings, definitions);
+  return { ...settings, selectedClient, selectedClientVersion };
 }
 
 // Name of a copy that no other preset uses: "Name (copy)", then "Name (copy 2)", ...

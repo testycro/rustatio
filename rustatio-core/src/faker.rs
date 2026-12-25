@@ -1,7 +1,9 @@
 use crate::protocol::{
     AnnounceRequest, AnnounceResponse, TrackerClient, TrackerError, TrackerEvent,
 };
-use crate::torrent::{ClientConfig, ClientType, TorrentInfo};
+use crate::torrent::{
+    client_definition, default_client_definition, ClientConfig, ClientType, TorrentInfo,
+};
 use crate::{log_debug, log_info, log_trace, log_warn};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::{peer_listener::handle_is_connectable, protocol::peer_id_to_array};
@@ -201,8 +203,64 @@ pub struct PresetSettings {
     pub progressive_duration_hours: Option<f64>,
 }
 
+/// Client, version and port of a new instance:
+/// - client and version: the client chosen in the preset with its version (the newest one unless
+///   the preset pins a version that still exists); no client in the preset (or one that was
+///   deleted): the default client and its default version, whatever the preset says about the
+///   version;
+/// - port: the port of the preset, else the port of that client, else 6881.
+pub fn resolve_preset_client(p: &PresetSettings) -> (ClientType, Option<String>, u16) {
+    let chosen = p.selected_client.as_ref().and_then(|client| client_definition(client.id()));
+    let Some(definition) = chosen else {
+        let (client, version, client_port) = default_client_settings();
+        return (client, version, p.port.unwrap_or(client_port));
+    };
+    let pinned = p
+        .selected_client_version
+        .as_ref()
+        .filter(|version| definition.versions.contains(version))
+        .filter(|_| p.use_latest_client_version == Some(false));
+    let version = pinned.cloned().or_else(|| newest_version(&definition.versions));
+    let port = p.port.or(definition.default_port).unwrap_or(DEFAULT_PORT);
+    (ClientType::new(definition.id), version, port)
+}
+
+/// Port used when neither the preset nor the client gives one.
+const DEFAULT_PORT: u16 = 6881;
+
+/// Default client, its default version (when it still lists it) and its port.
+fn default_client_settings() -> (ClientType, Option<String>, u16) {
+    let definition = default_client_definition();
+    let version = if definition.versions.contains(&definition.default_version) {
+        Some(definition.default_version.clone())
+    } else {
+        definition.versions.first().cloned()
+    };
+    let port = definition.default_port.unwrap_or(DEFAULT_PORT);
+    (ClientType::new(definition.id), version, port)
+}
+
+/// Newest version of a list, whatever its order (same comparison as the interface).
+fn newest_version(versions: &[String]) -> Option<String> {
+    let parts = |version: &str| -> Vec<u64> {
+        version.split(|c: char| !c.is_ascii_digit()).filter_map(|part| part.parse().ok()).collect()
+    };
+    versions.iter().max_by_key(|version| parts(version)).cloned()
+}
+
+impl FakerConfig {
+    /// The same settings with the client, version and port of the default client: what a new
+    /// instance gets when no preset chooses a client.
+    #[must_use]
+    pub fn with_default_client(mut self) -> Self {
+        (self.client_type, self.client_version, self.port) = default_client_settings();
+        self
+    }
+}
+
 impl From<PresetSettings> for FakerConfig {
     fn from(p: PresetSettings) -> Self {
+        let (client_type, client_version, port) = resolve_preset_client(&p);
         let stop_at_ratio =
             if p.stop_at_ratio_enabled.unwrap_or(false) { p.stop_at_ratio } else { None };
 
@@ -227,10 +285,10 @@ impl From<PresetSettings> for FakerConfig {
         Self {
             upload_rate: p.upload_rate.unwrap_or(50.0),
             download_rate: p.download_rate.unwrap_or(100.0),
-            port: p.port.unwrap_or(6881),
+            port,
             vpn_port_sync: p.vpn_port_sync.unwrap_or(false),
-            client_type: p.selected_client.unwrap_or_default(),
-            client_version: p.selected_client_version,
+            client_type,
+            client_version,
             initial_uploaded: 0,
             initial_downloaded: 0,
             initial_elapsed_secs: 0,
@@ -2716,6 +2774,76 @@ mod tests {
         assert_eq!(config.download_rate, 100.0);
         assert!(!config.vpn_port_sync);
         assert_eq!(config.update_interval_seconds, 5);
+    }
+
+    #[test]
+    fn a_preset_without_client_takes_the_default_client_and_keeps_its_port() {
+        let default = crate::default_client_definition();
+        let preset = PresetSettings {
+            port: Some(1234),
+            selected_client_version: Some("0.0.1".to_string()),
+            use_latest_client_version: Some(false),
+            ..PresetSettings::default()
+        };
+        let config: FakerConfig = preset.into();
+        assert_eq!(config.client_type.id(), default.id);
+        assert_eq!(config.client_version, Some(default.default_version.clone()));
+        // The port of the preset is kept without client too
+        assert_eq!(config.port, 1234);
+        let no_port: FakerConfig = PresetSettings::default().into();
+        assert_eq!(no_port.port, default.default_port.unwrap_or(6881));
+
+        // A client that no longer exists counts as no client
+        let deleted = PresetSettings {
+            selected_client: Some(ClientType::new("deleted-client")),
+            port: Some(1234),
+            ..PresetSettings::default()
+        };
+        let config: FakerConfig = deleted.into();
+        assert_eq!(config.client_type.id(), default.id);
+        assert_eq!(config.port, 1234);
+    }
+
+    #[test]
+    fn a_preset_client_brings_its_own_version_and_port() {
+        let transmission = crate::client_definition("transmission");
+        assert!(transmission.is_some());
+        let Some(transmission) = transmission else {
+            return;
+        };
+        let oldest = transmission.versions.last().cloned();
+        let preset = |port, version: Option<String>, latest| PresetSettings {
+            selected_client: Some(ClientType::new("transmission")),
+            selected_client_version: version,
+            use_latest_client_version: latest,
+            port,
+            ..PresetSettings::default()
+        };
+
+        // No port in the preset: the port of the client
+        let config: FakerConfig = preset(None, None, None).into();
+        assert_eq!(config.port, transmission.default_port.unwrap_or(6881));
+        assert_eq!(config.client_version, transmission.versions.first().cloned());
+        // The port of the preset wins over the port of the client
+        let config: FakerConfig = preset(Some(7000), None, None).into();
+        assert_eq!(config.port, 7000);
+        // A pinned version is kept, otherwise the newest one is used
+        let config: FakerConfig = preset(None, oldest.clone(), Some(false)).into();
+        assert_eq!(config.client_version, oldest);
+        let config: FakerConfig = preset(None, oldest, Some(true)).into();
+        assert_eq!(config.client_version, transmission.versions.first().cloned());
+        // A pinned version the client no longer lists falls back on the newest one
+        let config: FakerConfig = preset(None, Some("0.0.1".to_string()), Some(false)).into();
+        assert_eq!(config.client_version, transmission.versions.first().cloned());
+    }
+
+    #[test]
+    fn with_default_client_sets_the_client_version_and_port() {
+        let default = crate::default_client_definition();
+        let config = FakerConfig { port: 1, ..FakerConfig::default() }.with_default_client();
+        assert_eq!(config.client_type.id(), default.id);
+        assert_eq!(config.client_version, Some(default.default_version));
+        assert_eq!(config.port, default.default_port.unwrap_or(6881));
     }
 
     #[test]

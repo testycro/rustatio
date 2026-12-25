@@ -241,6 +241,11 @@ export default {
   'Close dialog': 'Cerrar el cuadro de diálogo',
   'Preset Name': 'Nombre del preajuste',
   Description: 'Descripción',
+  'Default client ({name})': 'Cliente predeterminado ({name})',
+  'Default client': 'Cliente predeterminado',
+  'Port of the client ({port})': 'Puerto del cliente ({port})',
+  'The default client decides the version: it follows the default client if it changes.':
+    'La versión es la del cliente predeterminado: lo sigue si cambia.',
   'Always use the latest version of the client': 'Usar siempre la última versión del cliente',
   'Newest saved version when applied, or the default client if this one was deleted.':
     'La última versión guardada al aplicarlo, o el cliente predeterminado si este se eliminó.',
@@ -1139,7 +1144,6 @@ export default {
   '{label} must be a whole number.': '{label} debe ser un número entero.',
   '{label} must be at least {min}.': '{label} debe ser al menos {min}.',
   '{label} must be at most {max}.': '{label} debe ser como máximo {max}.',
-  'Please choose a client.': 'Elige un cliente.',
   'Preset not found.': 'Preajuste no encontrado.',
   'Host is required when the proxy is enabled':
     'El host es obligatorio cuando el proxy está activado',

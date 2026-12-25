@@ -1,4 +1,5 @@
 <script>
+  import { preferredVersion } from '$lib/clients/clientCatalog.js';
   import { t, tn } from '$lib/i18n/index.js';
   import { api } from '$lib/api.js';
   import BaseModal from '../common/BaseModal.svelte';
@@ -192,7 +193,7 @@
       id: String(summary.id),
       torrent: null,
       selectedClient: 'qbittorrent',
-      selectedClientVersion: clientVersions.qbittorrent?.[0] || '5.3.0',
+      selectedClientVersion: preferredVersion('qbittorrent', clientVersions.qbittorrent) || '5.3.0',
       uploadRate: 50,
       downloadRate: 100,
       port: 6881,
@@ -479,7 +480,8 @@
               onClientChange={() =>
                 autoEnable('client', {
                   selectedClient: clientValue,
-                  selectedClientVersion: clientVersions[clientValue]?.[0] || versionValue,
+                  selectedClientVersion:
+                    preferredVersion(clientValue, clientVersions[clientValue]) || versionValue,
                 })}
               onVersionChange={() => autoEnable('client', { selectedClientVersion: versionValue })}
               portDisabled={vpnPortSyncVisible &&

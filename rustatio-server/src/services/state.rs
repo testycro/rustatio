@@ -391,13 +391,16 @@ impl AppState {
     }
 
     pub async fn get_effective_default_config(&self) -> FakerConfig {
-        let mut config = self.get_default_config().await.unwrap_or_else(|| FakerConfig {
-            vpn_port_sync: self.server_vpn_port_sync,
-            ..FakerConfig::default()
-        });
-        // Port priority: the client's own port, then the preset's port (already in
-        // `config.port`), then 6881 (the fallback already used for `config.port`).
-        config.port = config.client_type.definition().default_port.unwrap_or(config.port);
+        // A default preset is resolved now, not when it was chosen: the client it falls back
+        // on (the default client), its versions and its port may have changed since.
+        let preset = self.default_preset.read().await.clone();
+        let mut config = match preset {
+            Some(preset) => FakerConfig::from(preset.settings),
+            None => self.get_default_config().await.unwrap_or_else(|| {
+                FakerConfig { vpn_port_sync: self.server_vpn_port_sync, ..FakerConfig::default() }
+                    .with_default_client()
+            }),
+        };
         self.apply_forwarded_port_to_config(&mut config);
         config
     }
@@ -2392,5 +2395,77 @@ mod tests {
         };
         assert!(state.set_proxy_settings(invalid).await.is_err());
         assert_eq!(state.proxy_settings().await, ProxySettings::default());
+    }
+
+    #[tokio::test]
+    async fn the_default_preset_following_the_latest_version_is_resolved() {
+        let temp = tempfile::tempdir();
+        assert!(temp.is_ok());
+        let Ok(temp) = temp else {
+            return;
+        };
+        let state = AppState::new(&temp.path().to_string_lossy());
+        let client = rustatio_core::ClientType::default();
+        let versions = client.definition().versions;
+        let oldest = versions.last().cloned();
+        let preset = |follow| DefaultPreset {
+            id: "p".to_string(),
+            name: "p".to_string(),
+            settings: PresetSettings {
+                selected_client: Some(client.clone()),
+                selected_client_version: oldest.clone(),
+                use_latest_client_version: Some(follow),
+                ..PresetSettings::default()
+            },
+        };
+
+        assert!(state.set_default_preset(Some(preset(true))).await.is_ok());
+        let latest = versions
+            .iter()
+            .max_by_key(|v| v.split('.').filter_map(|p| p.parse::<u64>().ok()).collect::<Vec<_>>())
+            .cloned();
+        assert_eq!(state.get_effective_default_config().await.client_version, latest);
+
+        assert!(state.set_default_preset(Some(preset(false))).await.is_ok());
+        assert_eq!(state.get_effective_default_config().await.client_version, oldest);
+    }
+
+    #[tokio::test]
+    async fn the_default_preset_without_client_follows_the_default_client() {
+        let temp = tempfile::tempdir();
+        assert!(temp.is_ok());
+        let Ok(temp) = temp else {
+            return;
+        };
+        let state = AppState::new(&temp.path().to_string_lossy());
+        let preset = DefaultPreset {
+            id: "p".to_string(),
+            name: "p".to_string(),
+            settings: PresetSettings {
+                port: Some(1234),
+                upload_rate: Some(77.0),
+                ..PresetSettings::default()
+            },
+        };
+        assert!(state.set_default_preset(Some(preset)).await.is_ok());
+
+        // The default client changes after the preset was chosen
+        let mut transmission = rustatio_core::client_definitions()
+            .into_iter()
+            .find(|definition| definition.id == "transmission");
+        assert!(transmission.is_some());
+        let Some(mut transmission) = transmission.take() else {
+            return;
+        };
+        transmission.is_default = true;
+        let version = transmission.versions.last().cloned().unwrap_or_default();
+        transmission.default_version.clone_from(&version);
+        assert!(rustatio_core::upsert_client_definition(transmission.clone()).is_ok());
+
+        let config = state.get_effective_default_config().await;
+        assert_eq!(config.client_type.id(), "transmission");
+        assert_eq!(config.client_version, Some(version));
+        assert_eq!(config.port, 1234);
+        assert_eq!(config.upload_rate, 77.0);
     }
 }

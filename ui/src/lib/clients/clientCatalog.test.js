@@ -7,11 +7,23 @@ import {
   latestVersion,
   resolvePresetClient,
   setClientCatalog,
+  preferredVersion,
 } from './clientCatalog.js';
 
 const definitions = [
-  { id: 'qbittorrent', default_version: '5.1.0', versions: ['5.1.0', '5.0.4'], is_default: true },
-  { id: 'transmission', default_version: '4.0.5', versions: ['3.00', '4.0.5', '4.1.4', '4.0.6'] },
+  {
+    id: 'qbittorrent',
+    default_version: '5.0.4',
+    versions: ['5.1.0', '5.0.4'],
+    default_port: 6881,
+    is_default: true,
+  },
+  {
+    id: 'transmission',
+    default_version: '4.0.5',
+    versions: ['3.00', '4.0.5', '4.1.4', '4.0.6'],
+    default_port: 51413,
+  },
 ];
 
 test('versions are compared number by number', () => {
@@ -60,17 +72,38 @@ test('a custom preset can keep its own version', () => {
 test('a client that no longer exists is replaced by the default client', () => {
   for (const useLatestClientVersion of [true, false, undefined]) {
     const resolved = resolvePresetClient(
-      { selectedClient: 'deluge', selectedClientVersion: '2.1.1', useLatestClientVersion },
+      { selectedClient: 'deluge', selectedClientVersion: '2.1.1', useLatestClientVersion, port: 1 },
       definitions
     );
     assert.equal(resolved.selectedClient, 'qbittorrent');
-    assert.equal(resolved.selectedClientVersion, '5.1.0');
+    assert.equal(resolved.selectedClientVersion, '5.0.4');
+    assert.equal(resolved.port, 1);
   }
 });
 
-test('nothing changes without client or without catalog', () => {
+test('a preset without client takes the default client and its default version', () => {
+  const resolved = resolvePresetClient(
+    { uploadRate: 10, port: 1234, selectedClientVersion: '9.9' },
+    definitions
+  );
+  assert.equal(resolved.selectedClient, 'qbittorrent');
+  assert.equal(resolved.selectedClientVersion, '5.0.4');
+  assert.equal(resolved.port, 1234);
+  assert.equal(resolved.uploadRate, 10);
+  // Without port in the preset: the port of the default client
+  assert.equal(resolvePresetClient({}, definitions).port, 6881);
+});
+
+test('the port of a preset with a client wins over the port of the client', () => {
+  const withPort = resolvePresetClient({ selectedClient: 'transmission', port: 7000 }, definitions);
+  assert.equal(withPort.port, 7000);
+  const withoutPort = resolvePresetClient({ selectedClient: 'transmission' }, definitions);
+  assert.equal(withoutPort.port, 51413);
+});
+
+test('nothing changes without catalog', () => {
   const noClient = { uploadRate: 10 };
-  assert.deepEqual(resolvePresetClient(noClient, definitions), noClient);
+  assert.deepEqual(resolvePresetClient(noClient, []), noClient);
   const settings = { selectedClient: 'deluge', selectedClientVersion: '2.1.1' };
   assert.deepEqual(resolvePresetClient(settings, []), settings);
 });
@@ -87,4 +120,12 @@ test('the catalog keeps valid definitions only', () => {
   assert.deepEqual(getClientCatalog(), [definitions[0]]);
   setClientCatalog(undefined);
   assert.deepEqual(getClientCatalog(), []);
+});
+
+test('preferredVersion follows the default version chosen for the client', () => {
+  const definitions = [{ id: 'qbittorrent', default_version: '5.3.0' }];
+  const versions = ['5.3.2', '5.3.1', '5.3.0'];
+  assert.equal(preferredVersion('qbittorrent', versions, definitions), '5.3.0');
+  assert.equal(preferredVersion('qbittorrent', ['5.3.2'], definitions), '5.3.2');
+  assert.equal(preferredVersion('transmission', versions, definitions), '5.3.2');
 });

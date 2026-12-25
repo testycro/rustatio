@@ -126,7 +126,12 @@ test('custom presets follow the latest client version unless asked not to', () =
 
 test('preset settings are resolved against the saved clients', () => {
   setClientCatalog([
-    { id: 'qbittorrent', versions: ['5.1.0', '5.2.0', '5.3.0'], is_default: true },
+    {
+      id: 'qbittorrent',
+      default_version: '5.2.0',
+      versions: ['5.1.0', '5.2.0', '5.3.0'],
+      is_default: true,
+    },
     { id: 'transmission', versions: ['4.1.4', '4.0.5'] },
   ]);
   try {
@@ -141,8 +146,9 @@ test('preset settings are resolved against the saved clients', () => {
     assert.equal(pinned.selectedClientVersion, '5.2.0');
 
     const removed = normalizePresetSettings({ selectedClient: 'deluge' });
+    // A deleted client counts as no client: the default client at its default version
     assert.equal(removed.selectedClient, 'qbittorrent');
-    assert.equal(removed.selectedClientVersion, '5.3.0');
+    assert.equal(removed.selectedClientVersion, '5.2.0');
   } finally {
     setClientCatalog([]);
   }

@@ -237,6 +237,11 @@ export default {
   'Close dialog': 'Закрыть диалог',
   'Preset Name': 'Название пресета',
   Description: 'Описание',
+  'Default client ({name})': 'Клиент по умолчанию ({name})',
+  'Default client': 'Клиент по умолчанию',
+  'Port of the client ({port})': 'Порт клиента ({port})',
+  'The default client decides the version: it follows the default client if it changes.':
+    'Версию задаёт клиент по умолчанию: она меняется вместе с ним.',
   'Always use the latest version of the client': 'Всегда использовать последнюю версию клиента',
   'Newest saved version when applied, or the default client if this one was deleted.':
     'Последняя сохранённая версия при применении или клиент по умолчанию, если этот был удалён.',
@@ -1119,7 +1124,6 @@ export default {
   '{label} must be a whole number.': '{label}: должно быть целым числом.',
   '{label} must be at least {min}.': '{label}: минимум {min}.',
   '{label} must be at most {max}.': '{label}: максимум {max}.',
-  'Please choose a client.': 'Выберите клиент.',
   'Preset not found.': 'Пресет не найден.',
   'Host is required when the proxy is enabled': 'Хост обязателен, когда прокси включён',
   'Port must be a number between 1 and 65535': 'Порт должен быть числом от 1 до 65535',

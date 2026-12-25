@@ -153,6 +153,11 @@ impl WatchEngine for DesktopWatchEngine {
     }
 
     async fn default_config(&self) -> Option<FakerConfig> {
+        // The default preset is resolved now (default client, its version and its port)
+        let preset = self.state.default_preset_settings.read().await.clone();
+        if let Some(settings) = preset {
+            return Some(settings.into());
+        }
         let config = self.default_config.read().await;
         config.clone()
     }

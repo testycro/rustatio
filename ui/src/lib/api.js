@@ -5,7 +5,7 @@ import {
   loadStoredClientDefinitions,
   saveStoredClientDefinitions,
 } from './clients/clientStorage.js';
-import { normalizePresetSettings } from './presets/customPreset.js';
+import { migratePresetSettings } from './presets/customPreset.js';
 
 // Check if running in Tauri
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -86,9 +86,9 @@ async function syncDefaultConfigToBackend(preset) {
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     if (preset?.settings) {
-      // Resolved again (latest client version, default client if it was deleted) when it is set
-      // and once per session
-      await invoke('set_default_config', { config: normalizePresetSettings(preset.settings) });
+      // Sent as chosen: the backend resolves the client, its version and its port each time it
+      // uses them (the default client may change in the meantime)
+      await invoke('set_default_config', { config: migratePresetSettings(preset.settings) });
     } else {
       await invoke('clear_default_config');
     }

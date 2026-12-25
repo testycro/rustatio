@@ -240,6 +240,11 @@ export default {
   'Close dialog': 'Dialog schließen',
   'Preset Name': 'Name der Voreinstellung',
   Description: 'Beschreibung',
+  'Default client ({name})': 'Standard-Client ({name})',
+  'Default client': 'Standard-Client',
+  'Port of the client ({port})': 'Port des Clients ({port})',
+  'The default client decides the version: it follows the default client if it changes.':
+    'Die Version ist die des Standard-Clients: Sie folgt ihm, wenn er sich ändert.',
   'Always use the latest version of the client': 'Immer die neueste Version des Clients verwenden',
   'Newest saved version when applied, or the default client if this one was deleted.':
     'Die zuletzt gespeicherte Version beim Anwenden oder der Standard-Client, falls dieser gelöscht wurde.',
@@ -1140,7 +1145,6 @@ export default {
   '{label} must be a whole number.': '{label} muss eine ganze Zahl sein.',
   '{label} must be at least {min}.': '{label} muss mindestens {min} sein.',
   '{label} must be at most {max}.': '{label} darf höchstens {max} sein.',
-  'Please choose a client.': 'Bitte wählen Sie einen Client.',
   'Preset not found.': 'Voreinstellung nicht gefunden.',
   'Host is required when the proxy is enabled':
     'Der Host ist erforderlich, wenn der Proxy aktiviert ist',

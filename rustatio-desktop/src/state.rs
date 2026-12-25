@@ -96,6 +96,7 @@ pub struct AppState {
     pub proxy_settings: Arc<RwLock<Option<ProxySettings>>>,
     pub watch: Arc<RwLock<Option<crate::watch::DesktopWatchService>>>,
     pub default_config: Arc<RwLock<Option<FakerConfig>>>,
+    pub default_preset_settings: Arc<RwLock<Option<rustatio_core::PresetSettings>>>,
     pub watch_settings: Arc<RwLock<Option<WatchSettings>>>,
     pub daemon_settings: Arc<RwLock<Option<DaemonSettings>>>,
     pub should_exit: Arc<AtomicBool>,
@@ -254,6 +255,7 @@ impl AppState {
         }
 
         let default_config = self.default_config.read().await.clone();
+        let default_preset_settings = self.default_preset_settings.read().await.clone();
         let watch_settings = self.watch_settings.read().await.clone();
         let proxy_settings = self.proxy_settings.read().await.clone();
         let daemon_settings = self.daemon_settings.read().await.clone();
@@ -262,6 +264,7 @@ impl AppState {
             instances,
             next_instance_id: next_id,
             default_config,
+            default_preset_settings,
             clients: Some(rustatio_core::client_definitions()),
             watch_settings,
             proxy_settings,
@@ -306,6 +309,7 @@ impl AppState {
         }
 
         let default_config = self.default_config.blocking_read().clone();
+        let default_preset_settings = self.default_preset_settings.blocking_read().clone();
         let watch_settings = self.watch_settings.blocking_read().clone();
         let proxy_settings = self.proxy_settings.blocking_read().clone();
         let daemon_settings = self.daemon_settings.blocking_read().clone();
@@ -314,6 +318,7 @@ impl AppState {
             instances,
             next_instance_id: next_id,
             default_config,
+            default_preset_settings,
             clients: Some(rustatio_core::client_definitions()),
             watch_settings,
             proxy_settings,
@@ -513,6 +518,7 @@ mod tests {
             proxy_settings: Arc::new(RwLock::new(None)),
             watch: Arc::new(RwLock::new(None)),
             default_config: Arc::new(RwLock::new(None)),
+            default_preset_settings: Arc::new(RwLock::new(None)),
             watch_settings: Arc::new(RwLock::new(None)),
             daemon_settings: Arc::new(RwLock::new(None)),
             should_exit: Arc::new(AtomicBool::new(false)),

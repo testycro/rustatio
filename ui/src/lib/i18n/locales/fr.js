@@ -242,6 +242,11 @@ export default {
   'Close dialog': 'Fermer la boîte de dialogue',
   'Preset Name': 'Nom du préréglage',
   Description: 'Description',
+  'Default client ({name})': 'Client par défaut ({name})',
+  'Default client': 'Client par défaut',
+  'Port of the client ({port})': 'Port du client ({port})',
+  'The default client decides the version: it follows the default client if it changes.':
+    "La version est celle du client par défaut : elle le suit s'il change.",
   'Always use the latest version of the client': 'Toujours utiliser la dernière version du client',
   'Newest saved version when applied, or the default client if this one was deleted.':
     "La dernière version enregistrée à l'application, ou le client par défaut si celui-ci a été supprimé.",
@@ -1142,7 +1147,6 @@ export default {
   '{label} must be a whole number.': '{label} doit être un nombre entier.',
   '{label} must be at least {min}.': '{label} doit être au moins {min}.',
   '{label} must be at most {max}.': '{label} doit être au plus {max}.',
-  'Please choose a client.': 'Veuillez choisir un client.',
   'Preset not found.': 'Préréglage introuvable.',
   'Host is required when the proxy is enabled': "L'hôte est requis lorsque le proxy est activé",
   'Port must be a number between 1 and 65535': 'Le port doit être un nombre entre 1 et 65535',

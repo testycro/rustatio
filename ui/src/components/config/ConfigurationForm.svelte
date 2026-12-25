@@ -1,4 +1,5 @@
 <script>
+  import { preferredVersion } from '$lib/clients/clientCatalog.js';
   import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import Label from '$lib/components/ui/label.svelte';
@@ -289,6 +290,10 @@
             </Label>
             <VersionSelect
               versions={clientVersions[localSelectedClient] || []}
+              defaultVersion={preferredVersion(
+                localSelectedClient,
+                clientVersions[localSelectedClient]
+              )}
               bind:value={localSelectedClientVersion}
               disabled={isRunning}
               onchange={() => updateValue('selectedClientVersion', localSelectedClientVersion)}

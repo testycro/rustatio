@@ -168,6 +168,10 @@ pub async fn set_watch_config(
 
 #[tauri::command]
 pub async fn get_default_config(state: State<'_, AppState>) -> Result<Option<FakerConfig>, String> {
+    let preset = state.default_preset_settings.read().await.clone();
+    if let Some(settings) = preset {
+        return Ok(Some(settings.into()));
+    }
     let config = state.default_config.read().await;
     let result = config.clone();
     Ok(result)
@@ -178,11 +182,12 @@ pub async fn set_default_config(
     config: PresetSettings,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let updated: FakerConfig = config.into();
+    let updated: FakerConfig = config.clone().into();
     {
         let mut defaults = state.default_config.write().await;
         *defaults = Some(updated);
     }
+    *state.default_preset_settings.write().await = Some(config);
     state.save_state().await
 }
 
@@ -192,5 +197,6 @@ pub async fn clear_default_config(state: State<'_, AppState>) -> Result<(), Stri
         let mut defaults = state.default_config.write().await;
         *defaults = None;
     }
+    *state.default_preset_settings.write().await = None;
     state.save_state().await
 }

@@ -189,27 +189,22 @@ test('tracker error action is part of the stop conditions section', () => {
   assert.equal(merged.trackerErrorAction, 'stop');
 });
 
-test('applyPresetToBulkState prefers the client default port over the preset port', () => {
+test('applyPresetToBulkState takes the port of the preset, else the port of its client', () => {
   const preset = {
     id: 'p',
-    settings: { selectedClient: 'transmission', selectedClientVersion: '4.0.0', port: 6881 },
+    settings: { selectedClient: 'transmission', selectedClientVersion: '4.0.0', port: 7000 },
   };
   const state = createBulkEditState([]);
 
-  const withClientPort = applyPresetToBulkState(state, preset, {
+  const withPresetPort = applyPresetToBulkState(state, preset, {
     clientDefaultPorts: { transmission: 51413 },
   });
-  assert.equal(withClientPort.sections.client.value.port, 51413);
+  assert.equal(withPresetPort.sections.client.value.port, 7000);
 
-  const noClientPort = applyPresetToBulkState(state, preset, {
-    clientDefaultPorts: { transmission: null },
-  });
-  assert.equal(noClientPort.sections.client.value.port, 6881);
-
-  const vpnSynced = applyPresetToBulkState(
+  const withoutPresetPort = applyPresetToBulkState(
     state,
-    { id: 'p', settings: { ...preset.settings, vpnPortSync: true } },
+    { id: 'p', settings: { selectedClient: 'transmission', selectedClientVersion: '4.0.0' } },
     { clientDefaultPorts: { transmission: 51413 } }
   );
-  assert.equal(vpnSynced.sections.client.value.port, 6881);
+  assert.equal(withoutPresetPort.sections.client.value.port, 51413);
 });

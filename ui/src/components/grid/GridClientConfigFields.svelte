@@ -1,4 +1,5 @@
 <script>
+  import { preferredVersion } from '$lib/clients/clientCatalog.js';
   import { t } from '$lib/i18n/index.js';
   import { cn } from '$lib/core/utils.js';
   import Input from '$lib/components/ui/input.svelte';
@@ -55,7 +56,12 @@
     {#if showVersion}
       <div>
         <Label class="mb-1.5 block text-xs text-muted-foreground">{t('Version')}</Label>
-        <VersionSelect {versions} bind:value={selectedVersion} onchange={onVersionChange} />
+        <VersionSelect
+          {versions}
+          defaultVersion={preferredVersion(selectedClient, versions)}
+          bind:value={selectedVersion}
+          onchange={onVersionChange}
+        />
       </div>
     {/if}
 

@@ -99,14 +99,13 @@ export function createBulkEditState(instances = []) {
   };
 }
 
-// Port priority, as on the server: the client's own port, then the preset's port, then the
-// current one. The VPN-synced port is left alone (the forwarded port decides).
-function resolvePresetPort(settings, clientDefaultPorts, currentVpnPortSync) {
-  const vpnPortSync = settings.vpnPortSync ?? currentVpnPortSync ?? false;
+// Port priority, as on the server: the port of the preset (it goes with the client of the
+// preset, see resolvePresetClient), then the client's own port, then the current one.
+function resolvePresetPort(settings, clientDefaultPorts) {
+  if (settings.port != null) return settings.port;
   const clientPort =
     settings.selectedClient != null ? clientDefaultPorts?.[settings.selectedClient] : null;
-  if (!vpnPortSync && clientPort) return clientPort;
-  return settings.port ?? null;
+  return clientPort ?? null;
 }
 
 export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} } = {}) {
@@ -118,11 +117,7 @@ export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} 
   const next = cloneBulkEditState(state);
   next.selectedPresetId = preset.id || '';
 
-  const presetPort = resolvePresetPort(
-    settings,
-    clientDefaultPorts,
-    next.sections.client.value?.vpnPortSync
-  );
+  const presetPort = resolvePresetPort(settings, clientDefaultPorts);
 
   if (
     settings.selectedClient != null ||

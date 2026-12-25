@@ -6,6 +6,7 @@ import {
   PRESET_FIELD_GROUPS,
   buildDuplicatedPreset,
   buildEditedPreset,
+  clientPort,
   createPresetDraft,
   isFieldVisible,
   uniqueCopyName,
@@ -14,8 +15,15 @@ import {
 import { PRESET_INSTANCE_KEYS } from './customPreset.js';
 
 const definitions = [
-  { id: 'qbittorrent', name: 'qBittorrent', versions: ['4.5.0', '4.6.1'], is_default: true },
-  { id: 'transmission', name: 'Transmission', versions: ['3.00', '4.0.5'] },
+  {
+    id: 'qbittorrent',
+    name: 'qBittorrent',
+    versions: ['4.5.0', '4.6.1'],
+    default_version: '4.5.0',
+    default_port: 6881,
+    is_default: true,
+  },
+  { id: 'transmission', name: 'Transmission', versions: ['3.00', '4.0.5'], default_port: 51413 },
 ];
 
 const preset = {
@@ -41,7 +49,7 @@ test('every editable setting of a preset has a field or is a client setting', ()
       group.fields.flatMap(f => (f.dirKey ? [f.key, f.dirKey] : [f.key]))
     )
   );
-  const handledApart = new Set(['selectedClient', 'selectedClientVersion']);
+  const handledApart = new Set(['selectedClient', 'selectedClientVersion', 'port', 'vpnPortSync']);
   for (const key of PRESET_INSTANCE_KEYS) {
     assert.ok(fieldKeys.has(key) || handledApart.has(key), `no field for ${key}`);
   }
@@ -70,12 +78,44 @@ test('createPresetDraft shows the latest version when the preset follows it', ()
   assert.equal(draft.settings.selectedClientVersion, '4.0.5');
 });
 
-test('createPresetDraft falls back to the default client when the saved one is gone', () => {
+test('createPresetDraft shows the default client when the saved one is gone', () => {
   const draft = createPresetDraft(
-    { ...preset, settings: { ...preset.settings, selectedClient: 'deleted' } },
+    { ...preset, settings: { ...preset.settings, selectedClient: 'deleted', port: 1 } },
     definitions
   );
-  assert.equal(draft.settings.selectedClient, 'qbittorrent');
+  assert.equal(draft.settings.selectedClient, '');
+  assert.equal(draft.settings.selectedClientVersion, '4.5.0');
+  // The port of the preset is kept: it applies without client too
+  assert.equal(draft.settings.port, 1);
+});
+
+test('an empty port stays empty and means the port of the client', () => {
+  const draft = createPresetDraft(preset, definitions);
+  assert.equal(draft.settings.port, null);
+  assert.equal(clientPort(draft.settings, definitions), 51413);
+  assert.equal(clientPort({ selectedClient: '' }, definitions), 6881);
+  const edited = buildEditedPreset(preset, draft, definitions);
+  assert.equal('port' in edited.settings, false);
+
+  const withPort = createPresetDraft(
+    { ...preset, settings: { ...preset.settings, port: 7000 } },
+    definitions
+  );
+  assert.equal(withPort.settings.port, 7000);
+});
+
+test('a preset without client saves no version but keeps its port', () => {
+  const draft = createPresetDraft(
+    { ...preset, settings: { uploadRate: 5, port: 1234 } },
+    definitions
+  );
+  assert.equal(draft.settings.selectedClient, '');
+  assert.equal(validatePresetDraft(draft), '');
+  const edited = buildEditedPreset(preset, draft, definitions);
+  assert.equal('selectedClient' in edited.settings, false);
+  assert.equal('selectedClientVersion' in edited.settings, false);
+  assert.equal(edited.settings.port, 1234);
+  assert.equal(edited.settings.uploadRate, 5);
 });
 
 test('validatePresetDraft reports the first problem', () => {

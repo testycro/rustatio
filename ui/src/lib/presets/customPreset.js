@@ -1,10 +1,10 @@
 import { t, getLocale } from '../i18n/index.js';
 import { resolvePresetClient } from '../clients/clientCatalog.js';
 
-// Also resolves the client of the preset against the saved client definitions (latest version,
-// default client when it no longer exists), see resolvePresetClient.
-export function normalizePresetSettings(settings = {}) {
-  return resolvePresetClient({
+// Settings of a saved preset with the names used before the "idle" wording read again. The
+// client is left as chosen (possibly none): see normalizePresetSettings for the one applied.
+export function migratePresetSettings(settings = {}) {
+  return {
     ...settings,
     ...(settings.idleWhenNoLeechers == null && settings.stopWhenNoLeechers != null
       ? { idleWhenNoLeechers: settings.stopWhenNoLeechers }
@@ -12,7 +12,13 @@ export function normalizePresetSettings(settings = {}) {
     ...(settings.idleWhenNoSeeders == null && settings.stopWhenNoSeeders != null
       ? { idleWhenNoSeeders: settings.stopWhenNoSeeders }
       : {}),
-  });
+  };
+}
+
+// The settings a preset really applies: also resolves its client, version and port against the
+// saved client definitions (see resolvePresetClient).
+export function normalizePresetSettings(settings = {}) {
+  return resolvePresetClient(migratePresetSettings(settings));
 }
 
 // Instance settings a preset may change. Anything else found in a preset (an imported file can
@@ -88,7 +94,7 @@ export function normalizePreset(preset) {
 
   return {
     ...preset,
-    settings: normalizePresetSettings(preset.settings),
+    settings: migratePresetSettings(preset.settings),
   };
 }
 

@@ -1,3 +1,4 @@
+import { preferredVersion } from '../clients/clientCatalog.js';
 export function getCalculatedInitialDownloaded(instance) {
   const torrentSize = instance?.torrent?.total_size || 0;
   const completionPercent = parseFloat(instance?.completionPercent ?? 0);
@@ -34,7 +35,10 @@ export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
     client_type: instance.selectedClient || 'qbittorrent',
     client_version:
       instance.selectedClientVersion ||
-      clientVersions[instance.selectedClient || 'qbittorrent']?.[0] ||
+      preferredVersion(
+        instance.selectedClient || 'qbittorrent',
+        clientVersions[instance.selectedClient || 'qbittorrent']
+      ) ||
       '',
     initial_uploaded: parseInt(instance.initialUploaded ?? 0) * 1024 * 1024,
     initial_downloaded: initialDownloaded,

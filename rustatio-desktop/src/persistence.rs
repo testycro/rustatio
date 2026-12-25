@@ -31,6 +31,10 @@ pub struct PersistedState {
     pub next_instance_id: u32,
     #[serde(default)]
     pub default_config: Option<FakerConfig>,
+    /// Settings of the default preset as chosen, resolved again each time they are used (the
+    /// default client, its version and its port may change in the meantime).
+    #[serde(default)]
+    pub default_preset_settings: Option<rustatio_core::PresetSettings>,
     /// Emulated `BitTorrent` client definitions, stored next to `default_config`.
     /// Add an entry to add a client, remove one to delete it; the built-in list is only
     /// used when this is absent or has no valid entry.
@@ -65,6 +69,7 @@ impl PersistedState {
             instances: HashMap::new(),
             next_instance_id: 1,
             default_config: None,
+            default_preset_settings: None,
             clients: None,
             watch_settings: None,
             proxy_settings: None,

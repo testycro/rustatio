@@ -284,6 +284,7 @@ fn main() {
     let next_id = saved_state.next_instance_id.max(1);
     let saved_instances_map = saved_state.instances;
     let saved_default_config = saved_state.default_config.clone();
+    let saved_default_preset_settings = saved_state.default_preset_settings.clone();
     let saved_watch_settings = saved_state.watch_settings;
     let saved_proxy_settings = saved_state.proxy_settings;
     let saved_daemon_settings = saved_state.daemon_settings;
@@ -324,6 +325,7 @@ fn main() {
         proxy_settings: Arc::new(RwLock::new(initial_proxy_settings)),
         watch: Arc::new(RwLock::new(None)),
         default_config: Arc::new(RwLock::new(saved_default_config)),
+        default_preset_settings: Arc::new(RwLock::new(saved_default_preset_settings)),
         watch_settings: Arc::new(RwLock::new(saved_watch_settings)),
         daemon_settings: Arc::new(RwLock::new(saved_daemon_settings)),
         should_exit: Arc::clone(&should_exit),

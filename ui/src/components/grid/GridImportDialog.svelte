@@ -13,7 +13,7 @@
   import FolderBrowser from './FolderBrowser.svelte';
   import { builtInPresets } from '$lib/presets/index.js';
   import { getDefaultPreset, refreshDefaultPreset } from '$lib/presets/defaultPreset.js';
-  import { normalizePreset, normalizePresets } from '$lib/presets/customPreset.js';
+  import { normalizePresetSettings, normalizePresets } from '$lib/presets/customPreset.js';
   import { Upload, FolderOpen, X, FileText, ChevronDown, Settings } from '@lucide/svelte';
   import PresetIcon from '../config/PresetIcon.svelte';
   import ClientIcon from '../config/ClientIcon.svelte';
@@ -152,7 +152,7 @@
   });
 
   function applyPreset(preset) {
-    const s = normalizePreset(preset)?.settings || {};
+    const s = preset?.settings ? normalizePresetSettings(preset.settings) : {};
 
     if (s.uploadRate != null) uploadRate = s.uploadRate;
     if (s.downloadRate != null) downloadRate = s.downloadRate;

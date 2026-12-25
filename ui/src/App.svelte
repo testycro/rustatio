@@ -53,7 +53,7 @@
   import DaemonView from './components/daemon/DaemonView.svelte';
   import StatsView from './components/stats/StatsView.svelte';
   import { buildFakerConfig, getCalculatedInitialDownloaded } from './lib/core/fakerConfig.js';
-  import { setClientCatalog } from './lib/clients/clientCatalog.js';
+  import { preferredVersion, setClientCatalog } from './lib/clients/clientCatalog.js';
 
   // Import grid store
   import { viewMode, gridActions, gridInstances } from './lib/grid/gridStore.js';
@@ -348,7 +348,10 @@
           !clientVersions[inst.selectedClient].includes(inst.selectedClientVersion)
         ) {
           instanceActions.updateInstance(inst.id, {
-            selectedClientVersion: clientVersions[inst.selectedClient][0],
+            selectedClientVersion: preferredVersion(
+              inst.selectedClient,
+              clientVersions[inst.selectedClient]
+            ),
           });
         }
       }
