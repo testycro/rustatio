@@ -705,7 +705,7 @@ export default {
   Refresh: 'Обновить',
   Torrents: 'Torrent',
   '{active} active': 'активно: {active}',
-  'uploaded / total size': 'отдано / общий размер',
+  'uploaded / completed size': 'отдано / загруженный размер',
   'Upload now': 'Отдача сейчас',
   'Download now': 'Загрузка сейчас',
   'Line limits': 'Лимиты линии',

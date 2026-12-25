@@ -40,6 +40,7 @@ function serverInstance(id, overrides = {}) {
       state: 'Running',
       uploaded: 2000,
       downloaded: 500,
+      torrent_completion: 100,
       current_upload_rate: 90,
       current_download_rate: 10,
     },
@@ -59,6 +60,17 @@ test('normalizeAnnounceUrl drops the passkey query and normalizes the host', () 
   assert.equal(normalizeAnnounceUrl('udp://T.org:80/announce'), 'udp://t.org:80/announce');
   assert.equal(normalizeAnnounceUrl('udp://t.org:80/announce'), 'udp://t.org:80/announce');
   assert.equal(normalizeAnnounceUrl(''), '');
+});
+
+test('the ratio counts what the torrent has', () => {
+  const half = serverInstance('1');
+  half.stats.torrent_completion = 50;
+  assert.equal(fromServerInstance(half).ratio, 4);
+  const overview = computeOverview([
+    fromServerInstance(half),
+    fromServerInstance(serverInstance('2')),
+  ]);
+  assert.equal(overview.totals.ratio, 4000 / 1500);
 });
 
 test('fromServerInstance builds the model', () => {

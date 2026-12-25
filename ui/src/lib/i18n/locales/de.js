@@ -713,7 +713,7 @@ export default {
   Refresh: 'Aktualisieren',
   Torrents: 'Torrents',
   '{active} active': '{active} aktiv',
-  'uploaded / total size': 'hochgeladen / Gesamtgröße',
+  'uploaded / completed size': 'hochgeladen / fertige Größe',
   'Upload now': 'Upload aktuell',
   'Download now': 'Download aktuell',
   'Line limits': 'Leitungslimits',

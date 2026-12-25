@@ -7,12 +7,22 @@ test('aggregateSummaries counts states and live rates only while active', () => 
   const totals = aggregateSummaries([
     {
       state: 'running',
+      totalSize: 100,
+      left: 60,
       uploaded: 100,
       downloaded: 40,
       currentUploadRate: 10,
       currentDownloadRate: 4,
     },
-    { state: 'idle', uploaded: 50, downloaded: 20, currentUploadRate: 5, currentDownloadRate: 2 },
+    {
+      state: 'idle',
+      totalSize: 40,
+      left: 0,
+      uploaded: 50,
+      downloaded: 20,
+      currentUploadRate: 5,
+      currentDownloadRate: 2,
+    },
     {
       state: 'paused',
       uploaded: 10,
@@ -31,7 +41,8 @@ test('aggregateSummaries counts states and live rates only while active', () => 
   assert.equal(totals.downloaded, 65);
   assert.equal(totals.uploadRate, 15);
   assert.equal(totals.downloadRate, 6);
-  assert.equal(totals.ratio, 160 / 65);
+  // 40 bytes of the first torrent, all of the second
+  assert.equal(totals.ratio, 160 / 80);
 });
 
 test('aggregateSummaries ignores empty entries and guards zero downloads', () => {
@@ -47,7 +58,14 @@ test('aggregateInstances reads nested stats and paused state', () => {
     {
       isRunning: true,
       isPaused: false,
-      stats: { uploaded: 200, downloaded: 80, current_upload_rate: 20, current_download_rate: 8 },
+      torrent: { total_size: 300 },
+      stats: {
+        left: 200,
+        uploaded: 200,
+        downloaded: 80,
+        current_upload_rate: 20,
+        current_download_rate: 8,
+      },
     },
     {
       isRunning: true,
@@ -65,6 +83,7 @@ test('aggregateInstances reads nested stats and paused state', () => {
   assert.equal(totals.downloaded, 86);
   assert.equal(totals.uploadRate, 20);
   assert.equal(totals.downloadRate, 8);
+  assert.equal(totals.ratio, 211 / 100);
 });
 
 test('aggregateInstances tolerates a missing instance', () => {

@@ -1373,7 +1373,7 @@ impl AppState {
 }
 
 impl AppState {
-    fn default_runtime_stats(config: &FakerConfig) -> FakerStats {
+    const fn default_runtime_stats(config: &FakerConfig) -> FakerStats {
         rustatio_core::RatioFaker::stats_from_config(config)
     }
 

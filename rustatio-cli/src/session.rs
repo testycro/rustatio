@@ -115,11 +115,14 @@ impl Session {
         self.updated_at = Utc::now();
     }
 
-    /// Calculate current ratio (uploaded / `torrent_size`)
-    /// This represents how many times you've "uploaded" the torrent
+    /// Current ratio: uploaded / what the torrent has (complete at the start + downloaded since),
+    /// so its whole size once it is complete
     pub fn ratio(&self) -> f64 {
-        if self.torrent_size > 0 {
-            self.uploaded as f64 / self.torrent_size as f64
+        let size = self.torrent_size as f64;
+        let start = size * self.completion_percent.clamp(0.0, 100.0) / 100.0;
+        let completed = (start + self.downloaded as f64).min(size);
+        if completed > 0.0 {
+            self.uploaded as f64 / completed
         } else if self.uploaded > 0 {
             f64::INFINITY
         } else {

@@ -59,7 +59,7 @@
   import { viewMode, gridActions, gridInstances } from './lib/grid/gridStore.js';
   import { focusWatchQuery } from './lib/watch/watchViewState.js';
   import { createBatcher } from './lib/core/batcher.js';
-  import { aggregateInstances, aggregateSummaries } from './lib/core/aggregate.js';
+  import { aggregateInstances, aggregateSummaries, ratioOf } from './lib/core/aggregate.js';
   import { resetZoom, zoomIn, zoomOut } from './lib/core/zoomStore.svelte.js';
 
   // Import theme store
@@ -1244,7 +1244,7 @@
             // Cumulative (from previous sessions)
             uploaded: displayUploaded,
             downloaded: displayDownloaded,
-            ratio: 0,
+            ratio: ratioOf(displayUploaded, calculatedDownloaded),
 
             // Torrent state
             left: calculatedLeft,
@@ -1937,11 +1937,7 @@
               <!-- Session & Total Stats -->
               <div class="mb-2 grid grid-cols-1 gap-2 md:grid-cols-2">
                 <SessionStats stats={$activeInstance.stats} {formatBytes} {formatDuration} />
-                <TotalStats
-                  stats={$activeInstance.stats}
-                  torrent={$activeInstance.torrent}
-                  {formatBytes}
-                />
+                <TotalStats stats={$activeInstance.stats} {formatBytes} />
               </div>
 
               <!-- Performance & Peer Analytics (merged) -->

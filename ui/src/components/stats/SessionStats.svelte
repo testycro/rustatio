@@ -5,20 +5,9 @@
 
   let { stats, formatBytes, formatDuration } = $props();
 
-  // Calculate session ratio
-  let sessionRatio = $derived(() => {
-    if ((stats.session_downloaded ?? 0) > 0) {
-      return (stats.session_uploaded ?? 0) / stats.session_downloaded;
-    }
-    return (stats.session_uploaded ?? 0) > 0 ? Infinity : 0;
-  });
-
-  // Format ratio for display
-  let ratioDisplay = $derived(() => {
-    const ratio = sessionRatio();
-    if (ratio === Infinity) return '∞';
-    return ratio.toFixed(2);
-  });
+  // Uploads of the session over what the torrent has (its whole size once complete)
+  let sessionRatio = $derived(() => stats.session_ratio ?? 0);
+  let ratioDisplay = $derived(() => sessionRatio().toFixed(2));
 </script>
 
 <Card>

@@ -610,6 +610,36 @@ const DEFAULT_ANNOUNCE_INTERVAL: Duration = Duration::from_mins(30);
 const MIN_ANNOUNCE_SECS: u64 = 60;
 const MAX_ANNOUNCE_SECS: u64 = 24 * 3600;
 
+/// Ratio of what was sent over what the torrent has: the bytes complete at the start plus those
+/// downloaded since, so its whole size once it is complete.
+fn ratio(uploaded: u64, completed: u64) -> f64 {
+    if completed > 0 {
+        uploaded as f64 / completed as f64
+    } else {
+        0.0
+    }
+}
+
+/// Seconds left before a target ratio at these rates (bytes/s). While the torrent downloads, what
+/// it has grows too: the target may only be reached once the download is over, or never when it
+/// does not move.
+fn secs_to_ratio(target: f64, stats: &FakerStats, size: u64, up: f64, down: f64) -> Option<f64> {
+    let uploaded = stats.uploaded as f64;
+    let left = stats.left as f64;
+    let completed = size as f64 - left;
+    if up <= 0.0 || size == 0 {
+        return None;
+    }
+    if left > 0.0 {
+        let gain = target.mul_add(-down, up);
+        let secs = target.mul_add(completed, -uploaded) / gain;
+        if gain > 0.0 && (down <= 0.0 || secs <= left / down) {
+            return Some(secs.max(0.0));
+        }
+    }
+    Some((target.mul_add(size as f64, -uploaded) / up).max(0.0))
+}
+
 /// Delay before the next announce, from the `interval` of a tracker. The value comes from outside:
 /// a negative or huge one must not overflow the clock, nor a tiny one flood the tracker.
 fn announce_interval(seconds: i64) -> Duration {
@@ -842,11 +872,7 @@ impl RatioFaker {
             // Cumulative stats from previous sessions
             uploaded: config.initial_uploaded,
             downloaded: config.initial_downloaded,
-            ratio: if config.initial_downloaded > 0 {
-                config.initial_uploaded as f64 / config.initial_downloaded as f64
-            } else {
-                0.0
-            },
+            ratio: ratio(config.initial_uploaded, torrent.total_size - left),
 
             // Torrent state
             left,
@@ -999,6 +1025,12 @@ impl RatioFaker {
         self.last_update = now;
     }
 
+    /// The stop conditions are checked before the first update of the stats.
+    fn refresh_ratio(&mut self) {
+        let completed = self.torrent.total_size.saturating_sub(self.stats.left);
+        self.stats.ratio = ratio(self.stats.uploaded, completed);
+    }
+
     pub fn restore_runtime(&mut self, mut stats: FakerStats) {
         let now = Instant::now();
 
@@ -1016,6 +1048,7 @@ impl RatioFaker {
         }
 
         self.stats = stats;
+        self.refresh_ratio();
         self.seed_tracker_retry_if_needed();
         self.rebase_timers_from_elapsed(now);
         self.tracker_id = None;
@@ -1549,15 +1582,12 @@ impl RatioFaker {
     }
 
     /// Build a stats snapshot from config without cloning runtime stats
-    pub fn stats_from_config(config: &FakerConfig) -> FakerStats {
+    pub const fn stats_from_config(config: &FakerConfig) -> FakerStats {
         FakerStats {
             uploaded: config.initial_uploaded,
             downloaded: config.initial_downloaded,
-            ratio: if config.initial_downloaded > 0 {
-                config.initial_uploaded as f64 / config.initial_downloaded as f64
-            } else {
-                0.0
-            },
+            // Not known without the size of the torrent (see `restore_runtime`)
+            ratio: 0.0,
             left: 0,
             torrent_completion: config.completion_percent.clamp(0.0, 100.0),
             seeders: 0,
@@ -1656,6 +1686,7 @@ impl RatioFaker {
             } else {
                 100.0
             };
+            self.refresh_ratio();
         }
 
         // Same stop ratio settings: keep the target already drawn, instead of a new one each time
@@ -1814,17 +1845,13 @@ impl RatioFaker {
         session_base: Duration,
     ) {
         // Cumulative ratio (for display in Total Stats)
-        let current_ratio =
-            if torrent_size > 0 { stats.uploaded as f64 / torrent_size as f64 } else { 0.0 };
+        let completed = torrent_size.saturating_sub(stats.left);
+        let current_ratio = ratio(stats.uploaded, completed);
         stats.ratio = current_ratio;
         Self::add_to_history(&mut stats.ratio_history, current_ratio);
 
-        // Session ratio = session_uploaded / torrent_size
-        stats.session_ratio = if torrent_size > 0 {
-            stats.session_uploaded as f64 / torrent_size as f64
-        } else {
-            0.0
-        };
+        // Session ratio: the uploads of the session over the same bytes
+        stats.session_ratio = ratio(stats.session_uploaded, completed);
 
         stats.elapsed_time = elapsed_offset + now.duration_since(start_time);
 
@@ -1983,11 +2010,11 @@ impl RatioFaker {
             stats.ratio_progress = ((stats.ratio / target_ratio) * 100.0).min(100.0);
 
             // Calculate ETA for ratio (based on cumulative stats)
-            if stats.average_upload_rate > 0.0 && torrent_size > 0 {
-                let target_total_uploaded = (target_ratio * torrent_size as f64) as u64;
-                let remaining = target_total_uploaded.saturating_sub(stats.uploaded);
-                let eta_secs = (remaining as f64 / 1024.0) / stats.average_upload_rate;
-                stats.eta_ratio = Some(Duration::from_secs_f64(eta_secs));
+            let up = stats.average_upload_rate * 1024.0;
+            let down = stats.average_download_rate * 1024.0;
+            if up > 0.0 && torrent_size > 0 {
+                stats.eta_ratio = secs_to_ratio(target_ratio, stats, torrent_size, up, down)
+                    .and_then(|secs| Duration::try_from_secs_f64(secs).ok());
             }
         } else {
             stats.ratio_progress = 0.0;
@@ -2812,6 +2839,7 @@ mod tests {
             FakerConfig {
                 initial_uploaded: 10 * 1024,
                 initial_downloaded: 5 * 1024,
+                completion_percent: 100.0,
                 stop_at_ratio: Some(20.0),
                 ..FakerConfig::default()
             },
@@ -3222,6 +3250,63 @@ mod tests {
         ] {
             assert_eq!(super::announce_interval(given).as_secs(), expected, "interval {given}");
         }
+    }
+
+    #[test]
+    fn the_ratio_counts_what_the_torrent_has() {
+        const GB: u64 = 1 << 30;
+        let faker = |completion_percent: f64, downloaded: u64| {
+            let mut torrent = (*sample_faker(80, FakerConfig::default()).torrent).clone();
+            torrent.total_size = 10 * GB;
+            let config = FakerConfig {
+                initial_uploaded: 5 * GB,
+                initial_downloaded: downloaded,
+                completion_percent,
+                upload_rate: 0.0,
+                ..FakerConfig::default()
+            };
+            RatioFaker::new(Arc::new(torrent), config, None).unwrap()
+        };
+        let close = |a: f64, b: f64| assert!((a - b).abs() < 1e-6, "{a} != {b}");
+
+        // Complete: over the whole size, whatever was downloaded here
+        close(faker(100.0, 0).stats.ratio, 0.5);
+        close(faker(100.0, GB).stats.ratio, 0.5);
+        close(faker(0.0, 0).stats.ratio, 0.0);
+
+        // Same value at the creation, after an update, and after a restart
+        let mut half = faker(50.0, GB);
+        close(half.stats.ratio, 1.0);
+        half.stats.state = FakerState::Running;
+        half.tick(Instant::now());
+        close(half.stats.ratio, 1.0);
+        let mut saved = half.stats_snapshot();
+        saved.ratio = 0.5;
+        half.restore_runtime(saved);
+        close(half.stats.ratio, 1.0);
+
+        // The download counts as it goes
+        RatioFaker::update_transfer_stats(&mut half.stats, 0, 5 * GB);
+        half.refresh_ratio();
+        close(half.stats.ratio, 0.5);
+    }
+
+    #[test]
+    fn the_time_left_before_a_ratio_follows_the_download() {
+        let secs = |left: u64, down: f64| {
+            let mut stats = RatioFaker::stats_from_config(&FakerConfig::default());
+            stats.uploaded = 500;
+            stats.left = left;
+            super::secs_to_ratio(2.0, &stats, 1000, 10.0, down).unwrap()
+        };
+        // Complete: (2 x 1000 - 500) / 10
+        assert_eq!(secs(0, 0.0), 150.0);
+        // Half of it, without download: (2 x 500 - 500) / 10
+        assert_eq!(secs(500, 0.0), 50.0);
+        // Half of it, reached while downloading: (2 x 500 - 500) / (10 - 2 x 1)
+        assert_eq!(secs(500, 1.0), 62.5);
+        // The download is faster: only reached once it is over
+        assert_eq!(secs(500, 100.0), 150.0);
     }
 
     #[test]

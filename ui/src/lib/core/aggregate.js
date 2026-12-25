@@ -1,5 +1,10 @@
 import { getGridLiveRate } from '../grid/gridMetrics.js';
 
+/** Ratio of the uploads over what the torrents have: their whole size once complete. */
+export function ratioOf(uploaded, completed) {
+  return completed > 0 ? uploaded / completed : 0;
+}
+
 function normalizeState(state) {
   return String(state ?? 'stopped').toLowerCase();
 }
@@ -15,6 +20,7 @@ function isActiveState(state) {
 export function aggregateSummaries(list = []) {
   let uploaded = 0;
   let downloaded = 0;
+  let completed = 0;
   let uploadRate = 0;
   let downloadRate = 0;
   let running = 0;
@@ -31,6 +37,7 @@ export function aggregateSummaries(list = []) {
 
     uploaded += item.uploaded || 0;
     downloaded += item.downloaded || 0;
+    completed += Math.max(0, (item.totalSize || 0) - (item.left || 0));
     uploadRate += getGridLiveRate(item.state, item.currentUploadRate);
     downloadRate += getGridLiveRate(item.state, item.currentDownloadRate);
   }
@@ -45,7 +52,7 @@ export function aggregateSummaries(list = []) {
     downloaded,
     uploadRate,
     downloadRate,
-    ratio: downloaded > 0 ? uploaded / downloaded : 0,
+    ratio: ratioOf(uploaded, completed),
   };
 }
 
@@ -55,6 +62,7 @@ export function aggregateSummaries(list = []) {
 export function aggregateInstances(list = []) {
   let uploaded = 0;
   let downloaded = 0;
+  let completed = 0;
   let uploadRate = 0;
   let downloadRate = 0;
   let running = 0;
@@ -75,6 +83,7 @@ export function aggregateInstances(list = []) {
     if (stats) {
       uploaded += stats.uploaded || 0;
       downloaded += stats.downloaded || 0;
+      completed += Math.max(0, (item.torrent?.total_size || 0) - (stats.left || 0));
       if (item.isRunning && !item.isPaused) {
         uploadRate += stats.current_upload_rate || 0;
         downloadRate += stats.current_download_rate || 0;
@@ -91,6 +100,6 @@ export function aggregateInstances(list = []) {
     downloaded,
     uploadRate,
     downloadRate,
-    ratio: downloaded > 0 ? uploaded / downloaded : 0,
+    ratio: ratioOf(uploaded, completed),
   };
 }

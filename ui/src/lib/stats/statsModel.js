@@ -1,6 +1,7 @@
 import { mapServerInstance } from '../grid/serverInstanceMapper.js';
 import { extractTrackerHost } from '../grid/trackerUtils.js';
 import { getInstanceState } from '../core/status.js';
+import { ratioOf } from '../core/aggregate.js';
 
 // An instance "uses bandwidth" when it is announcing and transferring (or about to).
 export const ACTIVE_STATES = new Set(['running', 'starting', 'idle']);
@@ -43,6 +44,9 @@ function common(base, config, stats, torrent) {
   const announce = torrent?.announce || '';
   const size = toNumber(torrent?.total_size ?? torrent?.totalSize);
   const uploaded = toNumber(stats?.uploaded);
+  // The configuration only holds the percentage the session started from
+  const completionPercent = toNumber(stats?.torrent_completion ?? config.completionPercent);
+  const completed = (size * completionPercent) / 100;
   return {
     id: String(base.id),
     name: torrent?.name || String(base.id),
@@ -53,8 +57,9 @@ function common(base, config, stats, torrent) {
     uploaded,
     downloaded: toNumber(stats?.downloaded),
     size,
+    completed,
     seconds: toNumber(stats?.elapsed_time?.secs ?? stats?.elapsed_time),
-    ratio: size > 0 ? uploaded / size : toNumber(stats?.ratio),
+    ratio: size > 0 ? ratioOf(uploaded, completed) : toNumber(stats?.ratio),
     currentUp: toNumber(stats?.current_upload_rate),
     currentDown: toNumber(stats?.current_download_rate),
     client: config.selectedClient || '',
@@ -68,8 +73,7 @@ function common(base, config, stats, torrent) {
     progressiveRatesEnabled: Boolean(config.progressiveRatesEnabled),
     targetUploadRate: toNumber(config.targetUploadRate),
     targetDownloadRate: toNumber(config.targetDownloadRate),
-    // The configuration only holds the percentage the session started from
-    completionPercent: toNumber(stats?.torrent_completion ?? config.completionPercent),
+    completionPercent,
     stopAtRatioEnabled: Boolean(config.stopAtRatioEnabled),
     stopAtRatio: toNumber(config.stopAtRatio, 2),
     randomizeRatio: Boolean(config.randomizeRatio),
@@ -137,6 +141,7 @@ export function computeOverview(instances, { groupBy = 'announce', topN = 10 } =
     uploaded: 0,
     downloaded: 0,
     size: 0,
+    completed: 0,
     currentUp: 0,
     currentDown: 0,
   };
@@ -147,6 +152,7 @@ export function computeOverview(instances, { groupBy = 'announce', topN = 10 } =
     totals.uploaded += inst.uploaded;
     totals.downloaded += inst.downloaded;
     totals.size += inst.size;
+    totals.completed += inst.completed;
     if (inst.active) {
       totals.active += 1;
       totals.currentUp += inst.currentUp;
@@ -183,7 +189,7 @@ export function computeOverview(instances, { groupBy = 'announce', topN = 10 } =
   return {
     totals: {
       ...totals,
-      ratio: totals.size > 0 ? totals.uploaded / totals.size : 0,
+      ratio: ratioOf(totals.uploaded, totals.completed),
     },
     states,
     sources,

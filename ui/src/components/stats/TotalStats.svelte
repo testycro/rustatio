@@ -3,7 +3,7 @@
   import Card from '$lib/components/ui/card.svelte';
   import { Trophy, Upload, Download, Users, ArrowUp, ArrowDown } from '@lucide/svelte';
 
-  let { stats, torrent, formatBytes } = $props();
+  let { stats, formatBytes } = $props();
 
   // Total stats from backend (cumulative across all sessions)
   let totalUploaded = $derived(() => {
@@ -14,19 +14,8 @@
     return stats?.downloaded || 0;
   });
 
-  // Use ratio from backend, or calculate as uploaded/torrent_size if downloaded is 0
-  let cumulativeRatio = $derived(() => {
-    // If backend provides ratio, use it
-    if (stats?.ratio !== undefined && stats.ratio > 0) {
-      return stats.ratio;
-    }
-    // Fallback: calculate as uploaded / torrent_size (common for seeders)
-    const torrentSize = torrent?.total_size || 0;
-    if (torrentSize > 0) {
-      return totalUploaded() / torrentSize;
-    }
-    return 0;
-  });
+  // The backend divides by what the torrent has (its whole size once complete)
+  let cumulativeRatio = $derived(() => stats?.ratio || 0);
 
   // Determine ratio status color (theme-aware with better contrast)
   let ratioColor = $derived(() => {
