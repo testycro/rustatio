@@ -4,6 +4,22 @@ export function getCalculatedInitialDownloaded(instance) {
   return Math.floor((completionPercent / 100) * torrentSize);
 }
 
+const BYTES_PER_GB = 1024 * 1024 * 1024;
+
+// The server takes whole bytes and seconds: 1.3 GB or 1.1 h is not one
+function gbToBytes(gb) {
+  return Math.round(parseFloat(gb) * BYTES_PER_GB);
+}
+
+function hoursToSeconds(hours) {
+  return Math.round(parseFloat(hours) * 3600);
+}
+
+// Without the rounding made by gbToBytes: 1.3, not 1.2999999998
+export function bytesToGb(bytes) {
+  return Math.round(((bytes || 0) / BYTES_PER_GB) * 1e6) / 1e6;
+}
+
 export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
   const completionPercent = parseFloat(instance.completionPercent ?? 0);
   const initialDownloaded = opts.useCalculatedInitialDownloaded
@@ -34,13 +50,13 @@ export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
       ? (instance.effectiveStopAtRatio ?? null)
       : null,
     stop_at_uploaded: instance.stopAtUploadedEnabled
-      ? parseFloat(instance.stopAtUploadedGB ?? 10) * 1024 * 1024 * 1024
+      ? gbToBytes(instance.stopAtUploadedGB ?? 10)
       : null,
     stop_at_downloaded: instance.stopAtDownloadedEnabled
-      ? parseFloat(instance.stopAtDownloadedGB ?? 10) * 1024 * 1024 * 1024
+      ? gbToBytes(instance.stopAtDownloadedGB ?? 10)
       : null,
     stop_at_seed_time: instance.stopAtSeedTimeEnabled
-      ? parseFloat(instance.stopAtSeedTimeHours ?? 24) * 3600
+      ? hoursToSeconds(instance.stopAtSeedTimeHours ?? 24)
       : null,
     idle_when_no_leechers: instance.idleWhenNoLeechers ?? false,
     idle_when_no_seeders: instance.idleWhenNoSeeders ?? false,
@@ -53,7 +69,7 @@ export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
     target_download_rate: instance.progressiveRatesEnabled
       ? parseFloat(instance.targetDownloadRate ?? 200)
       : null,
-    progressive_duration: parseFloat(instance.progressiveDurationHours ?? 1) * 3600,
+    progressive_duration: hoursToSeconds(instance.progressiveDurationHours ?? 1),
     scrape_interval: parseInt(instance.scrapeInterval ?? 60),
     update_interval_seconds: parseInt(instance.updateIntervalSeconds ?? 5),
   };

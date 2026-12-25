@@ -10,6 +10,7 @@ import {
   getStatusFromStats,
   getTrackerIssue,
 } from '$lib/core/status.js';
+import { bytesToGb } from '$lib/core/fakerConfig.js';
 import { mergeSummary } from '$lib/core/instanceSync.js';
 import { hydrateInstances } from '$lib/core/instanceHydration.js';
 import {
@@ -346,9 +347,9 @@ function buildInstanceDefaultsFromServer(serverInst) {
     randomRatioRangePercent: config.random_ratio_range_percent ?? 10,
     effectiveStopAtRatio: null,
     stopAtUploadedEnabled: config.stop_at_uploaded !== null,
-    stopAtUploadedGB: (config.stop_at_uploaded || 0) / (1024 * 1024 * 1024),
+    stopAtUploadedGB: bytesToGb(config.stop_at_uploaded),
     stopAtDownloadedEnabled: config.stop_at_downloaded !== null,
-    stopAtDownloadedGB: (config.stop_at_downloaded || 0) / (1024 * 1024 * 1024),
+    stopAtDownloadedGB: bytesToGb(config.stop_at_downloaded),
     stopAtSeedTimeEnabled: config.stop_at_seed_time !== null,
     stopAtSeedTimeHours: (config.stop_at_seed_time || 0) / 3600,
     idleWhenNoLeechers: config.idle_when_no_leechers || false,
