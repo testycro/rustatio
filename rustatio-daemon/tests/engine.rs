@@ -20,6 +20,8 @@ struct Fake {
     calls: Mutex<Vec<Call>>,
     /// Every call but the list of instances fails.
     failing: std::sync::atomic::AtomicBool,
+    /// Files of the watch folder.
+    files: Mutex<Value>,
 }
 
 #[async_trait]
@@ -40,6 +42,9 @@ impl Backend for Fake {
         }
         if self.failing.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
+        }
+        if endpoint == "watch/files" {
+            return Some(json!({ "success": true, "data": *self.files.lock().unwrap() }));
         }
         Some(json!({ "success": true, "data": {} }))
     }
@@ -77,7 +82,12 @@ fn setup_with(rules: &str, instances: Value, dry_run: bool) -> Setup {
 
     let overrides = BTreeMap::from([("DRY_RUN".to_string(), json!(dry_run))]);
     let config = Arc::new(ConfigManager::new(&paths, &overrides));
-    let fake = Arc::new(Fake { instances, calls: Mutex::new(Vec::new()), failing: false.into() });
+    let fake = Arc::new(Fake {
+        instances,
+        calls: Mutex::new(Vec::new()),
+        failing: false.into(),
+        files: Mutex::new(json!([])),
+    });
     let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
     let log = Arc::new(DaemonLog::new(Level::Error));
     let engine = Engine::new(backend, config, log);
@@ -183,6 +193,7 @@ async fn the_admin_api_answers_like_the_panel() {
         instances: json!([]),
         calls: Mutex::new(Vec::new()),
         failing: false.into(),
+        files: Mutex::new(json!([])),
     });
     let service = DaemonService::new(fake, config, Arc::new(DaemonLog::new(Level::Error)));
 
@@ -321,7 +332,12 @@ async fn the_rules_are_checked_without_touching_the_torrents() {
     let mut torrent = instance("a", "A", "Running", "http://x/1", 3.0);
     torrent["config"]["upload_rate"] = json!(1.0);
     let instances = json!([torrent, instance("b", "B", "Running", "http://x/1", 1.0)]);
-    let fake = Arc::new(Fake { instances, calls: Mutex::new(Vec::new()), failing: false.into() });
+    let fake = Arc::new(Fake {
+        instances,
+        calls: Mutex::new(Vec::new()),
+        failing: false.into(),
+        files: Mutex::new(json!([])),
+    });
     let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
     let service = DaemonService::new(backend, config, Arc::new(DaemonLog::new(Level::Error)));
 
@@ -370,4 +386,61 @@ async fn the_preview_uses_the_thresholds_of_the_daemon() {
         json!([{ "path": "stats.ratio", "low": 1.0, "high": 3.0, "value": 2.0, "rules": [1] }]);
     assert_eq!(json!(shown), expected);
     assert_eq!(rustatio_daemon::rule_check::thresholds(rules, &[])[0]["value"], Value::Null);
+}
+
+/// A stopped torrent whose file is in the watch folder, and the rule that archives it.
+fn archiving(dry_run: bool) -> Setup {
+    let s = setup_with(
+        "stats.state = Stopped | delete | instance,watchfile,archive\n",
+        json!([
+            instance("a", "A", "Stopped", "http://x/1", 1.0),
+            instance("b", "B", "Running", "http://x/1", 1.0),
+        ]),
+        dry_run,
+    );
+    let file = s.dir.path().join("a.torrent");
+    std::fs::write(&file, "new").unwrap();
+    *s.fake.files.lock().unwrap() =
+        json!([{ "filename": "a.torrent", "path": file, "info_hash": "0102" }]);
+    s
+}
+
+fn file_deleted(s: &Setup) -> bool {
+    writes(&s.fake).iter().any(|(method, e, _)| method == "DELETE" && e.starts_with("watch/files"))
+}
+
+#[tokio::test]
+async fn an_archived_file_never_replaces_another_one() {
+    let s = archiving(false);
+    let archive = s.dir.path().join("archived");
+    std::fs::create_dir_all(&archive).unwrap();
+    std::fs::write(archive.join("a.torrent"), "old").unwrap();
+    std::fs::write(archive.join("a (1).torrent"), "older").unwrap();
+
+    s.engine.process_rules().await;
+
+    let read = |name: &str| std::fs::read_to_string(archive.join(name)).unwrap();
+    assert_eq!(read("a.torrent"), "old");
+    assert_eq!(read("a (1).torrent"), "older");
+    assert_eq!(read("a (2).torrent"), "new");
+    assert!(file_deleted(&s));
+}
+
+#[tokio::test]
+async fn a_file_that_could_not_be_archived_is_kept() {
+    let s = archiving(false);
+    // The archive folder cannot be created: a file has its name
+    std::fs::write(s.dir.path().join("archived"), "").unwrap();
+    s.engine.process_rules().await;
+    assert!(writes(&s.fake).iter().any(|(_, e, _)| e == "watch/files"));
+    assert!(!file_deleted(&s));
+}
+
+#[tokio::test]
+async fn a_dry_run_archives_nothing() {
+    let s = archiving(true);
+    s.engine.process_rules().await;
+    assert!(writes(&s.fake).iter().any(|(_, e, _)| e == "watch/files"));
+    assert!(!s.dir.path().join("archived").exists());
+    assert!(!file_deleted(&s));
 }

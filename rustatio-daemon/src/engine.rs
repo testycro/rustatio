@@ -2,8 +2,9 @@
 //! watcher. One [`Engine`] lives from a start of the daemon to its stop.
 
 use std::collections::{HashSet, VecDeque};
+use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -61,6 +62,21 @@ pub fn is_action_valid(action: &str, state: &str) -> bool {
         "resume" => state == "Paused",
         _ => matches!(action, "update" | "addtags" | "removetags" | "delete"),
     }
+}
+
+/// A name that is free in `folder`: `name.torrent`, then `name (1).torrent`, `name (2).torrent`...
+fn free_name(folder: &Path, file: &OsStr) -> PathBuf {
+    let name = Path::new(file);
+    let stem = name.file_stem().unwrap_or(file).to_string_lossy();
+    let extension = name.extension().map(|ext| format!(".{}", ext.to_string_lossy()));
+    let extension = extension.unwrap_or_default();
+    let mut path = folder.join(file);
+    let mut n = 0_u64;
+    while path.exists() {
+        n += 1;
+        path = folder.join(format!("{stem} ({n}){extension}"));
+    }
+    path
 }
 
 fn state_of(instance: &Value) -> String {
@@ -788,10 +804,14 @@ impl Engine {
             let filename = file.get("filename").and_then(Value::as_str).unwrap_or_default();
             let path = file.get("path").and_then(Value::as_str).unwrap_or_default();
 
-            if archive && !settings.archive_folder.is_empty() {
-                self.archive_file(filename, path, settings);
-            }
-            if watchfile {
+            // An empty folder turns the archive off. Otherwise the file is only deleted once its
+            // copy is made: it would be lost for good
+            let kept = archive
+                && !settings.archive_folder.is_empty()
+                && !self.archive_file(filename, path, settings);
+            if watchfile && kept {
+                self.log.log(&format!("File '{filename}' not archived: not deleted"), "f_error");
+            } else if watchfile {
                 if dry {
                     self.log
                         .log(&format!("Would delete file '{filename}' at '{path}'"), "f_recycle");
@@ -809,24 +829,34 @@ impl Engine {
         }
     }
 
-    fn archive_file(&self, filename: &str, path: &str, settings: &crate::config::Settings) {
-        let base = Path::new(filename).file_name().map(std::ffi::OsStr::to_os_string);
-        let Some(base) = base else { return };
+    /// Copies a torrent file to the archive folder, under another name when its own is taken.
+    /// Whether the copy is made (or would be, in a dry run).
+    fn archive_file(&self, filename: &str, path: &str, settings: &crate::config::Settings) -> bool {
+        let Some(base) = Path::new(filename).file_name() else {
+            return false;
+        };
         let folder = Path::new(&settings.archive_folder);
-        let destination = folder.join(base);
-        if destination.exists() {
-            return;
-        }
+        let destination = free_name(folder, base);
         if settings.dry_run {
-            self.log.log(&format!("Would archive file '{filename}' at '{path}'"), "f_recycle");
-            return;
+            self.log.log(
+                &format!("Would archive file '{filename}' to '{}'", destination.display()),
+                "f_recycle",
+            );
+            return true;
         }
-        let _ = std::fs::create_dir_all(folder);
-        match std::fs::copy(path, &destination) {
-            Ok(_) => {
+        let copied = std::fs::create_dir_all(folder)
+            .and_then(|()| std::fs::copy(path, &destination).map(|_| ()));
+        match copied {
+            Ok(()) => {
                 self.log.log(&format!("Torrent archived {}", destination.display()), "f_saving");
+                true
             }
-            Err(_) => self.log.log(&format!("Failed to archive {path}"), "f_error"),
+            Err(error) => {
+                // No half-written copy (full disk): the name was free, the file is ours
+                let _ = std::fs::remove_file(&destination);
+                self.log.log(&format!("Failed to archive {path}: {error}"), "f_error");
+                false
+            }
         }
     }
 
