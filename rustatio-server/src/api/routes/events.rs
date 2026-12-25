@@ -190,7 +190,7 @@ mod tests {
     async fn test_combined_stream_keeps_names_and_snapshot() {
         let (log_tx, log_rx) = broadcast::channel(4);
         let (instance_tx, instance_rx) = broadcast::channel(4);
-        let mut stream = Box::pin(combined_stream(log_rx, instance_rx, Vec::new()));
+        let mut stream = std::pin::pin!(combined_stream(log_rx, instance_rx, Vec::new()));
 
         let snapshot = next_text(&mut stream).await;
         assert!(snapshot.contains("event: summaries"));

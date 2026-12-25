@@ -6,7 +6,7 @@ use crate::session::{Session, SessionInit};
 use anyhow::{Context, Result};
 use chrono::Utc;
 use rustatio_core::{ClientConfig, ClientType, FakerConfig, FakerState, RatioFaker, TorrentInfo};
-use std::io::{BufRead, BufReader};
+use std::io::BufRead;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -124,7 +124,7 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
     let cmd_tx_stdin = cmd_tx.clone();
     std::thread::spawn(move || {
         let stdin = std::io::stdin();
-        let reader = BufReader::new(stdin.lock());
+        let reader = stdin.lock();
 
         for line in reader.lines().map_while(Result::ok) {
             if let Ok(cmd) = InputCommand::parse(&line) {

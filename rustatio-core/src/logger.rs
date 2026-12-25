@@ -421,7 +421,7 @@ mod tests {
         use std::task::Waker;
 
         let mut cx = Context::from_waker(Waker::noop());
-        let mut task = Box::pin(with_instance("id1", "Ubuntu".to_string(), async {
+        let mut task = std::pin::pin!(with_instance("id1", "Ubuntu".to_string(), async {
             (get_instance_prefix(), current_instance_id())
         }));
         let expected = ("[Ubuntu] ".to_string(), Some("id1".to_string()));
@@ -451,11 +451,11 @@ mod tests {
         let waker = Waker::noop();
         let mut cx = Context::from_waker(waker);
 
-        let mut task_a = Box::pin(with_instance_context("task_a", async {
+        let mut task_a = std::pin::pin!(with_instance_context("task_a", async {
             YieldOnce(false).await;
             get_instance_prefix()
         }));
-        let mut task_b = Box::pin(with_instance_context("task_b", async {
+        let mut task_b = std::pin::pin!(with_instance_context("task_b", async {
             YieldOnce(false).await;
             get_instance_prefix()
         }));
