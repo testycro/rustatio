@@ -533,7 +533,8 @@ pub struct RatioFaker {
 
     // Scrape
     last_scrape: Instant,
-    scrape_supported: bool,
+    /// After an error, no scrape until then.
+    scrape_retry_at: Option<Instant>,
 
     /// Stop ratio and random range the current target was drawn from.
     stop_ratio_base: Option<(f64, f64)>,
@@ -603,6 +604,9 @@ impl ScrapePlan {
             .map_err(FakerError::from)
     }
 }
+
+/// Time without scrape after an error.
+const SCRAPE_RETRY_DELAY: Duration = Duration::from_mins(30);
 
 /// Announce interval used when the tracker does not give a usable one.
 const DEFAULT_ANNOUNCE_INTERVAL: Duration = Duration::from_mins(30);
@@ -950,7 +954,7 @@ impl RatioFaker {
             session_base: Duration::ZERO,
             announce_interval: DEFAULT_ANNOUNCE_INTERVAL,
             last_scrape: Instant::now(),
-            scrape_supported: true,
+            scrape_retry_at: None,
             stop_ratio_base,
             epoch: 0,
         })
@@ -1054,7 +1058,7 @@ impl RatioFaker {
         self.tracker_id = None;
         self.announce_interval = DEFAULT_ANNOUNCE_INTERVAL;
         self.last_scrape = now;
-        self.scrape_supported = true;
+        self.scrape_retry_at = None;
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1437,7 +1441,7 @@ impl RatioFaker {
     ) -> UpdateOutcome {
         let stop = self.check_stop_conditions(stats);
 
-        let scrape_due = self.scrape_supported
+        let scrape_due = self.scrape_retry_at.is_none_or(|retry_at| now >= retry_at)
             && now.duration_since(self.last_scrape).as_secs() >= inputs.config.scrape_interval;
 
         let announce_due = stats.next_announce.is_some_and(|next_announce| now >= next_announce);
@@ -1479,6 +1483,7 @@ impl RatioFaker {
                 self.stats.seeders = scrape_response.complete;
                 self.stats.leechers = scrape_response.incomplete;
                 self.last_scrape = now;
+                self.scrape_retry_at = None;
                 log_debug!(
                     "Scrape updated peer counts: seeders={}, leechers={}",
                     scrape_response.complete,
@@ -1487,12 +1492,17 @@ impl RatioFaker {
             }
             Err(e) => {
                 // Original behaviour: a scrape error stops the faker too. In retry mode the
-                // faker only stops scraping, the announces carry on.
+                // faker only stops scraping for a while (the tracker may not support it, or be
+                // overloaded), the announces carry on.
                 if self.config.tracker_error_action == TrackerErrorAction::Stop {
                     self.apply_tracker_error(e);
                 }
-                log_warn!("Scrape failed, disabling periodic scrape: {}", e);
-                self.scrape_supported = false;
+                log_warn!(
+                    "Scrape failed, next one in {} min: {}",
+                    SCRAPE_RETRY_DELAY.as_secs() / 60,
+                    e
+                );
+                self.scrape_retry_at = Some(now + SCRAPE_RETRY_DELAY);
             }
         }
     }
@@ -3218,7 +3228,7 @@ mod tests {
         assert!(matches!(faker.stats.state, FakerState::Running));
         assert!(faker.stats.tracker_error.is_none());
         assert_eq!(faker.stats.tracker_retry_attempt, 0);
-        assert!(!faker.scrape_supported);
+        assert!(faker.scrape_retry_at.is_some());
     }
 
     #[test]
@@ -3589,7 +3599,7 @@ mod tests {
         faker.apply_scrape_result(&Err(http_error()), Instant::now());
 
         assert!(matches!(faker.stats.state, FakerState::Stopped));
-        assert!(!faker.scrape_supported);
+        assert!(faker.scrape_retry_at.is_some());
     }
 
     #[test]
@@ -3601,7 +3611,30 @@ mod tests {
 
         assert!(matches!(faker.stats.state, FakerState::Running));
         assert!(faker.stats.tracker_error.is_none());
-        assert!(!faker.scrape_supported);
+        assert!(faker.scrape_retry_at.is_some());
+    }
+
+    #[test]
+    fn scrape_is_tried_again_after_a_failure() {
+        let mut faker =
+            sample_faker(67, FakerConfig { scrape_interval: 60, ..FakerConfig::default() });
+        faker.stats.state = FakerState::Running;
+        let start = Instant::now();
+        faker.last_scrape = start;
+        faker.apply_scrape_result(&Err(http_error()), start);
+
+        assert!(!faker.tick(start + Duration::from_mins(29)).scrape_due);
+        let later = start + Duration::from_mins(31);
+        assert!(faker.tick(later).scrape_due);
+
+        let answer = crate::protocol::ScrapeResponse {
+            complete: 5,
+            incomplete: 3,
+            downloaded: 0,
+            name: None,
+        };
+        faker.apply_scrape_result(&Ok(answer), later);
+        assert!(faker.tick(later + Duration::from_mins(2)).scrape_due);
     }
 
     #[test]

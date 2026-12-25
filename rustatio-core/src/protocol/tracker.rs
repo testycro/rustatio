@@ -419,7 +419,8 @@ impl<C: HttpClient> TrackerClient<C> {
 
         let complete = bencode::get_int(stats, "complete")?;
         let incomplete = bencode::get_int(stats, "incomplete")?;
-        let downloaded = bencode::get_int(stats, "downloaded")?;
+        // Left out by some trackers, and only shown: not a reason to drop the peer counts
+        let downloaded = bencode::get_int(stats, "downloaded").unwrap_or(0);
         let name = stats.get(b"name".as_ref()).and_then(|v| match v {
             serde_bencode::value::Value::Bytes(b) => Some(String::from_utf8_lossy(b).to_string()),
             _ => None,
@@ -693,6 +694,19 @@ mod tests {
         assert_eq!(res.incomplete, 2);
         assert_eq!(res.downloaded, 7);
         assert_eq!(res.name.as_deref(), Some("test"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_scrape_response_without_downloaded() -> Result<()> {
+        let client = client()?;
+        let hash = hash();
+        let mut data = b"d5:filesd20:".to_vec();
+        data.extend_from_slice(&hash);
+        data.extend_from_slice(b"d8:completei5e10:incompletei3eeee");
+
+        let res = client.parse_scrape_response(&data, &hash)?;
+        assert_eq!((res.complete, res.incomplete, res.downloaded), (5, 3, 0));
         Ok(())
     }
 
