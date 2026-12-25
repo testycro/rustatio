@@ -540,6 +540,12 @@ impl AppState {
                 runtime.map_or(persisted.cumulative_downloaded, |rt| rt.downloaded);
             faker_config.initial_elapsed_secs =
                 runtime.map_or(persisted.config.initial_elapsed_secs, |rt| rt.elapsed_secs);
+            // The random target already drawn (and shown), not a new one at each start
+            if faker_config.randomize_ratio && faker_config.stop_at_ratio.is_some() {
+                faker_config.effective_stop_at_ratio = runtime
+                    .and_then(|rt| rt.effective_stop_at_ratio)
+                    .or(faker_config.effective_stop_at_ratio);
+            }
 
             let summary = Arc::new(persisted.torrent.clone());
             let torrent = Arc::new(persisted.torrent.to_info());
@@ -2253,6 +2259,41 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("the first torrent still runs");
+    }
+
+    #[tokio::test]
+    async fn the_random_ratio_drawn_is_kept_after_a_restart() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().to_string_lossy().to_string();
+        let config = FakerConfig {
+            stop_at_ratio: Some(100.0),
+            randomize_ratio: true,
+            random_ratio_range_percent: 50.0,
+            ..FakerConfig::default()
+        };
+        let state = AppState::new(&path);
+        state.create_instance("a", torrent(), config).await.expect("created");
+        let drawn = state.get_stats("a").await.expect("stats").effective_stop_at_ratio;
+        assert!(drawn.is_some());
+        state.save_state().await.expect("saved");
+
+        for _ in 0..2 {
+            let restored = AppState::new(&path);
+            restored.load_saved_state().await.expect("restored");
+            // Any change shows the target that the engine really uses
+            let change = |changes: serde_json::Value| {
+                let restored = restored.clone();
+                async move {
+                    restored.change_instance_config("a", &changes).await.expect("changed");
+                    restored.get_stats("a").await.expect("stats").effective_stop_at_ratio
+                }
+            };
+            assert_eq!(change(serde_json::json!({ "upload_rate": 12.0 })).await, drawn);
+            restored.save_state().await.expect("saved");
+            // Another limit draws another target
+            let other = change(serde_json::json!({ "stop_at_ratio": 1.0 })).await;
+            assert!(other.is_some_and(|ratio| (0.5..=1.5).contains(&ratio)));
+        }
     }
 
     #[tokio::test]
