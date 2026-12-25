@@ -58,7 +58,7 @@ pub async fn start_faker(
     let torrent_info_hash = torrent.info_hash;
 
     let label = instance_label(&state, instance_id, Some(&torrent.name));
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
 
         // Check if instance already exists (restarting) - preserve cumulative stats
         let mut config_with_cumulative = config.clone();
@@ -154,7 +154,7 @@ pub async fn stop_faker(
 ) -> Result<(), String> {
     log_and_emit!(&app, instance_id, info, "Stopping faker");
     let label = instance_label(&state, instance_id, None);
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         // Clone the Arc under read lock, then drop the HashMap lock
         let faker = {
             let fakers = state.fakers.read().await;
@@ -201,7 +201,7 @@ pub async fn stop_faker(
 #[tauri::command]
 pub async fn update_faker(instance_id: u32, state: State<'_, AppState>) -> Result<(), String> {
     let label = instance_label(&state, instance_id, None);
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         let faker = {
             let fakers = state.fakers.read().await;
             let instance = fakers
@@ -221,7 +221,7 @@ pub async fn update_stats_only(
     state: State<'_, AppState>,
 ) -> Result<FakerStats, String> {
     let label = instance_label(&state, instance_id, None);
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         let faker = {
             let fakers = state.fakers.read().await;
             let instance = fakers
@@ -257,7 +257,7 @@ pub async fn scrape_tracker(
     state: State<'_, AppState>,
 ) -> Result<(i64, i64, i64), String> {
     let label = instance_label(&state, instance_id, None);
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         let faker = {
             let fakers = state.fakers.read().await;
             let instance = fakers
@@ -281,7 +281,7 @@ pub async fn pause_faker(
 ) -> Result<(), String> {
     log_and_emit!(&app, instance_id, info, "Pausing faker");
     let label = instance_label(&state, instance_id, None);
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         let faker = {
             let fakers = state.fakers.read().await;
             let instance = fakers
@@ -308,7 +308,7 @@ pub async fn resume_faker(
 ) -> Result<(), String> {
     log_and_emit!(&app, instance_id, info, "Resuming faker");
     let label = instance_label(&state, instance_id, None);
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         let faker = {
             let fakers = state.fakers.read().await;
             let instance = fakers
@@ -335,7 +335,7 @@ pub async fn recover_tracker_faker(
 ) -> Result<FakerStats, String> {
     log_and_emit!(&app, instance_id, info, "Retrying tracker after temporary failure");
     let label = instance_label(&state, instance_id, None);
-    rustatio_core::logger::with_instance_context(label, async {
+    rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         let faker = {
             let fakers = state.fakers.read().await;
             let instance = fakers

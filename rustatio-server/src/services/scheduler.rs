@@ -186,7 +186,7 @@ async fn update_instance(
     let UpdateJob { id, faker, before, retry: should_retry } = job;
     let should_retry = *should_retry;
     let label = instance_label(&*instances.read().await, id);
-    let result = rustatio_core::logger::with_instance_context(label, async {
+    let result = rustatio_core::logger::with_instance(id, label, async {
         if should_retry {
             state.recover_tracker_instance(id).await.map(|_| ())
         } else {

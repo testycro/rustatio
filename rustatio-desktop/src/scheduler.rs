@@ -1,5 +1,5 @@
 use crate::state::{build_summary, AppState};
-use rustatio_core::logger::with_instance_context;
+use rustatio_core::logger::with_instance;
 use rustatio_core::{FakerState, FakerStats, InstanceSummary, PostStopAction, RatioFakerHandle};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -164,7 +164,7 @@ async fn run(id: u32, faker: &RatioFakerHandle, name: &str) -> Option<(FakerStat
 
     // The context follows the task (updates now run side by side, a thread-local value set
     // before an await would be read by the others)
-    let result = with_instance_context(name, async {
+    let result = with_instance(&id.to_string(), name.to_string(), async {
         if retry {
             faker.recover_tracker().await.map(|_| ()).map_err(|error| error.to_string())
         } else {

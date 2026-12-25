@@ -38,7 +38,7 @@ impl AppState {
             let instance = instances.get(id).ok_or("Instance not found")?;
             (instance_label(&instances, id), Arc::clone(&instance.faker))
         };
-        rustatio_core::logger::with_instance_context(label, action(faker)).await
+        rustatio_core::logger::with_instance(id, label, action(faker)).await
     }
 
     /// Copy the totals of the latest stats into the instance (used by the saves).

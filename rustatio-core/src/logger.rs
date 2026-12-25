@@ -6,20 +6,34 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-// Thread-local storage for instance context (string-based for server compatibility)
-thread_local! {
-    static THREAD_CONTEXT: RefCell<Option<String>> = const { RefCell::new(None) };
+/// L'instance dont parlent les logs : le nom affiché devant chaque ligne, et son identifiant
+/// quand il est connu (deux torrents peuvent porter le même nom).
+#[derive(Clone)]
+struct InstanceContext {
+    label: String,
+    id: Option<String>,
 }
 
-fn swap_context(slot: &mut Option<String>) {
+impl InstanceContext {
+    fn label(label: &impl ToString) -> Self {
+        Self { label: label.to_string(), id: None }
+    }
+}
+
+// Thread-local storage for instance context (string-based for server compatibility)
+thread_local! {
+    static THREAD_CONTEXT: RefCell<Option<InstanceContext>> = const { RefCell::new(None) };
+}
+
+fn swap_context(slot: &mut Option<InstanceContext>) {
     let _ = THREAD_CONTEXT.try_with(|ctx| std::mem::swap(&mut *ctx.borrow_mut(), slot));
 }
 
 /// Échange le contexte du thread avec `slot`, et le rétablit à la sortie (même en cas de panic).
-struct SwapGuard<'a>(&'a mut Option<String>);
+struct SwapGuard<'a>(&'a mut Option<InstanceContext>);
 
 impl<'a> SwapGuard<'a> {
-    fn new(slot: &'a mut Option<String>) -> Self {
+    fn new(slot: &'a mut Option<InstanceContext>) -> Self {
         swap_context(slot);
         Self(slot)
     }
@@ -34,7 +48,7 @@ impl Drop for SwapGuard<'_> {
 /// Future qui pose le contexte d'instance à chaque `poll`, quel que soit le thread.
 #[must_use = "futures do nothing unless awaited"]
 pub struct WithInstanceContext<F> {
-    slot: Option<String>,
+    slot: Option<InstanceContext>,
     fut: Pin<Box<F>>,
 }
 
@@ -55,13 +69,25 @@ pub fn with_instance_context<F: Future>(
     instance_id: impl ToString,
     fut: F,
 ) -> WithInstanceContext<F> {
-    WithInstanceContext { slot: Some(instance_id.to_string()), fut: Box::pin(fut) }
+    WithInstanceContext { slot: Some(InstanceContext::label(&instance_id)), fut: Box::pin(fut) }
+}
+
+/// Comme [`with_instance_context`], avec l'identifiant de l'instance en plus du nom affiché :
+/// voir [`current_instance_id`].
+pub fn with_instance<F: Future>(id: &str, label: String, fut: F) -> WithInstanceContext<F> {
+    let context = InstanceContext { label, id: Some(id.to_string()) };
+    WithInstanceContext { slot: Some(context), fut: Box::pin(fut) }
+}
+
+/// Identifiant de l'instance dont parle la ligne de log en cours, s'il est connu.
+pub fn current_instance_id() -> Option<String> {
+    THREAD_CONTEXT.try_with(|ctx| ctx.borrow().as_ref()?.id.clone()).ok().flatten()
 }
 
 /// Version synchrone de [`with_instance_context`].
 #[allow(clippy::needless_pass_by_value)]
 pub fn with_instance_context_sync<R>(instance_id: impl ToString, f: impl FnOnce() -> R) -> R {
-    let mut slot = Some(instance_id.to_string());
+    let mut slot = Some(InstanceContext::label(&instance_id));
     let _guard = SwapGuard::new(&mut slot);
     f()
 }
@@ -70,7 +96,7 @@ pub fn with_instance_context_sync<R>(instance_id: impl ToString, f: impl FnOnce(
 /// Code synchrone uniquement : ne pas utiliser avant un `.await`, préférer `with_instance_context`.
 pub fn set_instance_context_str(instance_id: Option<&str>) {
     THREAD_CONTEXT.with(|ctx| {
-        *ctx.borrow_mut() = instance_id.map(std::string::ToString::to_string);
+        *ctx.borrow_mut() = instance_id.map(|id| InstanceContext::label(&id));
     });
 }
 
@@ -78,14 +104,15 @@ pub fn set_instance_context_str(instance_id: Option<&str>) {
 /// Code synchrone uniquement : ne pas utiliser avant un `.await`, préférer `with_instance_context`.
 pub fn set_instance_context(instance_id: Option<u32>) {
     THREAD_CONTEXT.with(|ctx| {
-        *ctx.borrow_mut() = instance_id.map(|id| id.to_string());
+        *ctx.borrow_mut() = instance_id.map(|id| InstanceContext::label(&id));
     });
 }
 
 /// Get the current instance context
 fn get_instance_prefix() -> String {
-    THREAD_CONTEXT
-        .with(|ctx| ctx.borrow().as_ref().map_or_else(String::new, |label| format!("[{label}] ")))
+    THREAD_CONTEXT.with(|ctx| {
+        ctx.borrow().as_ref().map_or_else(String::new, |ctx| format!("[{}] ", ctx.label))
+    })
 }
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "desktop"))]
@@ -101,6 +128,8 @@ pub mod native {
         timestamp: u64,
         level: String,
         message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        instance_id: Option<String>,
     }
 
     // Global app handle storage
@@ -157,7 +186,12 @@ pub mod native {
                 .unwrap_or_else(|_| std::time::Duration::from_secs(0))
                 .as_millis() as u64;
 
-            let log_event = LogEvent { timestamp, level: level.to_string(), message };
+            let log_event = LogEvent {
+                timestamp,
+                level: level.to_string(),
+                message,
+                instance_id: super::current_instance_id(),
+            };
 
             let _ = wrapper.handle.emit("log-event", log_event);
         }
@@ -380,6 +414,20 @@ mod tests {
         assert_eq!(get_instance_prefix(), "[7] ");
         set_instance_context(None);
         assert_eq!(get_instance_prefix(), "");
+    }
+
+    #[test]
+    fn test_instance_id_follows_the_label() {
+        use std::task::Waker;
+
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut task = Box::pin(with_instance("id1", "Ubuntu".to_string(), async {
+            (get_instance_prefix(), current_instance_id())
+        }));
+        let expected = ("[Ubuntu] ".to_string(), Some("id1".to_string()));
+        assert_eq!(task.as_mut().poll(&mut cx), Poll::Ready(expected));
+        assert_eq!(current_instance_id(), None);
+        with_instance_context_sync("Ubuntu", || assert_eq!(current_instance_id(), None));
     }
 
     #[test]

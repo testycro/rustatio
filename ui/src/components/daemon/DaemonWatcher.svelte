@@ -14,7 +14,7 @@
   let running = $state(null); // null = unknown / unreachable
   let crashError = $state('');
   let crashed = $state(false);
-  let entries = $state([]); // [[tag, { errors, total_strikes, status, time_left }]]
+  let entries = $state([]); // [[id, { name, errors, total_strikes, status, time_left }]]
   let inFlight = false;
 
   async function refresh() {
@@ -48,10 +48,10 @@
     setTimeout(refresh, 1000);
   }
 
-  async function clearAndResume(tag) {
+  async function clearAndResume(id, name) {
     const confirmed = await ask({
       title: t('clearnresume'),
-      message: `${t('clearnresume_msg')} : ${tag} ?`,
+      message: `${t('clearnresume_msg')} : ${name} ?`,
       confirmLabel: t('confirm'),
       cancelLabel: t('cancel'),
     });
@@ -60,7 +60,7 @@
     try {
       const { ok } = await daemonRequest('/watcher/clear_resume', {
         method: 'POST',
-        body: { tag },
+        body: { tag: id },
       });
       if (ok) setTimeout(refresh, 1000);
       else notify(t('clearnresume_err'), 'error');
@@ -143,9 +143,12 @@
           </tr>
         {/if}
 
-        {#each entries as [tag, info] (tag)}
+        {#each entries as [id, info] (id)}
+          {@const name = info.name || id}
           <tr class="border-b border-border align-top last:border-b-0 hover:bg-muted/30">
-            <td class="max-w-[16rem] break-all px-2.5 py-1.5 font-medium text-foreground">{tag}</td>
+            <td class="max-w-[16rem] break-all px-2.5 py-1.5 font-medium text-foreground">
+              {name}
+            </td>
             <td class="px-2.5 py-1.5">
               <span class="{badgeBase} {statusTone(info.status)}">{statusLabel(info.status)}</span>
               {#if info.rule}
@@ -167,7 +170,7 @@
               {formatTimeLeft(info.time_left, t('expiring'))}
             </td>
             <td class="px-2.5 py-1.5">
-              <button class={btnStart} onclick={() => clearAndResume(tag)}>
+              <button class={btnStart} onclick={() => clearAndResume(id, name)}>
                 {t('clearnresume')}
               </button>
             </td>

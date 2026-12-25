@@ -826,7 +826,8 @@ impl AppState {
         tags: Vec<String>,
     ) -> Result<(), String> {
         let label = context.summary.name.clone();
-        rustatio_core::logger::with_instance_context(label, async move {
+        let id = context.id.clone();
+        rustatio_core::logger::with_instance(&id, label, async move {
             if let Some(existing_id) =
                 self.duplicate_instance_id(&context.id, &context.torrent.info_hash).await
             {
@@ -916,9 +917,9 @@ impl AppState {
     /// Tell the tracker that an instance no longer in the list has stopped, in the background: a
     /// tracker that is down takes up to its timeout to answer, and neither the caller nor the
     /// list of the instances may wait for it.
-    fn stop_removed(instance: FakerInstance) {
+    fn stop_removed(id: &str, instance: FakerInstance) {
         let label = instance.summary.name.clone();
-        tokio::spawn(rustatio_core::logger::with_instance_context(label, async move {
+        tokio::spawn(rustatio_core::logger::with_instance(id, label, async move {
             let _ = instance.faker.stop().await;
         }));
     }
@@ -942,7 +943,7 @@ impl AppState {
         let removed = self.instances.write().await.remove(id);
         let found = removed.is_some();
         if let Some(instance) = removed {
-            Self::stop_removed(instance);
+            Self::stop_removed(id, instance);
             self.emit_instance_event(InstanceEvent::Deleted { id: id.to_string() });
         }
 
@@ -1245,7 +1246,7 @@ impl AppState {
         let removed = self.instances.write().await.remove(&id);
 
         if let Some(instance) = removed {
-            Self::stop_removed(instance);
+            Self::stop_removed(&id, instance);
             tracing::info!("Deleted instance {} (torrent file removed from watch folder)", id);
             self.emit_instance_event(InstanceEvent::Deleted { id: id.clone() });
         }

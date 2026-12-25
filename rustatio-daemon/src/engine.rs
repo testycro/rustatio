@@ -443,8 +443,44 @@ impl Engine {
     // Instances
     // -----------------------------------------------------------------------------------
 
-    fn find_by_name(&self, name: &str) -> Option<Value> {
-        lock(&self.instances).iter().find(|i| name_of(i) == name).cloned()
+    /// The torrent of an entry of the log watcher: by id, else by name.
+    fn find(&self, key: &str) -> Option<Value> {
+        let list = lock(&self.instances);
+        list.iter()
+            .find(|i| id_text(&id_of(i)) == key)
+            .or_else(|| list.iter().find(|i| name_str(i) == key))
+            .cloned()
+    }
+
+    /// The watcher used to know the torrents by their name: what it saved then goes to the id of
+    /// the torrent. When several have that name, to the one that has the tags of the watcher.
+    fn adopt_names(&self) {
+        let mut renamed = false;
+        {
+            let list = lock(&self.instances);
+            let mut watcher = lock(&self.watcher);
+            let ids: HashSet<String> = list.iter().map(|i| id_text(&id_of(i))).collect();
+            let names: Vec<String> =
+                watcher.tags.keys().filter(|key| !ids.contains(*key)).cloned().collect();
+            for name in names {
+                let state = &watcher.tags[&name];
+                let put: Vec<&String> = state
+                    .active
+                    .iter()
+                    .flat_map(|active| &active.tags)
+                    .chain(state.tagged.iter().flat_map(|tagged| &tagged.tags))
+                    .collect();
+                let tagged = |i: &&Value| tags_of(i).iter().any(|tag| put.contains(&tag));
+                let same = || list.iter().filter(|i| name_str(i) == name);
+                if let Some(instance) = same().find(tagged).or_else(|| same().next()) {
+                    watcher.rename(&name, &id_text(&id_of(instance)));
+                    renamed = true;
+                }
+            }
+        }
+        if renamed {
+            self.save_watcher_state();
+        }
     }
 
     /// Puts our modified copy of an instance back with the others.
@@ -508,6 +544,7 @@ impl Engine {
         let list = response.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
         let count = list.len();
         *lock(&self.instances) = list;
+        self.adopt_names();
         *lock(&self.read_time) = list_time;
         Some(count)
     }
@@ -974,7 +1011,7 @@ impl Engine {
 
     /// One line of the log stream of the app (`{"level", "message"}`).
     pub async fn handle_log_event(&self, json_text: &str) {
-        let Ok(event) = serde_json::from_str::<LogEvent>(json_text) else {
+        let Ok(mut event) = serde_json::from_str::<LogEvent>(json_text) else {
             return;
         };
         if !event.message.contains('[') {
@@ -986,26 +1023,30 @@ impl Engine {
 
         // Only the torrent of the line is copied (not every torrent at each line), and outside
         // the lock of the watcher
-        let torrent = crate::watcher::extract_bracket(&event.message).and_then(|(tag, _)| {
-            lock(&self.instances).iter().find(|instance| name_str(instance) == tag).cloned()
-        });
+        let Some((name, _)) = crate::watcher::extract_bracket(&event.message) else {
+            return;
+        };
+        let torrent = {
+            let list = lock(&self.instances);
+            let found = event.instance_id.as_ref().map_or_else(
+                || list.iter().find(|i| name_str(i) == name),
+                |id| list.iter().find(|i| id_text(&id_of(i)) == *id),
+            );
+            found.cloned()
+        };
+        if event.instance_id.is_none() {
+            event.instance_id = torrent.as_ref().map(|i| id_text(&id_of(i)));
+        }
         let lookup = |_: &str| torrent.clone();
 
         let outcome = lock(&self.watcher).on_event(&event, &lookup, &rules, &params, timestamp);
         if outcome.save {
             self.save_watcher_state();
         }
-        if outcome.trigger.is_some() || !outcome.tagging.is_empty() {
-            let tag = crate::watcher::extract_bracket(&event.message).map(|(tag, _)| tag);
-            if let Some(tag) = tag {
-                // Tags first, then the pause or stop (which has its own)
-                for trigger in &outcome.tagging {
-                    self.watcher_act(&tag, trigger).await;
-                }
-                if let Some(trigger) = &outcome.trigger {
-                    self.watcher_act(&tag, trigger).await;
-                }
-            }
+        let key = event.instance_id.unwrap_or(name);
+        // Tags first, then the pause or stop (which has its own)
+        for trigger in outcome.tagging.iter().chain(&outcome.trigger) {
+            self.watcher_act(&key, trigger).await;
         }
     }
 
@@ -1017,7 +1058,7 @@ impl Engine {
             if instances.is_empty() {
                 return;
             }
-            let known: HashSet<String> = instances.iter().map(name_of).collect();
+            let known: HashSet<String> = instances.iter().map(|i| id_text(&id_of(i))).collect();
             drop(instances);
             lock(&self.watcher).expire(&known, &params, timestamp)
         };
@@ -1056,11 +1097,12 @@ impl Engine {
         true
     }
 
-    /// Does what a watcher rule asks to the torrent named `tag`.
-    async fn watcher_act(&self, tag: &str, trigger: &Trigger) {
-        let Some(mut instance) = self.find_by_name(tag) else {
+    /// Does what a watcher rule asks to the torrent `key` (see [`Self::find`]).
+    async fn watcher_act(&self, key: &str, trigger: &Trigger) {
+        let Some(mut instance) = self.find(key) else {
             return;
         };
+        let tag = name_of(&instance);
         let state = state_of(&instance);
         let action = trigger.action.as_str();
         if !is_action_valid(action, &state) {
@@ -1111,17 +1153,15 @@ impl Engine {
 
     /// Undoes what the watcher did to a torrent: resume, start, and remove its tags.
     async fn watcher_revert(&self, revert: &Revert) {
-        let Some(mut instance) = self.find_by_name(&revert.torrent) else {
+        let Some(mut instance) = self.find(&revert.torrent) else {
             return;
         };
-        self.log.log(&format!("Torrent name : {}", revert.torrent), "f_marked");
+        let name = name_of(&instance);
+        self.log.log(&format!("Torrent name : {name}"), "f_marked");
         let undo = revert.action.revert();
         let tags = revert.tags.join(", ");
         if self.config.settings().dry_run {
-            self.log.log(
-                &format!("Would {undo} '{}' and removetags '{tags}'", revert.torrent),
-                "f_recycle",
-            );
+            self.log.log(&format!("Would {undo} '{name}' and removetags '{tags}'"), "f_recycle");
             return;
         }
 
@@ -1153,11 +1193,12 @@ impl Engine {
     /// (resume a paused torrent, start a torrent the watcher stopped).
     pub async fn clear_strike_and_resume(&self, tag: &str) -> bool {
         let cleared = lock(&self.watcher).clear(tag);
-        if cleared.is_some() {
+        if let Some(state) = &cleared {
             self.save_watcher_state();
-            self.log.log(&format!("Strikes manually cleared for tag : {tag}"), "warning");
+            let name = if state.name.is_empty() { tag } else { &state.name };
+            self.log.log(&format!("Strikes manually cleared for tag : {name}"), "warning");
         }
-        let Some(mut instance) = self.find_by_name(tag) else {
+        let Some(mut instance) = self.find(tag) else {
             return false;
         };
         let id = id_of(&instance);

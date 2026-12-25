@@ -21,6 +21,9 @@ pub struct LogEvent {
     pub level: String,
     #[serde(default)]
     pub message: String,
+    /// The torrent the line is about. Without it, its name in brackets is all there is.
+    #[serde(default)]
+    pub instance_id: Option<String>,
 }
 
 /// What does not belong to one rule.
@@ -59,6 +62,8 @@ pub struct Tagged {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TagState {
+    /// Name of the torrent, for the Daemon view.
+    pub name: String,
     /// Matches, by `R<rule>: <error>`.
     pub counts: BTreeMap<String, u64>,
     /// Time of the action, 0 when the watcher did nothing to the torrent.
@@ -132,6 +137,7 @@ pub struct EventOutcome {
 /// An action whose time is over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Revert {
+    /// Id of the torrent (its name when its id is not known).
     pub torrent: String,
     pub action: WatchAction,
     pub tags: Vec<String>,
@@ -145,6 +151,8 @@ pub struct ExpireOutcome {
 
 #[derive(Debug, Default)]
 pub struct WatcherState {
+    /// By id of the torrent: two torrents can have the same name. By name when the id is not
+    /// known (see [`Self::rename`]).
     pub tags: HashMap<String, TagState>,
 }
 
@@ -280,11 +288,13 @@ impl WatcherState {
         if matches!(state_of(torrent.as_ref()), Some("Paused" | "Stopped")) {
             return EventOutcome::default();
         }
-        if self.tags.get(&tag).is_some_and(|state| state.action > 0.0) {
+        let key = event.instance_id.clone().unwrap_or_else(|| tag.clone());
+        if self.tags.get(&key).is_some_and(|state| state.action > 0.0) {
             return EventOutcome::default();
         }
 
-        let state = self.tags.entry(tag.clone()).or_default();
+        let state = self.tags.entry(key.clone()).or_default();
+        state.name.clone_from(&tag);
         let lower = event.message.to_lowercase();
         let is_info = event.level.to_lowercase().contains("info");
 
@@ -386,12 +396,12 @@ impl WatcherState {
         if for_good && !state.tagged.is_empty() {
             state.end_action();
         } else if forgotten || for_good {
-            self.tags.remove(&tag);
+            self.tags.remove(&key);
         }
         outcome
     }
 
-    /// Ends the strikes and the actions that are old enough. `known` are the names of the
+    /// Ends the strikes and the actions that are old enough. `known` are the ids of the
     /// torrents that exist.
     #[allow(clippy::float_cmp)]
     pub fn expire(&mut self, known: &HashSet<String>, params: &Params, now: f64) -> ExpireOutcome {
@@ -481,6 +491,14 @@ impl WatcherState {
         outcome
     }
 
+    /// Files under its id what was kept under the name of a torrent (state of an earlier version).
+    pub fn rename(&mut self, name: &str, id: &str) {
+        if let Some(mut state) = self.tags.remove(name) {
+            state.name = name.to_string();
+            self.tags.entry(id.to_string()).or_insert(state);
+        }
+    }
+
     /// Forgets a torrent's strikes. Returns what the watcher had done to it, if anything.
     pub fn clear(&mut self, tag: &str) -> Option<TagState> {
         self.tags.remove(tag)
@@ -514,6 +532,7 @@ impl WatcherState {
             tags.insert(
                 tag.clone(),
                 json!({
+                    "name": if state.name.is_empty() { tag } else { &state.name },
                     "errors": state.counts,
                     "total_strikes": state.counts.values().sum::<u64>(),
                     "status": status,
@@ -537,6 +556,7 @@ impl WatcherState {
             .filter(|(_, state)| state.is_persistent())
             .map(|(tag, state)| {
                 let mut data = json!({
+                    "name": state.name,
                     "counts": state.counts,
                     "action": state.action,
                     "last_count_time": state.last_count_time,
@@ -606,6 +626,7 @@ impl WatcherState {
             tags.insert(
                 tag.clone(),
                 TagState {
+                    name: data.get("name").and_then(Value::as_str).unwrap_or_default().to_string(),
                     counts,
                     action: number("action"),
                     last_count_time: number("last_count_time"),
@@ -644,7 +665,7 @@ mod tests {
     const PARAMS: Params = Params { announce_timeout: 130.0, info_capable: true };
 
     fn event(level: &str, message: &str) -> LogEvent {
-        LogEvent { level: level.into(), message: message.into() }
+        LogEvent { level: level.into(), message: message.into(), instance_id: None }
     }
 
     #[allow(clippy::unnecessary_wraps)]
@@ -926,6 +947,27 @@ mod tests {
     }
 
     #[test]
+    fn torrents_of_the_same_name_have_their_own_strikes() {
+        let rules = rules("log.level = ERROR | pause | | strikes=2 duration=1h");
+        let from = |id: &str| LogEvent {
+            instance_id: Some(id.to_string()),
+            ..event("ERROR", "[Ubuntu] boom")
+        };
+        let mut state = WatcherState::default();
+        let mut feed = |id: &str, now: f64| {
+            state.on_event(&from(id), &running, &rules, &PARAMS, now).trigger.is_some()
+        };
+        assert!(!feed("a", 1.0));
+        assert!(!feed("b", 2.0));
+        assert!(feed("b", 3.0));
+        assert_eq!(state.tags["a"].action, 0.0);
+        assert_eq!(state.tags["b"].action, 3.0);
+        assert_eq!(state.snapshot(&PARAMS, 4.0)["state"]["b"]["name"], "Ubuntu");
+        // The name survives a restart
+        assert_eq!(WatcherState::from_json(&state.to_json()).tags["b"].name, "Ubuntu");
+    }
+
+    #[test]
     fn success_and_paused_torrents_reset_or_skip() {
         let mut state = WatcherState::default();
         feed(&mut state, "INFO", "[T] announcing", 1.0);
@@ -995,6 +1037,7 @@ mod tests {
         state.tags.insert(
             "T".into(),
             TagState {
+                name: "T".into(),
                 counts: [("e".to_string(), 2)].into(),
                 action: 5.0,
                 last_count_time: 6.0,

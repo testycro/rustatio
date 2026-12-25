@@ -444,3 +444,42 @@ async fn a_dry_run_archives_nothing() {
     assert!(!s.dir.path().join("archived").exists());
     assert!(!file_deleted(&s));
 }
+
+/// The daemon with a watcher rule and two torrents of the same name.
+fn same_name(rule: &str) -> Setup {
+    let mut second = instance("b", "Ubuntu", "Running", "http://y/1", 1.0);
+    second["tags"] = json!(["Err 5h"]);
+    let s = setup("", json!([instance("a", "Ubuntu", "Running", "http://x/1", 1.0), second]));
+    std::fs::write(s.dir.path().join("watcher_rules.txt"), rule).unwrap();
+    s.engine.load_watch_rules();
+    s
+}
+
+#[tokio::test]
+async fn the_watcher_pauses_the_torrent_of_the_line_not_its_namesake() {
+    let s = same_name("log.level = ERROR | pause | | strikes=1 duration=1h");
+    s.engine.process_rules().await;
+    let line = json!({ "level": "error", "message": "[Ubuntu] boom", "instance_id": "b" });
+    s.engine.handle_log_event(&line.to_string()).await;
+    let calls = writes(&s.fake);
+    assert_eq!(calls[0].1, "grid/pause");
+    assert_eq!(calls[0].2, Some(json!({ "ids": ["b"] })));
+    assert_eq!(s.engine.watcher_snapshot()["state"]["b"]["name"], "Ubuntu");
+}
+
+#[tokio::test]
+async fn a_state_saved_by_name_goes_to_the_torrent_that_has_its_tags() {
+    let s = same_name("log.level = ERROR | pause | | strikes=1 duration=1h");
+    let saved = json!({ "Ubuntu": {
+        "counts": {}, "action": 1.0, "last_count_time": 1.0, "window": 0.0,
+        "active": { "action": "pause", "tags": ["Err 5h"], "duration": 0.0, "rule": 1 },
+    }});
+    std::fs::write(s.dir.path().join("check_logs.json"), saved.to_string()).unwrap();
+    // The state is read when the daemon starts
+    let config = ConfigManager::new(&DaemonPaths::in_data_dir(s.dir.path()), &BTreeMap::new());
+    let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&s.fake);
+    let engine = Engine::new(backend, Arc::new(config), Arc::new(DaemonLog::new(Level::Error)));
+    engine.process_rules().await;
+    let state = engine.watcher_snapshot();
+    assert_eq!(state["state"].as_object().unwrap().keys().collect::<Vec<_>>(), ["b"]);
+}
