@@ -48,12 +48,8 @@ pub async fn start_faker(
     Path(id): Path<String>,
     Json(request): Json<StartFakerRequest>,
 ) -> Response {
-    if state.app.instance_exists(&id).await {
-        if let Err(e) = state.app.change_instance_config(&id, &request.config).await {
-            return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
-        }
-    } else {
-        let config: FakerConfig = match serde_json::from_value(request.config) {
+    if !state.app.instance_exists(&id).await {
+        let config: FakerConfig = match serde_json::from_value(request.config.clone()) {
             Ok(config) => config,
             Err(e) => {
                 let message = format!("Invalid config: {e}");
@@ -63,6 +59,9 @@ pub async fn start_faker(
         if let Err(e) = state.app.create_instance(&id, request.torrent, config).await {
             return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
         }
+    }
+    if let Err(e) = state.app.change_instance_config(&id, &request.config).await {
+        return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
 
     match state.app.start_instance(&id).await {

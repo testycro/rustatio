@@ -1035,6 +1035,12 @@ impl RatioFaker {
         self.stats.ratio = ratio(self.stats.uploaded, completed);
     }
 
+    /// What was already sent before this application, chosen by the user.
+    fn set_initial_uploaded(&mut self, uploaded: u64) {
+        self.stats.uploaded = uploaded;
+        self.refresh_ratio();
+    }
+
     pub fn restore_runtime(&mut self, mut stats: FakerStats) {
         let now = Instant::now();
 
@@ -2326,6 +2332,12 @@ impl RatioFakerHandle {
         let result = guard.update_config(config, http_client);
         self.publish(&guard);
         result
+    }
+
+    pub async fn set_initial_uploaded(&self, uploaded: u64) {
+        let mut guard = self.inner.lock().await;
+        guard.set_initial_uploaded(uploaded);
+        self.publish(&guard);
     }
 
     /// Replace the HTTP client used for tracker traffic.

@@ -780,6 +780,17 @@ impl AppState {
             current.with_changes(changes).map_err(|e| format!("Invalid config: {e}"))?;
         self.apply_forwarded_port_to_config(&mut config);
 
+        // The initial upload is a starting point: it can be chosen until something is sent
+        let uploaded = instance.faker.with_stats(|stats| stats.uploaded);
+        let nothing_sent = uploaded == 0 || uploaded == instance.config.initial_uploaded;
+        if changes.get("initial_uploaded").is_some()
+            && nothing_sent
+            && uploaded != config.initial_uploaded
+        {
+            instance.faker.set_initial_uploaded(config.initial_uploaded).await;
+            instance.cumulative_uploaded = config.initial_uploaded;
+        }
+
         let mut faker_config = config.clone();
         Self::apply_cumulative_totals(
             &mut faker_config,
@@ -2187,6 +2198,38 @@ mod tests {
             assert_eq!(folder.join(format!("{name}.torrent")).exists(), name != "deleted");
         }
         assert!(!outside.exists());
+    }
+
+    #[tokio::test]
+    async fn the_initial_upload_applies_until_something_is_sent() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().to_string_lossy().to_string();
+        let state = AppState::new(&path);
+        let config = FakerConfig { completion_percent: 100.0, ..FakerConfig::default() };
+        state.create_instance("a", torrent(), config).await.expect("created");
+        let change = |value: u64| {
+            let state = state.clone();
+            async move {
+                let changes = serde_json::json!({ "initial_uploaded": value });
+                state.change_instance_config("a", &changes).await.expect("changed");
+                let stats = state.get_stats("a").await.expect("stats");
+                (stats.uploaded, stats.ratio)
+            }
+        };
+
+        assert_eq!(change(2048).await, (2048, 2.0));
+        assert_eq!(change(1024).await, (1024, 1.0));
+        state.save_state().await.expect("saved");
+        let restored = AppState::new(&path);
+        restored.load_saved_state().await.expect("restored");
+        assert_eq!(restored.get_stats("a").await.expect("stats").uploaded, 1024);
+
+        // Something was sent: the totals are kept
+        let faker = Arc::clone(&state.instances.read().await["a"].faker);
+        let mut stats = faker.stats_snapshot();
+        stats.uploaded = 5000;
+        faker.restore_snapshot(stats).await;
+        assert_eq!(change(9000).await.0, 5000);
     }
 
     #[tokio::test]
