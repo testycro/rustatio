@@ -18,9 +18,9 @@
     >
       {t('Session')}
     </span>
-    {#if stats.elapsed_time}
+    {#if stats.session_time}
       <span class="tabular-nums text-[0.625rem] text-muted-foreground">
-        {formatDuration(stats.elapsed_time?.secs || 0)}
+        {formatDuration(stats.session_time.secs || 0)}
       </span>
     {/if}
   </div>

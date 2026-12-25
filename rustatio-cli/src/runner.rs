@@ -314,21 +314,21 @@ pub fn create_faker_config(config: &RunnerConfig) -> FakerConfig {
 /// Determine why the faker stopped based on config and final stats
 fn determine_stop_reason(config: &RunnerConfig, stats: &rustatio_core::FakerStats) -> StopReason {
     if let Some(target_ratio) = config.stop_ratio {
-        if stats.session_ratio >= target_ratio - 0.001 {
+        if stats.ratio >= target_ratio - 0.001 {
             return StopReason::TargetRatio;
         }
     }
 
     if let Some(target_gb) = config.stop_uploaded {
         let target_bytes = (target_gb * 1024.0 * 1024.0 * 1024.0) as u64;
-        if stats.session_uploaded >= target_bytes {
+        if stats.uploaded >= target_bytes {
             return StopReason::TargetUploaded;
         }
     }
 
     if let Some(target_gb) = config.stop_downloaded {
         let target_bytes = (target_gb * 1024.0 * 1024.0 * 1024.0) as u64;
-        if stats.session_downloaded >= target_bytes {
+        if stats.downloaded >= target_bytes {
             return StopReason::TargetDownloaded;
         }
     }

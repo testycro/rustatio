@@ -1256,7 +1256,8 @@
             session_uploaded: 0,
             session_downloaded: 0,
             session_ratio: 0.0,
-            elapsed_time: { secs: 0, nanos: 0 },
+            session_time: { secs: 0, nanos: 0 },
+            elapsed_time: $activeInstance.stats?.elapsed_time ?? { secs: 0, nanos: 0 },
 
             // Rates
             current_upload_rate: 0,
@@ -1264,7 +1265,7 @@
             average_upload_rate: 0,
             average_download_rate: 0,
 
-            // Progress (session-based)
+            // Progress (given by the backend)
             upload_progress: 0,
             download_progress: 0,
             ratio_progress: 0,
@@ -1938,7 +1939,7 @@
               <!-- Session & Total Stats -->
               <div class="mb-2 grid grid-cols-1 gap-2 md:grid-cols-2">
                 <SessionStats stats={$activeInstance.stats} {formatBytes} {formatDuration} />
-                <TotalStats stats={$activeInstance.stats} {formatBytes} />
+                <TotalStats stats={$activeInstance.stats} {formatBytes} {formatDuration} />
               </div>
 
               <!-- Performance & Peer Analytics (merged) -->

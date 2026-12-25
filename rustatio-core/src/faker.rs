@@ -437,7 +437,9 @@ pub struct FakerStats {
     // === SESSION STATS (current session only) ===
     pub session_uploaded: u64,   // Uploaded in current session
     pub session_downloaded: u64, // Downloaded in current session
-    pub session_ratio: f64,      // Session ratio: session_uploaded / torrent_size
+    pub session_ratio: f64,      // Session ratio: session_uploaded / what the torrent has
+    #[serde(default)]
+    pub session_time: Duration, // Seed time since the last start
     pub elapsed_time: Duration,  // Cumulative seed time (kept across stop/start and restarts)
 
     // === RATES ===
@@ -900,6 +902,7 @@ impl RatioFaker {
             session_uploaded: 0,
             session_downloaded: 0,
             session_ratio: 0.0,
+            session_time: Duration::ZERO,
             elapsed_time: Duration::from_secs(config.initial_elapsed_secs),
 
             // Rates
@@ -979,6 +982,12 @@ impl RatioFaker {
 
         self.reset_session_state_for_start(true);
         self.begin_session(Instant::now());
+        // The limits are on the totals: their progress does not start again from 0
+        Self::update_progress_and_eta_with_size(
+            &mut self.stats,
+            &self.config,
+            self.torrent.total_size,
+        );
 
         Some(self.build_announce_plan(TrackerEvent::Started))
     }
@@ -987,6 +996,7 @@ impl RatioFaker {
         self.stats.session_uploaded = 0;
         self.stats.session_downloaded = 0;
         self.stats.session_ratio = 0.0;
+        self.stats.session_time = Duration::ZERO;
         self.stats.current_upload_rate = 0.0;
         self.stats.current_download_rate = 0.0;
         self.stats.average_upload_rate = 0.0;
@@ -1057,6 +1067,12 @@ impl RatioFaker {
             stats.state = FakerState::Stopped;
         }
 
+        // Saved by a version that did not keep the time of the session
+        if stats.session_time.is_zero() && stats.session_uploaded + stats.session_downloaded > 0 {
+            stats.session_time = stats.elapsed_time;
+        }
+
+        self.session_base = stats.elapsed_time.saturating_sub(stats.session_time);
         self.stats = stats;
         self.refresh_ratio();
         self.seed_tracker_retry_if_needed();
@@ -1617,6 +1633,7 @@ impl RatioFaker {
             session_uploaded: 0,
             session_downloaded: 0,
             session_ratio: 0.0,
+            session_time: Duration::ZERO,
             elapsed_time: Duration::from_secs(config.initial_elapsed_secs),
             current_upload_rate: 0.0,
             current_download_rate: 0.0,
@@ -1878,7 +1895,8 @@ impl RatioFaker {
             100.0
         };
 
-        let session_secs = stats.elapsed_time.saturating_sub(session_base).as_secs_f64();
+        stats.session_time = stats.elapsed_time.saturating_sub(session_base);
+        let session_secs = stats.session_time.as_secs_f64();
         if session_secs > 0.0 {
             stats.average_upload_rate = (stats.session_uploaded as f64 / 1024.0) / session_secs;
             stats.average_download_rate = (stats.session_downloaded as f64 / 1024.0) / session_secs;
@@ -1997,26 +2015,27 @@ impl RatioFaker {
         config: &FakerConfig,
         torrent_size: u64,
     ) {
-        // Upload progress (based on session uploaded)
+        // The limits stop on the totals, and so do their progress and time left: the session only
+        // gives the average rates
+        // Upload progress
         if let Some(target) = config.stop_at_uploaded {
-            stats.upload_progress =
-                ((stats.session_uploaded as f64 / target as f64) * 100.0).min(100.0);
+            stats.upload_progress = ((stats.uploaded as f64 / target as f64) * 100.0).min(100.0);
 
             // Calculate ETA
             if stats.average_upload_rate > 0.0 {
-                let remaining = target.saturating_sub(stats.session_uploaded);
+                let remaining = target.saturating_sub(stats.uploaded);
                 let eta_secs = (remaining as f64 / 1024.0) / stats.average_upload_rate;
-                stats.eta_uploaded = Some(Duration::from_secs_f64(eta_secs));
+                stats.eta_uploaded = Duration::try_from_secs_f64(eta_secs).ok();
             }
         } else {
             stats.upload_progress = 0.0;
             stats.eta_uploaded = None;
         }
 
-        // Download progress (based on session downloaded)
+        // Download progress
         if let Some(target) = config.stop_at_downloaded {
             stats.download_progress =
-                ((stats.session_downloaded as f64 / target as f64) * 100.0).min(100.0);
+                ((stats.downloaded as f64 / target as f64) * 100.0).min(100.0);
         } else {
             stats.download_progress = 0.0;
         }
@@ -2948,7 +2967,7 @@ mod tests {
         assert_eq!(faker.stats.session_uploaded, 0);
         assert_eq!(faker.stats.session_downloaded, 0);
         assert_eq!(faker.stats.session_ratio, 0.0);
-        assert_eq!(faker.stats.ratio_progress, 0.0);
+        assert_eq!(faker.stats.ratio_progress, 50.0);
         assert_eq!(faker.stats.announce_count, 0);
         assert!(faker.stats.ratio > 0.0);
         assert!(!faker.check_stop_conditions(&faker.stats));
@@ -3396,6 +3415,60 @@ mod tests {
         assert_eq!(secs(500, 1.0), 62.5);
         // The download is faster: only reached once it is over
         assert_eq!(secs(500, 100.0), 150.0);
+    }
+
+    #[tokio::test]
+    async fn the_limits_follow_the_totals_and_the_session_starts_again() {
+        const GB: u64 = 1 << 30;
+        let handle = RatioFakerHandle::new(sample_faker(
+            82,
+            FakerConfig {
+                initial_uploaded: 9 * GB,
+                initial_downloaded: 3 * GB,
+                initial_elapsed_secs: 36_000,
+                stop_at_uploaded: Some(10 * GB),
+                stop_at_downloaded: Some(4 * GB),
+                ..FakerConfig::default()
+            },
+        ));
+        let mut faker = handle.inner.lock().await;
+
+        // Right from the start, before the first update
+        assert!(faker.begin_start().is_some());
+        assert_eq!(faker.stats.upload_progress, 90.0);
+        assert_eq!(faker.stats.download_progress, 75.0);
+        assert_eq!(faker.stats.session_time, Duration::ZERO);
+        assert_eq!(faker.stats.elapsed_time, Duration::from_hours(10));
+
+        faker.stats.state = FakerState::Running;
+        let (config, base) = (faker.config.clone(), faker.session_base);
+        RatioFaker::update_transfer_stats(&mut faker.stats, GB / 2, 0);
+        let start = faker.start_time;
+        RatioFaker::update_derived_stats_with_size(
+            &mut faker.stats,
+            start + Duration::from_secs(512),
+            10 * GB,
+            &config,
+            start,
+            base,
+            base,
+        );
+        assert_eq!(faker.stats.upload_progress, 95.0);
+        assert_eq!(faker.stats.session_uploaded, GB / 2);
+        assert_eq!(faker.stats.session_time, Duration::from_secs(512));
+        // 0.5 GB left at 1 MB/s
+        assert_eq!(faker.stats.average_upload_rate, 1024.0);
+        assert_eq!(faker.stats.eta_uploaded, Some(Duration::from_secs(512)));
+
+        // The session goes on after a restart of the application
+        let saved = faker.stats_snapshot();
+        faker.restore_runtime(saved);
+        assert_eq!(faker.session_base, Duration::from_hours(10));
+        // Without the time of the session (earlier version), as before
+        let mut saved = faker.stats_snapshot();
+        saved.session_time = Duration::ZERO;
+        faker.restore_runtime(saved);
+        assert_eq!(faker.session_base, Duration::ZERO);
     }
 
     #[test]

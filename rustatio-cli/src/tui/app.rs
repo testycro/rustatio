@@ -536,7 +536,7 @@ fn render_stats(frame: &mut Frame, app: &App, area: Rect) {
             Line::from(vec![
                 Span::styled(" Session time: ", Style::default().fg(Color::Gray)),
                 Span::styled(
-                    format_duration(stats.elapsed_time.as_secs()),
+                    format_duration(stats.session_time.as_secs()),
                     Style::default().fg(Color::White),
                 ),
             ]),
@@ -650,7 +650,7 @@ fn render_progress(frame: &mut Frame, app: &App, area: Rect) {
                 .percent(progress as u16)
                 .label(format!(
                     "Ratio: {:.2}/{:.1}x ({:.0}%){}",
-                    stats.session_ratio, target, progress, eta_str
+                    stats.ratio, target, progress, eta_str
                 ));
             frame.render_widget(gauge, progress_chunks[chunk_idx]);
             chunk_idx += 1;
@@ -659,7 +659,7 @@ fn render_progress(frame: &mut Frame, app: &App, area: Rect) {
         // Upload progress
         if let Some(target_gb) = app.target_uploaded {
             let progress = (stats.upload_progress).min(100.0);
-            let current_gb = stats.session_uploaded as f64 / (1024.0 * 1024.0 * 1024.0);
+            let current_gb = stats.uploaded as f64 / (1024.0 * 1024.0 * 1024.0);
             let eta_str = stats
                 .eta_uploaded
                 .map_or_default(|d| format!(" ETA: {}", format_duration(d.as_secs())));

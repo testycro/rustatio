@@ -1,9 +1,9 @@
 <script>
   import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
-  import { Trophy, Upload, Download, Users, ArrowUp, ArrowDown } from '@lucide/svelte';
+  import { Clock, Trophy, Upload, Download, Users, ArrowUp, ArrowDown } from '@lucide/svelte';
 
-  let { stats, formatBytes } = $props();
+  let { stats, formatBytes, formatDuration } = $props();
 
   // Total stats from backend (cumulative across all sessions)
   let totalUploaded = $derived(() => {
@@ -94,6 +94,19 @@
         {formatBytes(totalDownloaded())}
       </div>
     </div>
+  </div>
+
+  <!-- Seed time, all sessions -->
+  <div class="flex items-center justify-between border-b border-border p-2">
+    <span
+      class="flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground"
+    >
+      <Clock size={10} />
+      {t('Seed time')}
+    </span>
+    <span class="text-sm font-semibold tabular-nums text-foreground">
+      {formatDuration(stats.elapsed_time?.secs || 0)}
+    </span>
   </div>
 
   <!-- Peers -->

@@ -106,7 +106,7 @@
           <span class="flex-1 text-[0.6875rem] font-medium text-foreground">{t('Uploaded ↑')}</span>
           <span class="tabular-nums text-[0.625rem] text-muted-foreground">
             {t('{formatBytes} / {stopAtUploadedGB} GB', {
-              formatBytes: formatBytes(stats.session_uploaded),
+              formatBytes: formatBytes(stats.uploaded),
               stopAtUploadedGB,
             })}
           </span>
@@ -140,7 +140,7 @@
           </span>
           <span class="tabular-nums text-[0.625rem] text-muted-foreground">
             {t('{formatBytes} / {stopAtDownloadedGB} GB', {
-              formatBytes: formatBytes(stats.session_downloaded),
+              formatBytes: formatBytes(stats.downloaded),
               stopAtDownloadedGB,
             })}
           </span>

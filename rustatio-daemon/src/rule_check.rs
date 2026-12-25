@@ -1284,7 +1284,7 @@ const ACTIONS: [&str; 8] =
 
 const STATS_FIELDS: &str = "uploaded downloaded ratio left torrent_completion seeders leechers \
     state is_idling idling_reason tracker_error tracker_retry_attempt tracker_retry_at_ms \
-    session_uploaded session_downloaded session_ratio elapsed_time current_upload_rate \
+    session_uploaded session_downloaded session_ratio session_time elapsed_time current_upload_rate \
     current_download_rate average_upload_rate average_download_rate upload_progress \
     download_progress ratio_progress seed_time_progress effective_stop_at_ratio eta_ratio \
     eta_uploaded eta_seed_time eta_download_completion upload_rate_history \
