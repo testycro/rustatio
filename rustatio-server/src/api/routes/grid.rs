@@ -13,7 +13,7 @@ use tokio::task::JoinSet;
 
 use crate::api::{
     common::{ApiError, ApiSuccess},
-    ServerState,
+    guard, ServerState,
 };
 use crate::services::events::{EventBroadcaster, InstanceEvent};
 use crate::services::persistence::InstanceSource;
@@ -465,6 +465,14 @@ pub async fn grid_delete(
 ) -> Response {
     let archive_dir = request.archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
 
+    if let Some(dir) = archive_dir {
+        if let Err(e) =
+            guard::check_allowed_target_dir(std::path::Path::new(dir), &guard::allowed_roots())
+        {
+            return ApiError::response(StatusCode::FORBIDDEN, e);
+        }
+    }
+
     let mut ids_to_delete = Vec::with_capacity(request.ids.len());
     let mut archived = Vec::new();
     let mut archive_failed = Vec::new();
@@ -627,8 +635,40 @@ pub fn router() -> Router<ServerState> {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_grid_import_items, is_torrent_upload_field};
-    use rustatio_core::TorrentSummary;
+    use std::sync::Arc;
+
+    use axum::{extract::State, http::StatusCode, Json};
+    use rustatio_core::{FakerConfig, TorrentInfo, TorrentSummary};
+
+    use super::{grid_delete, has_grid_import_items, is_torrent_upload_field, GridDeleteRequest};
+    use crate::api::ServerState;
+    use crate::services::{AppState, WatchConfig, WatchService};
+
+    #[tokio::test]
+    async fn grid_delete_archives_only_in_the_allowed_folders() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let app = AppState::new(&temp.path().to_string_lossy());
+        let (config, _) = WatchConfig::from_env();
+        let watch = Arc::new(tokio::sync::RwLock::new(WatchService::new(config, app.clone())));
+        let torrent: TorrentInfo = serde_json::from_value(serde_json::json!({
+            "info_hash": vec![7u8; 20], "announce": "https://tracker.test/announce",
+            "name": "sample", "total_size": 1024, "piece_length": 256, "num_pieces": 4,
+            "is_single_file": true, "file_count": 1, "files": [],
+        }))
+        .expect("torrent");
+        app.create_instance("a", torrent, FakerConfig::default()).await.expect("instance");
+
+        // Neither the data folder of this test nor one of the folders of the environment
+        let dir = temp.path().join("elsewhere");
+        let request = GridDeleteRequest {
+            ids: vec!["a".to_string()],
+            archive_dir: Some(dir.display().to_string()),
+        };
+        let state = ServerState { app: app.clone(), watch, daemon: None };
+        let response = grid_delete(State(state), Json(request)).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(app.instance_exists("a").await && !dir.exists());
+    }
 
     #[test]
     fn torrent_upload_field_accepts_known_names() {
