@@ -913,6 +913,16 @@ impl AppState {
         (succeeded, failed)
     }
 
+    /// Tell the tracker that an instance no longer in the list has stopped, in the background: a
+    /// tracker that is down takes up to its timeout to answer, and neither the caller nor the
+    /// list of the instances may wait for it.
+    fn stop_removed(instance: FakerInstance) {
+        let label = instance.summary.name.clone();
+        tokio::spawn(rustatio_core::logger::with_instance_context(label, async move {
+            let _ = instance.faker.stop().await;
+        }));
+    }
+
     /// Remove one instance from memory without persisting. Returns whether it
     /// was present. Callers that need durability must call `save_state` once
     /// after their batch.
@@ -929,21 +939,14 @@ impl AppState {
             }
         }
 
-        // Stop the faker if running before removing
-        {
-            let instances = self.instances.read().await;
-            if let Some(instance) = instances.get(id) {
-                let _ = instance.faker.stop().await;
-            }
-        }
-
-        let removed = self.instances.write().await.remove(id).is_some();
-
-        if removed {
+        let removed = self.instances.write().await.remove(id);
+        let found = removed.is_some();
+        if let Some(instance) = removed {
+            Self::stop_removed(instance);
             self.emit_instance_event(InstanceEvent::Deleted { id: id.to_string() });
         }
 
-        Ok(removed)
+        Ok(found)
     }
 
     pub async fn list_instances(&self) -> Vec<InstanceInfo> {
@@ -1239,17 +1242,10 @@ impl AppState {
             return Ok(());
         };
 
-        // Stop the faker if running before removing
-        {
-            let instances = self.instances.read().await;
-            if let Some(instance) = instances.get(&id) {
-                let _ = instance.faker.stop().await;
-            }
-        }
-
         let removed = self.instances.write().await.remove(&id);
 
-        if removed.is_some() {
+        if let Some(instance) = removed {
+            Self::stop_removed(instance);
             tracing::info!("Deleted instance {} (torrent file removed from watch folder)", id);
             self.emit_instance_event(InstanceEvent::Deleted { id: id.clone() });
         }
@@ -2008,6 +2004,46 @@ mod tests {
             restored.list_instances().await.into_iter().map(|inst| inst.id).collect();
         let expected: BTreeSet<String> = (5..10u8).map(|i| format!("inst-{i}")).collect();
         assert_eq!(remaining, expected, "bulk delete must not touch unselected instances");
+    }
+
+    /// A tracker that accepts the connections and never answers.
+    async fn silent_tracker() -> Result<(String, tokio::task::JoinHandle<()>), std::io::Error> {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let announce = format!("http://{}/announce", listener.local_addr()?);
+        let task = tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                // Kept open, without an answer
+                tokio::spawn(async move {
+                    let _socket = socket;
+                    std::future::pending::<()>().await;
+                });
+            }
+        });
+        Ok((announce, task))
+    }
+
+    #[tokio::test]
+    async fn deleting_does_not_wait_for_a_silent_tracker() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = tempfile::tempdir()?;
+        let state = AppState::new(&temp.path().to_string_lossy());
+        let (announce, tracker) = silent_tracker().await?;
+        for (id, byte) in [("a", 1), ("b", 2), ("c", 3)] {
+            let torrent = TorrentInfo { announce: announce.clone(), ..torrent_with_hash(byte) };
+            state.create_instance(id, torrent, FakerConfig::default()).await?;
+            set_instance_state(&state, id, FakerState::Running).await;
+        }
+
+        let deletions = async {
+            let (succeeded, failed) =
+                state.delete_instances(&["a".to_string(), "b".to_string()], true).await;
+            assert_eq!((succeeded.len(), failed.len()), (2, 0));
+            state.delete_instance_by_info_hash(&[3; 20]).await
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), deletions).await??;
+        assert!(state.list_instances().await.is_empty());
+        tracker.abort();
+        Ok(())
     }
 
     #[tokio::test]
