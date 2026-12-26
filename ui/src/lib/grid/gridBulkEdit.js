@@ -309,9 +309,9 @@ export function mergeBulkSectionsIntoInstance(instance, sections) {
 export function buildBulkUpdateEntries(instances, sections, buildConfig) {
   return instances.map(instance => {
     const merged = mergeBulkSectionsIntoInstance(instance, sections);
-    return {
-      id: instance.id,
-      config: buildConfig(merged),
-    };
+    const config = { ...buildConfig(merged) };
+    // The progress read when the dialog opened: it would move a running download backwards
+    if (!sections.initial.apply) delete config.completion_percent;
+    return { id: instance.id, config };
   });
 }

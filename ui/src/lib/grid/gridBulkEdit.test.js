@@ -171,6 +171,18 @@ test('buildBulkUpdateEntries builds one payload per instance', () => {
   ]);
 });
 
+test('the progress is only sent when its section is applied', () => {
+  const { sections } = createBulkEditState([makeInstance()]);
+  const config = initial =>
+    buildBulkUpdateEntries(
+      [makeInstance()],
+      { ...sections, initial: { ...sections.initial, apply: initial } },
+      instance => ({ completion_percent: instance.completionPercent })
+    )[0].config;
+  assert.deepEqual(config(false), {});
+  assert.deepEqual(config(true), { completion_percent: 100 });
+});
+
 test('tracker error action is part of the stop conditions section', () => {
   const state = createBulkEditState([makeInstance({ trackerErrorAction: 'stop' })]);
   assert.equal(state.sections.stopConditions.value.trackerErrorAction, 'stop');
