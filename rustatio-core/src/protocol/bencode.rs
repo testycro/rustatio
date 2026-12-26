@@ -93,6 +93,26 @@ pub fn dict_value_bytes<'a>(data: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     }
 }
 
+/// A dictionary key and its value, both as written in the file
+pub type RawEntry<'a> = (&'a [u8], &'a [u8]);
+
+/// Keys and raw values of the dictionary `data`, in the order of the file
+pub fn dict_entries(data: &[u8]) -> Option<Vec<RawEntry<'_>>> {
+    if data.first() != Some(&b'd') {
+        return None;
+    }
+    let mut entries = Vec::new();
+    let mut pos = 1;
+    while *data.get(pos)? != b'e' {
+        let (key_len, key_start) = string_header(data, pos)?;
+        let key_end = key_start.checked_add(key_len)?;
+        let value_stop = value_end(data, key_end).ok()?;
+        entries.push((data.get(key_start..key_end)?, data.get(key_end..value_stop)?));
+        pos = value_stop;
+    }
+    Some(entries)
+}
+
 /// Parse bencode data from bytes
 pub fn parse(data: &[u8]) -> Result<serde_bencode::value::Value> {
     if value_end(data, 0) == Err(ScanError::TooDeep) {

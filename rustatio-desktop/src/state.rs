@@ -17,6 +17,22 @@ use crate::persistence::{DaemonSettings, PersistedInstance, PersistedState, Watc
 
 type PeerListenerHandle = Arc<Mutex<PeerListenerService>>;
 
+#[derive(serde::Serialize)]
+pub struct TrackerEditError {
+    pub id: u32,
+    pub error: String,
+}
+
+/// What [`AppState::edit_trackers`] did.
+#[derive(Default, serde::Serialize)]
+pub struct TrackerEditResponse {
+    pub succeeded: Vec<u32>,
+    pub failed: Vec<TrackerEditError>,
+    /// Torrent files that have the new trackers
+    pub files: usize,
+    pub file_errors: Vec<String>,
+}
+
 pub struct FakerInstance {
     pub faker: Arc<RatioFakerHandle>,
     pub torrent: Arc<TorrentInfo>,
@@ -377,6 +393,55 @@ impl AppState {
         } else {
             log::info!("{count} active instance(s) stopped");
         }
+    }
+
+    /// Applies `edit` to the torrent of each instance, and to its torrent file of the watch folder
+    /// with `update_files`. An instance with nothing to change is in no list of the answer.
+    pub async fn edit_trackers(
+        &self,
+        ids: Vec<u32>,
+        update_files: bool,
+        edit: impl Fn(&TorrentInfo) -> Result<Option<TorrentInfo>, String> + Send,
+    ) -> Result<TrackerEditResponse, String> {
+        let mut result = TrackerEditResponse::default();
+        let mut edited = Vec::new();
+        let mut fakers = self.fakers.write().await;
+
+        for id in ids {
+            let Some(instance) = fakers.get_mut(&id) else {
+                let error = format!("Instance {id} not found");
+                result.failed.push(TrackerEditError { id, error });
+                continue;
+            };
+            match edit(&instance.torrent) {
+                Ok(Some(torrent)) => {
+                    instance.summary = Arc::new(instance.summary.with_trackers_of(&torrent));
+                    instance.torrent = Arc::new(torrent);
+                    instance.faker.set_torrent(Arc::clone(&instance.torrent)).await;
+                    edited.push(Arc::clone(&instance.torrent));
+                    result.succeeded.push(id);
+                }
+                Ok(None) => {}
+                Err(error) => result.failed.push(TrackerEditError { id, error }),
+            }
+        }
+        drop(fakers);
+
+        if !edited.is_empty() {
+            self.save_state().await?;
+        }
+        if update_files {
+            let watch = self.watch.read().await;
+            if let Some(watch) = watch.as_ref() {
+                for torrent in edited {
+                    match watch.write_trackers(&torrent).await {
+                        Ok(count) => result.files += count,
+                        Err(e) => result.file_errors.push(e),
+                    }
+                }
+            }
+        }
+        Ok(result)
     }
 
     /// Change some settings of an instance, running or not. The others are kept as they are now.

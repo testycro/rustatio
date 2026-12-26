@@ -1,6 +1,7 @@
 use crate::services::lifecycle::InstanceLifecycle;
 use crate::services::persistence::InstanceSource;
 use crate::services::state::AppState;
+use rustatio_core::TorrentInfo;
 use rustatio_watch::{
     EngineConfig, InstanceSource as WatchSource, InstanceState, NewInstance, WatchEngine,
     WatchService as EngineWatchService,
@@ -317,6 +318,11 @@ impl WatchServiceWrapper {
         archive_dir: Option<&Path>,
     ) -> Result<usize, String> {
         self.inner.remove_files_by_info_hash(info_hash, archive_dir).await
+    }
+
+    /// Writes the trackers of `torrent` in its files of the watch folder.
+    pub async fn write_trackers(&self, torrent: &TorrentInfo) -> Result<usize, String> {
+        self.inner.write_trackers(torrent).await
     }
 
     pub async fn remove_info_hash(&self, info_hash: &[u8; 20]) {

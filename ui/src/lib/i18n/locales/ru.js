@@ -1252,4 +1252,25 @@ export default {
   'Slate and bright yellow': 'Графит и ярко-жёлтый',
   'Everything turned up to the max, in 3D': 'Все эффекты на максимум, в 3D',
   'Ivory, ink and yellow': 'Слоновая кость, чернила и жёлтый',
+  'Edit trackers': 'Изменить трекеры',
+  'Enter at least one tracker URL.': 'Введите хотя бы один URL трекера.',
+  'Enter the text to replace.': 'Введите заменяемый текст.',
+  '{count} instance changed.|{count} instances changed.':
+    'Изменён {count} экземпляр.|Изменено {count} экземпляра.|Изменено {count} экземпляров.',
+  'Tracker URLs, one per line': 'URL трекеров, по одному в строке',
+  'Only the first URL is used for announces.': 'Для анонсов используется только первый URL.',
+  'Replace a part of the tracker URLs of {count} selected instance, such as a passkey.|Replace a part of the tracker URLs of {count} selected instances, such as a passkey.':
+    'Заменить часть URL трекеров у {count} выбранного экземпляра, например passkey.|Заменить часть URL трекеров у {count} выбранных экземпляров, например passkey.|Заменить часть URL трекеров у {count} выбранных экземпляров, например passkey.',
+  'Text to find': 'Что найти',
+  'Replace with': 'Заменить на',
+  'Used from the next planned announce: nothing is sent to the trackers now.':
+    'Действует со следующего запланированного анонса: сейчас трекерам ничего не отправляется.',
+  'Also change the torrent file, if it is in the watch folder':
+    'Изменить и торрент-файл, если он есть в отслеживаемой папке',
+  'Trackers changed.': 'Трекеры изменены.',
+  'No torrent file of this instance in the watch folder.':
+    'В отслеживаемой папке нет торрент-файла этого экземпляра.',
+  'Torrent file not changed: {error}': 'Торрент-файл не изменён: {error}',
+  '{count} torrent file changed.|{count} torrent files changed.':
+    'Изменён {count} торрент-файл.|Изменено {count} торрент-файла.|Изменено {count} торрент-файлов.',
 };

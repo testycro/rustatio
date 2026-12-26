@@ -388,6 +388,8 @@ fn main() {
             commands::grid_delete,
             commands::grid_update_config,
             commands::bulk_update_configs,
+            commands::grid_replace_tracker,
+            commands::set_instance_trackers,
             commands::grid_tag,
             commands::set_instance_tags,
             commands::list_summaries,

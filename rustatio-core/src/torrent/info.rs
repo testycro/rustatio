@@ -99,6 +99,10 @@ pub fn sanitize_tracker_url(raw: &str) -> Option<String> {
     Some(url.to_string())
 }
 
+fn invalid_tracker(url: &str) -> String {
+    format!("Invalid tracker URL (http://, https:// or udp://): {url}")
+}
+
 fn bytes_text(value: &serde_bencode::value::Value, max_chars: usize) -> Option<String> {
     match value {
         serde_bencode::value::Value::Bytes(bytes) => {
@@ -448,6 +452,91 @@ impl TorrentInfo {
         urls.into_iter().collect::<std::collections::HashSet<_>>().into_iter().collect()
     }
 
+    /// The same torrent announcing to other trackers, one tier each. The first URL is the one
+    /// announced to.
+    pub fn with_trackers(&self, urls: &[String]) -> std::result::Result<Self, String> {
+        let mut kept: Vec<String> = Vec::new();
+        for raw in urls.iter().map(|url| url.trim()).filter(|url| !url.is_empty()) {
+            let url = sanitize_tracker_url(raw).ok_or_else(|| invalid_tracker(raw))?;
+            if !kept.contains(&url) {
+                kept.push(url);
+            }
+        }
+        if kept.len() > MAX_TRACKERS {
+            return Err(format!("Too many trackers (at most {MAX_TRACKERS})"));
+        }
+        let announce = kept.first().cloned().ok_or("At least one tracker URL is required")?;
+        let announce_list =
+            (kept.len() > 1).then(|| kept.into_iter().map(|url| vec![url]).collect());
+        Ok(Self { announce, announce_list, ..self.clone() })
+    }
+
+    /// The same torrent with `find` replaced in every tracker URL, `None` when no URL contains it
+    pub fn with_tracker_replaced(
+        &self,
+        find: &str,
+        replace: &str,
+    ) -> std::result::Result<Option<Self>, String> {
+        if find.is_empty() {
+            return Err("The text to replace is empty".into());
+        }
+        let rewrite = |url: &String| {
+            if !url.contains(find) {
+                return Ok(url.clone());
+            }
+            let changed = url.replace(find, replace);
+            sanitize_tracker_url(&changed).ok_or_else(|| invalid_tracker(&changed))
+        };
+        let announce = rewrite(&self.announce)?;
+        let announce_list = self
+            .announce_list
+            .as_ref()
+            .map(|tiers| {
+                tiers
+                    .iter()
+                    .map(|tier| {
+                        tier.iter().map(rewrite).collect::<std::result::Result<Vec<_>, _>>()
+                    })
+                    .collect::<std::result::Result<Vec<_>, String>>()
+            })
+            .transpose()?;
+        let changed = announce != self.announce || announce_list != self.announce_list;
+        Ok(changed.then(|| Self { announce, announce_list, ..self.clone() }))
+    }
+
+    /// The torrent file `data` with the trackers of this torrent. Everything else is copied byte
+    /// for byte, so the info hash stays the same.
+    pub fn write_trackers(&self, data: &[u8]) -> std::result::Result<Vec<u8>, String> {
+        let encode = |value: &dyn Fn() -> bencode::Result<Vec<u8>>| {
+            value().map_err(|e| format!("Failed to encode the trackers: {e}"))
+        };
+        let announce = encode(&|| bencode::encode(&self.announce))?;
+        let list = encode(&|| bencode::encode(&self.announce_list.clone().unwrap_or_default()))?;
+
+        let mut entries = bencode::dict_entries(data).ok_or("Invalid torrent file")?;
+        entries.retain(|(key, _)| *key != b"announce" && *key != b"announce-list");
+        entries.push((b"announce", &announce));
+        if self.announce_list.is_some() {
+            entries.push((b"announce-list", &list));
+        }
+        entries.sort_by_key(|(key, _)| *key);
+
+        let mut out = Vec::with_capacity(data.len() + announce.len() + list.len());
+        out.push(b'd');
+        for (key, value) in entries {
+            out.extend_from_slice(format!("{}:", key.len()).as_bytes());
+            out.extend_from_slice(key);
+            out.extend_from_slice(value);
+        }
+        out.push(b'e');
+
+        let written = TorrentSummary::from_bytes(&out).map_err(|e| e.to_string())?;
+        if written.info_hash != self.info_hash {
+            return Err("This file is another torrent".into());
+        }
+        Ok(out)
+    }
+
     /// Format `info_hash` as hex string (for debugging)
     pub fn info_hash_hex(&self) -> String {
         self.info_hash.iter().fold(String::new(), |mut acc, b| {
@@ -584,6 +673,16 @@ impl TorrentSummary {
             .filter(|text| !text.is_empty());
 
         (creation_date, comment, created_by)
+    }
+
+    /// The same summary with the trackers of `torrent`
+    #[must_use]
+    pub fn with_trackers_of(&self, torrent: &TorrentInfo) -> Self {
+        Self {
+            announce: torrent.announce.clone(),
+            announce_list: torrent.announce_list.clone(),
+            ..self.clone()
+        }
     }
 
     /// Convert summary to a minimal `TorrentInfo` (empty file list)
@@ -1257,5 +1356,43 @@ mod tests {
 
         assert!(matches!(res, Err(TorrentError::InvalidStructure(_))));
         Ok(())
+    }
+
+    #[test]
+    fn trackers_can_be_edited_and_replaced() {
+        let torrent =
+            TorrentInfo { announce: "https://a.test/old/announce".into(), ..Default::default() };
+        let urls = vec![" udp://b.test:80 ".to_string(), String::new(), torrent.announce.clone()];
+        let edited = torrent.with_trackers(&urls).unwrap_or_default();
+        assert_eq!(edited.announce, "udp://b.test:80");
+        assert_eq!(edited.announce_list.as_ref().map(Vec::len), Some(2));
+        assert!(torrent.with_trackers(&[]).is_err());
+        assert!(torrent.with_trackers(&["ftp://x".to_string()]).is_err());
+
+        let replaced = edited.with_tracker_replaced("old", "new").ok().flatten();
+        let tiers = replaced.and_then(|t| t.announce_list).unwrap_or_default();
+        assert_eq!(tiers[1], vec!["https://a.test/new/announce".to_string()]);
+        assert!(matches!(edited.with_tracker_replaced("missing", "x"), Ok(None)));
+        assert!(edited.with_tracker_replaced("udp://", "").is_err());
+    }
+
+    #[test]
+    fn write_trackers_only_changes_the_trackers() {
+        let data = b"d8:announce8:http://a7:comment2:hi4:infod6:lengthi5e4:name1:x\
+12:piece lengthi5e6:pieces20:aaaaaaaaaaaaaaaaaaaa7:privatei1ee7:unknowni1ee";
+        let torrent = TorrentInfo::from_bytes(data).unwrap_or_default();
+        let urls = ["http://b/1".to_string(), "http://c/2".to_string()];
+        let edited = torrent.with_trackers(&urls).unwrap_or_default();
+
+        let out = edited.write_trackers(data).unwrap_or_default();
+        let read = TorrentInfo::from_bytes(&out).unwrap_or_default();
+        assert_eq!(read.info_hash, torrent.info_hash);
+        assert_eq!((read.announce, read.announce_list), (edited.announce, edited.announce_list));
+
+        // Back to the first trackers: the very same file
+        assert_eq!(torrent.write_trackers(&out).ok().as_deref(), Some(&data[..]));
+        let other = TorrentInfo { info_hash: [1; 20], ..torrent };
+        assert!(other.write_trackers(data).is_err());
+        assert!(other.write_trackers(b"nope").is_err());
     }
 }

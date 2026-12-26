@@ -824,6 +824,18 @@ const serverApi = {
       body: JSON.stringify({ ids, config }),
     });
   },
+  setInstanceTrackers: async (id, trackers, updateFiles = false) => {
+    return serverFetch(`/instances/${id}/trackers`, {
+      method: 'PUT',
+      body: JSON.stringify({ trackers, update_files: updateFiles }),
+    });
+  },
+  gridReplaceTracker: async (ids, find, replace, updateFiles = false) => {
+    return serverFetch('/grid/replace-tracker', {
+      method: 'POST',
+      body: JSON.stringify({ ids, find, replace, update_files: updateFiles }),
+    });
+  },
   bulkUpdateConfigs: async entries => {
     return serverFetch('/grid/bulk-update-configs', {
       method: 'POST',
@@ -1210,6 +1222,14 @@ const tauriApi = {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('grid_update_config', { ids: ids.map(Number), config });
   },
+  setInstanceTrackers: async (id, trackers, updateFiles = false) => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('set_instance_trackers', { instanceId: Number(id), trackers, updateFiles });
+  },
+  gridReplaceTracker: async (ids, find, replace, updateFiles = false) => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('grid_replace_tracker', { ids: ids.map(Number), find, replace, updateFiles });
+  },
   bulkUpdateConfigs: async entries => {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('bulk_update_configs', {
@@ -1395,6 +1415,16 @@ const wasmApi = {
   gridResume: async ids => wasm.grid_resume(ids.map(Number)),
   gridDelete: async ids => wasm.grid_delete(ids.map(Number)),
   gridUpdateConfig: async (ids, config) => wasm.grid_update_config(ids.map(Number), config),
+  setInstanceTrackers: async (id, trackers) => {
+    try {
+      await wasm.set_instance_trackers(Number(id), trackers);
+    } catch (e) {
+      // Restored but not started yet: the torrent is only in the store
+      if (!String(e).includes('not found')) throw e;
+    }
+  },
+  gridReplaceTracker: async (ids, find, replace) =>
+    wasm.grid_replace_tracker(ids.map(Number), find, replace),
   bulkUpdateConfigs: async entries => {
     const succeeded = [];
     const failed = [];

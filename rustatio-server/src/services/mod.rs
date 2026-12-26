@@ -13,6 +13,6 @@ pub use gluetun::GluetunAuth;
 pub use instance::{InstanceInfo, ServerPeerLookup};
 pub use lifecycle::InstanceLifecycle;
 pub use scheduler::Scheduler;
-pub use state::{AppState, InstanceBuildContext};
+pub use state::{AppState, InstanceBuildContext, TrackerEdit};
 pub use vpn_port_sync::{VpnPortSync, VpnPortSyncConfig};
 pub use watch::{WatchConfig, WatchDisabledReason, WatchService};

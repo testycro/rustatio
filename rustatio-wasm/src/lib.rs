@@ -462,6 +462,56 @@ pub fn get_instance_summary(id: u32) -> Result<JsValue, JsValue> {
     })
 }
 
+/// Applies `edit` to the torrent of an instance. Returns whether it changed.
+async fn edit_trackers(
+    id: u32,
+    edit: impl Fn(&TorrentInfo) -> Result<Option<TorrentInfo>, String>,
+) -> Result<bool, String> {
+    let edited = INSTANCES.with(|instances| {
+        let mut instances = instances.borrow_mut();
+        let instance = instances.get_mut(&id).ok_or_else(|| format!("Instance {id} not found"))?;
+        let Some(torrent) = edit(&instance.torrent)? else {
+            return Ok::<_, String>(None);
+        };
+        instance.summary = Arc::new(instance.summary.with_trackers_of(&torrent));
+        instance.torrent = Arc::new(torrent);
+        Ok(Some((Rc::clone(&instance.faker), Arc::clone(&instance.torrent))))
+    })?;
+    let Some((shared, torrent)) = edited else {
+        return Ok(false);
+    };
+    let mut faker = shared.faker.lock().await;
+    faker.set_torrent(torrent);
+    shared.publish(&faker);
+    Ok(true)
+}
+
+#[wasm_bindgen]
+pub async fn set_instance_trackers(id: u32, trackers: Vec<String>) -> Result<(), JsValue> {
+    edit_trackers(id, |torrent| torrent.with_trackers(&trackers).map(Some))
+        .await
+        .map_err(js_error)?;
+    Ok(())
+}
+
+#[wasm_bindgen]
+pub async fn grid_replace_tracker(
+    ids: Vec<u32>,
+    find: String,
+    replace: String,
+) -> Result<JsValue, JsValue> {
+    let mut succeeded = Vec::new();
+    let mut failed = Vec::new();
+    for id in ids {
+        match edit_trackers(id, |t| t.with_tracker_replaced(&find, &replace)).await {
+            Ok(true) => succeeded.push(id),
+            Ok(false) => {}
+            Err(error) => failed.push(serde_json::json!({ "id": id, "error": error })),
+        }
+    }
+    to_js(&serde_json::json!({ "succeeded": succeeded, "failed": failed }))
+}
+
 #[wasm_bindgen]
 pub fn get_client_infos() -> JsValue {
     let infos = ClientType::all_infos();

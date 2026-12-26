@@ -75,6 +75,16 @@ impl InstanceBuildContext {
     }
 }
 
+/// What [`AppState::edit_trackers`] did.
+#[derive(Default)]
+pub struct TrackerEdit {
+    pub succeeded: Vec<String>,
+    pub failed: Vec<(String, String)>,
+    /// Torrent files that have the new trackers
+    pub files: usize,
+    pub file_errors: Vec<String>,
+}
+
 struct ExistingInstanceState {
     cumulative_uploaded: u64,
     cumulative_downloaded: u64,
@@ -774,6 +784,53 @@ impl AppState {
         self.refresh_peer_listener_port().await;
 
         Ok(())
+    }
+
+    /// Applies `edit` to the torrent of each instance, and to its torrent file of the watch folder
+    /// with `update_files`. An instance with nothing to change is in no list of the answer.
+    pub async fn edit_trackers(
+        &self,
+        ids: &[String],
+        update_files: bool,
+        edit: impl Fn(&TorrentInfo) -> Result<Option<TorrentInfo>, String>,
+    ) -> TrackerEdit {
+        let mut result = TrackerEdit::default();
+        let mut edited = Vec::new();
+        let mut instances = self.instances.write().await;
+
+        for id in ids {
+            let Some(instance) = instances.get_mut(id) else {
+                result.failed.push((id.clone(), format!("Instance {id} not found")));
+                continue;
+            };
+            match edit(&instance.torrent) {
+                Ok(Some(torrent)) => {
+                    instance.summary = Arc::new(instance.summary.with_trackers_of(&torrent));
+                    instance.torrent = Arc::new(torrent);
+                    instance.faker.set_torrent(Arc::clone(&instance.torrent)).await;
+                    edited.push(Arc::clone(&instance.torrent));
+                    result.succeeded.push(id.clone());
+                }
+                Ok(None) => {}
+                Err(e) => result.failed.push((id.clone(), e)),
+            }
+        }
+        drop(instances);
+
+        if !result.succeeded.is_empty() {
+            self.save_soon();
+            self.emit_instance_summaries(&result.succeeded).await;
+        }
+        if let (true, Some(watch)) = (update_files, self.watch.get()) {
+            let watch = watch.read().await;
+            for torrent in edited {
+                match watch.write_trackers(&torrent).await {
+                    Ok(count) => result.files += count,
+                    Err(e) => result.file_errors.push(e),
+                }
+            }
+        }
+        result
     }
 
     /// The changes are merged into the current configuration while the instances are locked: the

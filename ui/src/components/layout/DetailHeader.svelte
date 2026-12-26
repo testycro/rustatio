@@ -1,6 +1,6 @@
 <script>
   import { t } from '$lib/i18n/index.js';
-  import { ArrowLeft, Play, Pause, RefreshCw, Square } from '@lucide/svelte';
+  import { ArrowLeft, Play, Pause, RefreshCw, Square, Radio } from '@lucide/svelte';
   import Button from '$lib/components/ui/button.svelte';
   import StatusBadge from '../common/StatusBadge.svelte';
   import { getInstanceState } from '$lib/core/status.js';
@@ -13,6 +13,7 @@
     pauseFaking = null,
     resumeFaking = null,
     manualUpdate = null,
+    editTrackers = null,
   } = $props();
 
   let state = $derived(getInstanceState(instance));
@@ -51,6 +52,20 @@
   </span>
 
   <div class="ml-auto flex shrink-0 items-center gap-1">
+    <Button
+      onclick={editTrackers}
+      disabled={!hasTorrent}
+      size="icon"
+      variant="outline"
+      class="mr-2 h-6 w-6"
+      title={t('Edit trackers')}
+      aria-label={t('Edit trackers')}
+    >
+      {#snippet children()}
+        <Radio size={12} />
+      {/snippet}
+    </Button>
+
     <Button
       onclick={startFaking}
       disabled={isRunning || !hasTorrent}

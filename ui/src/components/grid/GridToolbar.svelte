@@ -28,12 +28,14 @@
     MoreHorizontal,
     PanelLeft,
     PanelLeftClose,
+    Radio,
   } from '@lucide/svelte';
 
   let {
     onImport = () => {},
     onOpenFilters = () => {},
     onBulkEdit = () => {},
+    onEditTrackers = () => {},
     filtersVisible = true,
     onToggleFilters = () => {},
   } = $props();
@@ -200,6 +202,9 @@
         break;
       case 'edit':
         onBulkEdit();
+        break;
+      case 'trackers':
+        onEditTrackers();
         break;
       case 'delete':
         handleDelete();
@@ -524,6 +529,14 @@
           >
             <Pencil size={12} />
             {t('Edit selected')}
+          </button>
+          <button
+            class={menuItemClass}
+            disabled={selectionCount === 0}
+            onclick={() => runOverflow('trackers')}
+          >
+            <Radio size={12} />
+            {t('Edit trackers')}
           </button>
           <button
             class="{menuItemClass} text-stat-danger"

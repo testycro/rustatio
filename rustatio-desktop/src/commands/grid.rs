@@ -8,7 +8,7 @@ use tauri::{AppHandle, State};
 use tokio::task::JoinSet;
 
 use crate::logging::{format_instance_message, log_and_emit};
-use crate::state::{hex_info_hash, now_secs, AppState, FakerInstance};
+use crate::state::{hex_info_hash, now_secs, AppState, FakerInstance, TrackerEditResponse};
 use rustatio_watch::InstanceSource;
 
 #[derive(Clone, Serialize)]
@@ -695,6 +695,19 @@ pub async fn bulk_update_configs(
 
     state.refresh_peer_listener_port().await;
     Ok(GridActionResponse { succeeded, failed })
+}
+
+#[tauri::command]
+pub async fn grid_replace_tracker(
+    ids: Vec<u32>,
+    find: String,
+    replace: String,
+    update_files: bool,
+    state: State<'_, AppState>,
+) -> Result<TrackerEditResponse, String> {
+    state
+        .edit_trackers(ids, update_files, |torrent| torrent.with_tracker_replaced(&find, &replace))
+        .await
 }
 
 #[tauri::command]

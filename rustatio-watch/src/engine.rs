@@ -4,7 +4,7 @@ use crate::scan::{is_torrent_file, scan_torrent_paths};
 use crate::types::{EngineConfig, WatchStatus, WatchedFile, WatchedFileStatus};
 use async_trait::async_trait;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use rustatio_core::TorrentSummary;
+use rustatio_core::{TorrentInfo, TorrentSummary};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -512,6 +512,19 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         Ok(files.len())
     }
 
+    /// Writes the trackers of `torrent` in its files of the watch folder. Returns how many files
+    /// have them now.
+    pub async fn write_trackers(&self, torrent: &TorrentInfo) -> Result<usize, String> {
+        let files = self.files_of(&torrent.info_hash).await;
+        for relative in &files {
+            let name = relative.to_string_lossy();
+            let (file, _) = resolve_watch_file(&self.config.watch_dir, &name)?;
+            rewrite_file(&file, |data| torrent.write_trackers(data))
+                .map_err(|e| format!("{name}: {e}"))?;
+        }
+        Ok(files.len())
+    }
+
     pub async fn remove_info_hash(&self, info_hash: &[u8; 20]) {
         let removed = self.loaded_hashes.write().await.remove(info_hash);
         if removed {
@@ -531,11 +544,7 @@ struct WatchContext<'a, E: WatchEngine> {
 /// Largest `.torrent` file read from the watch folder.
 const MAX_TORRENT_FILE_BYTES: u64 = 50 * 1024 * 1024;
 
-async fn process_torrent_file<E: WatchEngine>(
-    path: &Path,
-    context: &WatchContext<'_, E>,
-) -> Result<(), String> {
-    let auto_start = context.auto_start.load(Ordering::Relaxed);
+fn read_torrent_file(path: &Path) -> Result<Vec<u8>, String> {
     // A FIFO or a huge file dropped in the watch folder must not block or exhaust memory
     let meta = std::fs::metadata(path).map_err(|e| format!("Failed to read torrent file: {e}"))?;
     if !meta.is_file() {
@@ -544,7 +553,38 @@ async fn process_torrent_file<E: WatchEngine>(
     if meta.len() > MAX_TORRENT_FILE_BYTES {
         return Err(format!("Torrent file too large ({} bytes)", meta.len()));
     }
-    let data = std::fs::read(path).map_err(|e| format!("Failed to read torrent file: {e}"))?;
+    std::fs::read(path).map_err(|e| format!("Failed to read torrent file: {e}"))
+}
+
+/// Replaces a file in one step: an interrupted write never leaves a truncated torrent.
+fn rewrite_file(
+    file: &Path,
+    edit: impl Fn(&[u8]) -> Result<Vec<u8>, String>,
+) -> Result<(), String> {
+    let data = read_torrent_file(file)?;
+    let edited = edit(&data)?;
+    if edited == data {
+        return Ok(());
+    }
+    // Not a .torrent name: the watcher ignores it
+    let mut temporary = file.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = PathBuf::from(temporary);
+    let written = std::fs::write(&temporary, edited)
+        .and_then(|()| std::fs::set_permissions(&temporary, std::fs::metadata(file)?.permissions()))
+        .and_then(|()| std::fs::rename(&temporary, file));
+    written.map_err(|e| {
+        let _ = std::fs::remove_file(&temporary);
+        format!("Failed to write torrent file: {e}")
+    })
+}
+
+async fn process_torrent_file<E: WatchEngine>(
+    path: &Path,
+    context: &WatchContext<'_, E>,
+) -> Result<(), String> {
+    let auto_start = context.auto_start.load(Ordering::Relaxed);
+    let data = read_torrent_file(path)?;
 
     let torrent =
         TorrentSummary::from_bytes(&data).map_err(|e| format!("Failed to parse torrent: {e}"))?;
@@ -566,7 +606,11 @@ async fn process_torrent_file<E: WatchEngine>(
 
             let canonical_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
             if let Ok(relative) = relative_watch_path(context.watch_dir, &canonical_path) {
-                context.path_to_hash.write().await.insert(relative, info_hash);
+                let known = context.path_to_hash.write().await.insert(relative, info_hash);
+                // The file of this instance was only written again, such as with other trackers
+                if known == Some(info_hash) {
+                    return Ok(());
+                }
             }
 
             tracing::warn!(

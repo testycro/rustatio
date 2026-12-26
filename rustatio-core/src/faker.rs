@@ -1740,6 +1740,19 @@ impl RatioFaker {
         &self.torrent
     }
 
+    /// Replace the torrent after its trackers were edited. Nothing is sent: the new URL is used
+    /// from the next announce that was already planned. A tracker that never saw this session is
+    /// then told "started"; one that only got another passkey keeps the session going.
+    pub fn set_torrent(&mut self, torrent: Arc<TorrentInfo>) {
+        let same_tracker = crate::grid::primary_tracker_host(&torrent.announce)
+            == crate::grid::primary_tracker_host(&self.torrent.announce);
+        self.torrent = torrent;
+        if !same_tracker {
+            self.tracker_id = None;
+            self.stats.last_announce = None;
+        }
+    }
+
     /// Update the faker's configuration in-place without recreating the entire struct.
     ///
     /// This avoids re-allocating the `reqwest::Client` and other internal state.
@@ -2190,6 +2203,12 @@ impl RatioFakerHandle {
             self.publish(&guard);
         }
         Ok(())
+    }
+
+    pub async fn set_torrent(&self, torrent: Arc<TorrentInfo>) {
+        let mut guard = self.inner.lock().await;
+        guard.set_torrent(torrent);
+        self.publish(&guard);
     }
 
     pub async fn recover_tracker(&self) -> Result<FakerStats> {
@@ -3191,6 +3210,32 @@ mod tests {
             incomplete: 4,
             warning: None,
         }
+    }
+
+    #[test]
+    fn editing_the_trackers_never_brings_an_announce_forward() {
+        let mut faker = sample_faker(30, FakerConfig::default());
+        let next = Some(Instant::now() + Duration::from_mins(10));
+        faker.stats.announce_count = 1;
+        faker.stats.last_announce = Some(Instant::now());
+        faker.stats.next_announce = next;
+
+        let with = |faker: &RatioFaker, url: &str| {
+            Arc::new(faker.torrent.with_trackers(&[url.to_string()]).unwrap_or_default())
+        };
+        faker.set_torrent(with(&faker, "https://new.test/key1/announce"));
+        assert_eq!(faker.stats.next_announce, next);
+        let plan = faker.build_periodic_announce_plan();
+        assert_eq!(plan.tracker_url, "https://new.test/key1/announce");
+        assert!(matches!(plan.request.event, TrackerEvent::Started));
+
+        // Another passkey on the same tracker: the session goes on
+        faker.stats.last_announce = Some(Instant::now());
+        faker.set_torrent(with(&faker, "https://new.test/key2/announce"));
+        assert_eq!(faker.stats.next_announce, next);
+        let plan = faker.build_periodic_announce_plan();
+        assert_eq!(plan.tracker_url, "https://new.test/key2/announce");
+        assert!(matches!(plan.request.event, TrackerEvent::None));
     }
 
     #[test]

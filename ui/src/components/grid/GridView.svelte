@@ -18,6 +18,7 @@
   import GridTable from './GridTable.svelte';
   import GridImportDialog from './GridImportDialog.svelte';
   import GridBulkEditDialog from './GridBulkEditDialog.svelte';
+  import TrackerEditDialog from './TrackerEditDialog.svelte';
   import Button from '$lib/components/ui/button.svelte';
   import { Funnel, X, Upload, Pencil } from '@lucide/svelte';
 
@@ -144,6 +145,10 @@
           viewMode.set('standard');
           break;
         }
+        case 'trackers':
+          // On a row of the selection: the whole selection
+          openTrackers($selectedIds.has(instance.id) ? [...$selectedIds] : [instance.id]);
+          break;
         case 'copy_hash':
           if (instance.infoHash) {
             await navigator.clipboard.writeText(instance.infoHash);
@@ -190,6 +195,14 @@
     await gridActions.fetchSummaries();
   }
 
+  let trackerDialogOpen = $state(false);
+  let trackerIds = $state([]);
+
+  function openTrackers(ids) {
+    trackerIds = ids;
+    trackerDialogOpen = true;
+  }
+
   function openBulkEdit() {
     bulkEditDialogOpen = true;
   }
@@ -216,6 +229,7 @@
       onImport={() => (importDialogOpen = true)}
       onOpenFilters={openMobileFilters}
       onBulkEdit={openBulkEdit}
+      onEditTrackers={() => openTrackers([...$selectedIds])}
       {filtersVisible}
       onToggleFilters={toggleFilters}
     />
@@ -333,6 +347,8 @@
   {networkStatusError}
   onRefreshNetworkStatus={refreshNetworkStatus}
 />
+
+<TrackerEditDialog bind:isOpen={trackerDialogOpen} ids={trackerIds} />
 
 <GridBulkEditDialog
   bind:isOpen={bulkEditDialogOpen}

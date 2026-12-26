@@ -1273,4 +1273,25 @@ export default {
   'Slate and bright yellow': 'Pizarra y amarillo vivo',
   'Everything turned up to the max, in 3D': 'Todos los efectos al máximo, en 3D',
   'Ivory, ink and yellow': 'Marfil, tinta y amarillo',
+  'Edit trackers': 'Editar trackers',
+  'Enter at least one tracker URL.': 'Introduce al menos una URL de tracker.',
+  'Enter the text to replace.': 'Introduce el texto a reemplazar.',
+  '{count} instance changed.|{count} instances changed.':
+    '{count} instancia modificada.|{count} instancias modificadas.',
+  'Tracker URLs, one per line': 'URL de los trackers, una por línea',
+  'Only the first URL is used for announces.': 'Solo se usa la primera URL para los anuncios.',
+  'Replace a part of the tracker URLs of {count} selected instance, such as a passkey.|Replace a part of the tracker URLs of {count} selected instances, such as a passkey.':
+    'Reemplazar una parte de las URL de trackers de {count} instancia seleccionada, por ejemplo un passkey.|Reemplazar una parte de las URL de trackers de {count} instancias seleccionadas, por ejemplo un passkey.',
+  'Text to find': 'Texto a buscar',
+  'Replace with': 'Reemplazar por',
+  'Used from the next planned announce: nothing is sent to the trackers now.':
+    'Se usa desde el próximo anuncio previsto: ahora no se envía nada a los trackers.',
+  'Also change the torrent file, if it is in the watch folder':
+    'Modificar también el archivo torrent, si está en la carpeta vigilada',
+  'Trackers changed.': 'Trackers modificados.',
+  'No torrent file of this instance in the watch folder.':
+    'Ningún archivo torrent de esta instancia en la carpeta vigilada.',
+  'Torrent file not changed: {error}': 'Archivo torrent no modificado: {error}',
+  '{count} torrent file changed.|{count} torrent files changed.':
+    '{count} archivo torrent modificado.|{count} archivos torrent modificados.',
 };

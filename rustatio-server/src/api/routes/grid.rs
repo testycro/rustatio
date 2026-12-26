@@ -19,6 +19,7 @@ use crate::services::events::{EventBroadcaster, InstanceEvent};
 use crate::services::persistence::InstanceSource;
 use crate::services::InstanceBuildContext;
 use crate::services::InstanceLifecycle;
+use crate::services::TrackerEdit;
 
 #[derive(Deserialize)]
 pub struct GridIdsRequest {
@@ -575,6 +576,71 @@ pub async fn grid_bulk_update_configs(
     ApiSuccess::response(GridActionResponse { succeeded, failed })
 }
 
+#[derive(Deserialize)]
+pub struct ReplaceTrackerRequest {
+    pub ids: Vec<String>,
+    pub find: String,
+    pub replace: String,
+    /// Also change the torrent files of the watch folder
+    #[serde(default)]
+    pub update_files: bool,
+}
+
+#[derive(Serialize)]
+pub struct TrackerEditResponse {
+    pub succeeded: Vec<String>,
+    pub failed: Vec<GridActionError>,
+    pub files: usize,
+    pub file_errors: Vec<String>,
+}
+
+impl From<TrackerEdit> for TrackerEditResponse {
+    fn from(edit: TrackerEdit) -> Self {
+        let failed =
+            edit.failed.into_iter().map(|(id, error)| GridActionError { id, error }).collect();
+        Self { succeeded: edit.succeeded, failed, files: edit.files, file_errors: edit.file_errors }
+    }
+}
+
+pub async fn grid_replace_tracker(
+    State(state): State<ServerState>,
+    Json(request): Json<ReplaceTrackerRequest>,
+) -> Response {
+    let result = state
+        .app
+        .edit_trackers(&request.ids, request.update_files, |torrent| {
+            torrent.with_tracker_replaced(&request.find, &request.replace)
+        })
+        .await;
+    ApiSuccess::response(TrackerEditResponse::from(result))
+}
+
+#[derive(Deserialize)]
+pub struct SetTrackersRequest {
+    pub trackers: Vec<String>,
+    /// Also change the torrent file of the watch folder
+    #[serde(default)]
+    pub update_files: bool,
+}
+
+pub async fn set_instance_trackers(
+    State(state): State<ServerState>,
+    Path(id): Path<String>,
+    Json(request): Json<SetTrackersRequest>,
+) -> Response {
+    let mut result = state
+        .app
+        .edit_trackers(std::slice::from_ref(&id), request.update_files, |torrent| {
+            torrent.with_trackers(&request.trackers).map(Some)
+        })
+        .await;
+
+    match result.failed.pop() {
+        Some((_, error)) => ApiError::response(StatusCode::BAD_REQUEST, error),
+        None => ApiSuccess::response(TrackerEditResponse::from(result)),
+    }
+}
+
 enum GridAction {
     Pause,
     Resume,
@@ -629,6 +695,8 @@ pub fn router() -> Router<ServerState> {
         .route("/grid/update-config", post(grid_update_config))
         .route("/grid/bulk-update-configs", post(grid_bulk_update_configs))
         .route("/grid/tag", post(grid_tag))
+        .route("/grid/replace-tracker", post(grid_replace_tracker))
+        .route("/instances/{id}/trackers", put(set_instance_trackers))
         .route("/instances/summary", get(list_summaries))
         .route("/instances/{id}/tags", put(set_instance_tags))
 }

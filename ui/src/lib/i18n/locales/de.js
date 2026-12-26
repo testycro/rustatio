@@ -1276,4 +1276,25 @@ export default {
   'Slate and bright yellow': 'Schiefer und leuchtendes Gelb',
   'Everything turned up to the max, in 3D': 'Alle Effekte voll aufgedreht, in 3D',
   'Ivory, ink and yellow': 'Elfenbein, Tinte und Gelb',
+  'Edit trackers': 'Tracker bearbeiten',
+  'Enter at least one tracker URL.': 'Gib mindestens eine Tracker-URL ein.',
+  'Enter the text to replace.': 'Gib den zu ersetzenden Text ein.',
+  '{count} instance changed.|{count} instances changed.':
+    '{count} Instanz geändert.|{count} Instanzen geändert.',
+  'Tracker URLs, one per line': 'Tracker-URLs, eine pro Zeile',
+  'Only the first URL is used for announces.': 'Nur die erste URL wird für Announces verwendet.',
+  'Replace a part of the tracker URLs of {count} selected instance, such as a passkey.|Replace a part of the tracker URLs of {count} selected instances, such as a passkey.':
+    'Einen Teil der Tracker-URLs von {count} ausgewählten Instanz ersetzen, z. B. einen Passkey.|Einen Teil der Tracker-URLs von {count} ausgewählten Instanzen ersetzen, z. B. einen Passkey.',
+  'Text to find': 'Zu suchender Text',
+  'Replace with': 'Ersetzen durch',
+  'Used from the next planned announce: nothing is sent to the trackers now.':
+    'Gilt ab dem nächsten geplanten Announce: Jetzt wird nichts an die Tracker gesendet.',
+  'Also change the torrent file, if it is in the watch folder':
+    'Auch die Torrent-Datei ändern, wenn sie im überwachten Ordner liegt',
+  'Trackers changed.': 'Tracker geändert.',
+  'No torrent file of this instance in the watch folder.':
+    'Keine Torrent-Datei dieser Instanz im überwachten Ordner.',
+  'Torrent file not changed: {error}': 'Torrent-Datei nicht geändert: {error}',
+  '{count} torrent file changed.|{count} torrent files changed.':
+    '{count} Torrent-Datei geändert.|{count} Torrent-Dateien geändert.',
 };

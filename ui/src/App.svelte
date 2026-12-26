@@ -49,6 +49,7 @@
   import Button from './lib/components/ui/button.svelte';
   import ConfirmDialog from './components/common/ConfirmDialog.svelte';
   import GridView from './components/grid/GridView.svelte';
+  import TrackerEditDialog from './components/grid/TrackerEditDialog.svelte';
   import WatchView from './components/watch/WatchView.svelte';
   import DaemonView from './components/daemon/DaemonView.svelte';
   import StatsView from './components/stats/StatsView.svelte';
@@ -784,6 +785,8 @@
       cancelAnimationFrame(logRafId);
     }
   });
+
+  let trackerDialogOpen = $state(false);
 
   // Select torrent file (called from TorrentSelector with File object)
   async function selectTorrent(file) {
@@ -1780,6 +1783,11 @@
           {pauseFaking}
           {resumeFaking}
           {manualUpdate}
+          editTrackers={() => (trackerDialogOpen = true)}
+        />
+        <TrackerEditDialog
+          bind:isOpen={trackerDialogOpen}
+          ids={$activeInstance ? [$activeInstance.id] : []}
         />
         <div class="min-h-0 flex-1 overflow-y-auto p-3">
           <div class="max-w-7xl mx-auto">

@@ -25,6 +25,7 @@
     AlertTriangle,
     Maximize2,
     Square,
+    Radio,
   } from '@lucide/svelte';
 
   let { data = [], oncontextaction = () => {} } = $props();
@@ -103,6 +104,12 @@
       id: 'edit',
       label: t('Open detail'),
       icon: Pencil,
+      color: 'text-foreground',
+    });
+    items.push({
+      id: 'trackers',
+      label: t('Edit trackers'),
+      icon: Radio,
       color: 'text-foreground',
     });
     items.push({

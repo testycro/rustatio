@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 
 use crate::logging::log_and_emit;
-use crate::state::{AppState, FakerInstance, InstanceInfo};
+use crate::state::{AppState, FakerInstance, InstanceInfo, TrackerEditResponse};
 
 #[tauri::command]
 pub async fn create_instance(state: State<'_, AppState>, app: AppHandle) -> Result<u32, String> {
@@ -249,4 +249,19 @@ pub async fn get_instance_summary(
     let instance =
         fakers.get(&instance_id).ok_or_else(|| format!("Instance {instance_id} not found"))?;
     Ok((*instance.summary).clone())
+}
+
+#[tauri::command]
+pub async fn set_instance_trackers(
+    instance_id: u32,
+    trackers: Vec<String>,
+    update_files: bool,
+    state: State<'_, AppState>,
+) -> Result<TrackerEditResponse, String> {
+    let mut result = state
+        .edit_trackers(vec![instance_id], update_files, |torrent| {
+            torrent.with_trackers(&trackers).map(Some)
+        })
+        .await?;
+    result.failed.pop().map_or(Ok(result), |failure| Err(failure.error))
 }
