@@ -46,6 +46,8 @@ pub trait WatchEngine: Send + Sync {
         info_hash: &[u8; 20],
         source: InstanceSource,
     ) -> Result<(), String>;
+    /// The private flag read in the file of an instance, unknown for those saved by older versions
+    async fn learn_private(&self, _info_hash: &[u8; 20], _private: Option<bool>) {}
     async fn default_config(&self) -> Option<rustatio_core::FakerConfig>;
     fn next_instance_id(&self) -> String;
 }
@@ -603,6 +605,8 @@ async fn process_torrent_file<E: WatchEngine>(
                     tracing::warn!("Failed to update instance source: {}", e);
                 }
             }
+
+            context.engine.learn_private(&info_hash, torrent.private).await;
 
             let canonical_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
             if let Ok(relative) = relative_watch_path(context.watch_dir, &canonical_path) {

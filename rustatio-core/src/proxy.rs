@@ -15,6 +15,48 @@ pub struct ProxySettings {
     pub password: Option<String>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+mod in_use {
+    use super::ProxySettings;
+    use std::sync::LazyLock;
+    use tokio::sync::watch;
+
+    static CONFIGURED: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::channel(false).0);
+    static ENVIRONMENT: LazyLock<bool> = LazyLock::new(|| {
+        // The tests do not depend on the machine they run on
+        if cfg!(test) {
+            return false;
+        }
+        ["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "all_proxy", "https_proxy", "http_proxy"]
+            .iter()
+            .any(|name| std::env::var(name).is_ok_and(|proxy| !proxy.trim().is_empty()))
+    });
+
+    /// To call with the settings that the tracker traffic uses from now on
+    pub fn set_in_use(settings: &ProxySettings) {
+        CONFIGURED.send_replace(settings.is_configured());
+    }
+
+    /// Whether a proxy is set in the settings
+    pub fn is_set() -> bool {
+        *CONFIGURED.borrow()
+    }
+
+    /// Whether the tracker traffic goes through a proxy, from the settings or the environment.
+    /// What cannot go through it must not be sent: it would show the real address.
+    pub fn in_use() -> bool {
+        is_set() || *ENVIRONMENT
+    }
+
+    /// Told when a proxy is set or removed
+    pub fn changes() -> watch::Receiver<bool> {
+        CONFIGURED.subscribe()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use in_use::{changes, in_use, is_set, set_in_use};
+
 impl ProxySettings {
     /// Whether a usable proxy is configured.
     pub fn is_configured(&self) -> bool {

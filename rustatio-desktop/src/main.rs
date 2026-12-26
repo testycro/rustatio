@@ -287,6 +287,7 @@ fn main() {
     let saved_default_preset_settings = saved_state.default_preset_settings.clone();
     let saved_watch_settings = saved_state.watch_settings;
     let saved_proxy_settings = saved_state.proxy_settings;
+    let saved_peer_sharing = saved_state.peer_sharing;
     let saved_daemon_settings = saved_state.daemon_settings;
 
     // Client definitions are stored next to default_config in the state file
@@ -310,6 +311,7 @@ fn main() {
     if let Some(settings) = saved_proxy_settings {
         match rustatio_core::proxy::build_client(Some(&settings)) {
             Ok(client) => {
+                rustatio_core::proxy::set_in_use(&settings);
                 initial_http_client = client;
                 initial_proxy_settings = Some(settings);
             }
@@ -323,6 +325,7 @@ fn main() {
         config: Arc::new(RwLock::new(config)),
         http_client: Arc::new(RwLock::new(initial_http_client)),
         proxy_settings: Arc::new(RwLock::new(initial_proxy_settings)),
+        peer_sharing: Arc::new(RwLock::new(saved_peer_sharing)),
         watch: Arc::new(RwLock::new(None)),
         default_config: Arc::new(RwLock::new(saved_default_config)),
         default_preset_settings: Arc::new(RwLock::new(saved_default_preset_settings)),
@@ -375,6 +378,8 @@ fn main() {
             commands::get_network_status,
             commands::get_proxy_settings,
             commands::set_proxy_settings,
+            commands::get_peer_sharing,
+            commands::set_peer_sharing,
             commands::test_proxy,
             commands::write_file,
             commands::set_log_level,

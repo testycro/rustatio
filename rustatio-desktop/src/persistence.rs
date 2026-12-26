@@ -1,6 +1,7 @@
 use crate::data_dir;
 use rustatio_core::{
-    AppConfig, ClientDefinition, FakerConfig, FakerState, ProxySettings, TorrentSummary,
+    AppConfig, ClientDefinition, FakerConfig, FakerState, PeerSharing, ProxySettings,
+    TorrentSummary,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -44,6 +45,8 @@ pub struct PersistedState {
     pub watch_settings: Option<WatchSettings>,
     #[serde(default)]
     pub proxy_settings: Option<ProxySettings>,
+    #[serde(default, skip_serializing_if = "PeerSharing::is_off")]
+    pub peer_sharing: PeerSharing,
     /// Options of the embedded admin daemon (see [`DaemonSettings`]).
     #[serde(default)]
     pub daemon_settings: Option<DaemonSettings>,
@@ -73,6 +76,7 @@ impl PersistedState {
             clients: None,
             watch_settings: None,
             proxy_settings: None,
+            peer_sharing: PeerSharing::default(),
             daemon_settings: None,
             version: 1,
         }

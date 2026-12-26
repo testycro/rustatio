@@ -1294,4 +1294,21 @@ export default {
   'Torrent file not changed: {error}': 'Archivo torrent no modificado: {error}',
   '{count} torrent file changed.|{count} torrent files changed.':
     '{count} archivo torrent modificado.|{count} archivos torrent modificados.',
+  'Peer sharing': 'Compartir peers',
+  'Exchange peers (PEX)': 'Intercambiar peers (PEX)',
+  'Peers that connect to you receive the addresses of the other peers given by the tracker, and find more people.':
+    'Los peers que se conectan a ti reciben las direcciones de los otros peers dadas por el tracker, y encuentran a más gente.',
+  'Relay the DHT': 'Retransmitir la DHT',
+  'Helps the shared directory of public torrents: answers the searches of other clients. Your own torrents are never announced there.':
+    'Ayuda al directorio compartido de torrents públicos: responde a las búsquedas de otros clientes. Tus propios torrents nunca se anuncian allí.',
+  'Private torrents are not excluded from PEX.': 'Los torrents privados no están excluidos de PEX.',
+  'Private trackers forbid sharing their peers this way: PEX gives the addresses of their members to anyone who connects, and can get you banned.':
+    'Los trackers privados prohíben compartir así sus peers: PEX da las direcciones de sus miembros a cualquiera que se conecte, y puede hacer que te expulsen.',
+  'The DHT makes your IP address public: use a VPN. It does not start when a proxy is set, because it cannot go through it.':
+    'La DHT hace pública tu dirección IP: usa una VPN. No se inicia si hay un proxy configurado, porque no puede pasar por él.',
+  'Works while a torrent is running, on its port: TCP must be open for PEX, UDP for the DHT.':
+    'Activo mientras un torrent funciona, en su puerto: el TCP debe estar abierto para PEX, el UDP para la DHT.',
+  'Announce to every tracker of the list': 'Anunciarse a todos los trackers de la lista',
+  'Brings together by PEX the peers of all the trackers of a public torrent, not only of the first one. Private torrents are left out. udp:// trackers are not contacted when a proxy is set.':
+    'Reúne por PEX los peers de todos los trackers de un torrent público, no solo del primero. Los torrents privados quedan excluidos. Los trackers udp:// no se contactan si hay un proxy configurado.',
 };

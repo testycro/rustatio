@@ -1,6 +1,6 @@
 use crate::persistence::WatchSettings;
 use crate::state::{now_secs, AppState, FakerInstance};
-use rustatio_core::{FakerConfig, FakerState, RatioFaker, RatioFakerHandle};
+use rustatio_core::{FakerConfig, FakerState, RatioFaker, RatioFakerHandle, TorrentInfo};
 use rustatio_watch::{
     EngineConfig, InstanceSource, InstanceState, NewInstance, WatchEngine, WatchService,
 };
@@ -150,6 +150,17 @@ impl WatchEngine for DesktopWatchEngine {
 
         instance.source = source;
         Ok(())
+    }
+
+    async fn learn_private(&self, info_hash: &[u8; 20], private: Option<bool>) {
+        let mut fakers = self.state.fakers.write().await;
+        for instance in fakers.values_mut() {
+            if instance.summary.info_hash == *info_hash && instance.torrent.private.is_none() {
+                instance.torrent = Arc::new(TorrentInfo { private, ..(*instance.torrent).clone() });
+                instance.summary = Arc::new(instance.torrent.summary());
+                instance.faker.set_torrent(Arc::clone(&instance.torrent)).await;
+            }
+        }
     }
 
     async fn default_config(&self) -> Option<FakerConfig> {

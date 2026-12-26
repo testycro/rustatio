@@ -214,6 +214,17 @@ impl WatchEngine for ServerWatchEngine {
         self.state.update_instance_source_by_info_hash(info_hash, mapped).await
     }
 
+    async fn learn_private(&self, info_hash: &[u8; 20], private: Option<bool>) {
+        let mut instances = self.state.instances.write().await;
+        for instance in instances.values_mut() {
+            if instance.summary.info_hash == *info_hash && instance.torrent.private.is_none() {
+                instance.torrent = Arc::new(TorrentInfo { private, ..(*instance.torrent).clone() });
+                instance.summary = Arc::new(instance.torrent.summary());
+                instance.faker.set_torrent(Arc::clone(&instance.torrent)).await;
+            }
+        }
+    }
+
     async fn default_config(&self) -> Option<rustatio_core::FakerConfig> {
         Some(self.state.get_effective_default_config().await)
     }

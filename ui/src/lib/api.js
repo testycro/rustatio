@@ -667,6 +667,13 @@ const serverApi = {
       body: JSON.stringify(settings),
     });
   },
+  getPeerSharing: async () => serverFetch('/network/peer-sharing', { method: 'GET' }),
+  setPeerSharing: async sharing => {
+    await serverFetch('/network/peer-sharing', {
+      method: 'PUT',
+      body: JSON.stringify(sharing),
+    });
+  },
   testProxy: async settings => {
     return serverFetch('/network/proxy/test', {
       method: 'POST',
@@ -1109,6 +1116,14 @@ const tauriApi = {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('set_proxy_settings', { settings });
   },
+  getPeerSharing: async () => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('get_peer_sharing');
+  },
+  setPeerSharing: async sharing => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('set_peer_sharing', { sharing });
+  },
   testProxy: async settings => {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('test_proxy', { settings });
@@ -1354,6 +1369,9 @@ const wasmApi = {
   // Proxy settings are not available in WASM/browser mode
   getProxySettings: async () => null,
   setProxySettings: async () => {},
+  // A browser cannot accept connections from peers
+  getPeerSharing: async () => null,
+  setPeerSharing: async () => {},
   testProxy: async () => null,
   getConfig: () => {
     const stored = localStorage.getItem('rustatio-config');

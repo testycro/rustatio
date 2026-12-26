@@ -1,7 +1,7 @@
 use rustatio_core::{
     primary_tracker_host, FakerConfig, FakerState, FakerStats, InstanceSummary,
-    PeerListenerService, PeerListenerStatus, ProxySettings, RatioFakerHandle, TorrentInfo,
-    TorrentSummary,
+    PeerListenerService, PeerListenerStatus, PeerSharing, ProxySettings, RatioFakerHandle,
+    TorrentInfo, TorrentSummary,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
@@ -110,6 +110,7 @@ pub struct AppState {
     pub config: Arc<RwLock<rustatio_core::AppConfig>>,
     pub http_client: Arc<RwLock<rustatio_core::reqwest::Client>>,
     pub proxy_settings: Arc<RwLock<Option<ProxySettings>>>,
+    pub peer_sharing: Arc<RwLock<PeerSharing>>,
     pub watch: Arc<RwLock<Option<crate::watch::DesktopWatchService>>>,
     pub default_config: Arc<RwLock<Option<FakerConfig>>>,
     pub default_preset_settings: Arc<RwLock<Option<rustatio_core::PresetSettings>>>,
@@ -130,7 +131,27 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub async fn peer_sharing(&self) -> PeerSharing {
+        *self.peer_sharing.read().await
+    }
+
+    /// Save the peer sharing options (PEX, DHT) and apply them at once.
+    pub async fn set_peer_sharing(&self, sharing: PeerSharing) -> Result<(), String> {
+        let sharing = sharing.normalized();
+        let previous = std::mem::replace(&mut *self.peer_sharing.write().await, sharing);
+        if let Err(err) = self.save_state().await {
+            *self.peer_sharing.write().await = previous;
+            return Err(err);
+        }
+        let listener = self.peer_listener.read().await.clone();
+        if let Some(listener) = listener {
+            listener.lock().await.set_sharing(sharing);
+        }
+        Ok(())
+    }
+
     pub async fn attach_peer_listener(&self, listener: PeerListenerHandle) {
+        listener.lock().await.set_sharing(self.peer_sharing().await);
         *self.peer_listener.write().await = Some(listener);
         self.refresh_peer_listener_port().await;
     }
@@ -169,6 +190,7 @@ impl AppState {
             return Err(err);
         }
 
+        rustatio_core::proxy::set_in_use(&self.proxy_settings().await);
         *self.http_client.write().await = client.clone();
         self.apply_http_client(client).await;
 
@@ -274,6 +296,7 @@ impl AppState {
         let default_preset_settings = self.default_preset_settings.read().await.clone();
         let watch_settings = self.watch_settings.read().await.clone();
         let proxy_settings = self.proxy_settings.read().await.clone();
+        let peer_sharing = self.peer_sharing().await;
         let daemon_settings = self.daemon_settings.read().await.clone();
 
         PersistedState {
@@ -284,6 +307,7 @@ impl AppState {
             clients: Some(rustatio_core::client_definitions()),
             watch_settings,
             proxy_settings,
+            peer_sharing,
             daemon_settings,
             version: 1,
         }
@@ -328,6 +352,7 @@ impl AppState {
         let default_preset_settings = self.default_preset_settings.blocking_read().clone();
         let watch_settings = self.watch_settings.blocking_read().clone();
         let proxy_settings = self.proxy_settings.blocking_read().clone();
+        let peer_sharing = *self.peer_sharing.blocking_read();
         let daemon_settings = self.daemon_settings.blocking_read().clone();
 
         PersistedState {
@@ -338,6 +363,7 @@ impl AppState {
             clients: Some(rustatio_core::client_definitions()),
             watch_settings,
             proxy_settings,
+            peer_sharing,
             daemon_settings,
             version: 1,
         }
@@ -569,6 +595,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         }
@@ -581,6 +608,7 @@ mod tests {
             config: Arc::new(RwLock::new(AppConfig::default())),
             http_client: Arc::new(RwLock::new(rustatio_core::reqwest::Client::new())),
             proxy_settings: Arc::new(RwLock::new(None)),
+            peer_sharing: Arc::default(),
             watch: Arc::new(RwLock::new(None)),
             default_config: Arc::new(RwLock::new(None)),
             default_preset_settings: Arc::new(RwLock::new(None)),

@@ -15,7 +15,7 @@ use crate::api::{
     ServerState,
 };
 use crate::services::GluetunAuth;
-use rustatio_core::ProxySettings;
+use rustatio_core::{PeerSharing, ProxySettings};
 
 #[derive(Serialize, ToSchema)]
 pub struct NetworkStatus {
@@ -169,6 +169,21 @@ pub fn router() -> Router<ServerState> {
         .route("/network/status", get(get_network_status))
         .route("/network/proxy", get(get_proxy).put(set_proxy))
         .route("/network/proxy/test", post(test_proxy))
+        .route("/network/peer-sharing", get(get_peer_sharing).put(set_peer_sharing))
+}
+
+pub async fn get_peer_sharing(State(state): State<ServerState>) -> Response {
+    ApiSuccess::response(state.app.peer_sharing().await)
+}
+
+pub async fn set_peer_sharing(
+    State(state): State<ServerState>,
+    Json(sharing): Json<PeerSharing>,
+) -> Response {
+    match state.app.set_peer_sharing(sharing).await {
+        Ok(()) => ApiSuccess::response(EmptyData {}),
+        Err(e) => ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
 }
 
 #[derive(Serialize, ToSchema)]

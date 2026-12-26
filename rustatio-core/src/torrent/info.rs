@@ -56,6 +56,8 @@ pub const MAX_TEXT_CHARS: usize = 4096;
 pub const MAX_TRACKER_URL_LEN: usize = 2048;
 /// Most tracker URLs kept from `announce-list` (each one is announced to).
 pub const MAX_TRACKERS: usize = 128;
+/// Trackers announced to in addition to the first one
+const MAX_EXTRA_TRACKERS: usize = 20;
 
 /// Unicode bidirectional controls, used to make a name read differently than it is.
 const fn is_bidi_control(ch: char) -> bool {
@@ -97,6 +99,10 @@ pub fn sanitize_tracker_url(raw: &str) -> Option<String> {
         return None;
     }
     Some(url.to_string())
+}
+
+fn is_private(info: &BencodeDict) -> bool {
+    bencode::get_int(info, "private").is_ok_and(|private| private == 1)
 }
 
 fn invalid_tracker(url: &str) -> String {
@@ -237,6 +243,10 @@ pub struct TorrentInfo {
     /// Is this a single-file or multi-file torrent
     pub is_single_file: bool,
 
+    /// Only its trackers may give its peers (BEP 27). `None` for a torrent saved before this was read
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
+
     /// Number of files in the torrent
     #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub file_count: usize,
@@ -274,6 +284,10 @@ pub struct TorrentSummary {
     pub created_by: Option<String>,
     /// Is this a single-file or multi-file torrent
     pub is_single_file: bool,
+
+    /// Only its trackers may give its peers (BEP 27). `None` for a torrent saved before this was read
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
     /// Number of files (multi-file torrents)
     #[serde(default)]
     pub file_count: usize,
@@ -423,6 +437,7 @@ impl TorrentInfo {
             comment,
             created_by,
             is_single_file,
+            private: Some(is_private(info_dict)),
             file_count,
             files,
         })
@@ -450,6 +465,29 @@ impl TorrentInfo {
         }
 
         urls.into_iter().collect::<std::collections::HashSet<_>>().into_iter().collect()
+    }
+
+    /// The trackers of the list after the one that is always used, each server once. Empty unless
+    /// the torrent is known to be public.
+    pub fn extra_trackers(&self) -> Vec<String> {
+        if self.private != Some(false) {
+            return Vec::new();
+        }
+        let server = |url: &str| {
+            let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+            rest.split(['/', '?', '#']).next().unwrap_or_default().to_ascii_lowercase()
+        };
+        let mut servers = vec![server(&self.announce)];
+        let mut urls = Vec::new();
+        for url in self.announce_list.iter().flatten().flatten() {
+            let server = server(url);
+            if !servers.contains(&server) {
+                servers.push(server);
+                urls.push(url.clone());
+            }
+        }
+        urls.truncate(MAX_EXTRA_TRACKERS);
+        urls
     }
 
     /// The same torrent announcing to other trackers, one tier each. The first URL is the one
@@ -560,6 +598,7 @@ impl TorrentInfo {
             comment: self.comment.clone(),
             created_by: self.created_by.clone(),
             is_single_file: self.is_single_file,
+            private: self.private,
             file_count,
         }
     }
@@ -601,6 +640,7 @@ impl TorrentSummary {
             comment,
             created_by,
             is_single_file,
+            private: Some(is_private(info_dict)),
             file_count,
         })
     }
@@ -699,6 +739,7 @@ impl TorrentSummary {
             comment: self.comment.clone(),
             created_by: self.created_by.clone(),
             is_single_file: self.is_single_file,
+            private: self.private,
             file_count: self.file_count,
             files: Vec::new(),
         }
@@ -853,6 +894,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: vec![],
         };
@@ -1394,5 +1436,41 @@ mod tests {
         let other = TorrentInfo { info_hash: [1; 20], ..torrent };
         assert!(other.write_trackers(data).is_err());
         assert!(other.write_trackers(b"nope").is_err());
+    }
+
+    #[test]
+    fn extra_trackers_are_those_of_public_torrents() {
+        let mut torrent = TorrentInfo {
+            announce: "http://a.test/announce".into(),
+            announce_list: Some(vec![
+                vec!["http://a.test/announce".into(), "udp://b.test:80/announce".into()],
+                vec!["http://B.test:80/announce".into(), "https://c.test/announce".into()],
+            ]),
+            ..Default::default()
+        };
+        assert_eq!(torrent.extra_trackers(), Vec::<String>::new(), "unknown");
+        torrent.private = Some(true);
+        assert_eq!(torrent.extra_trackers(), Vec::<String>::new());
+        torrent.private = Some(false);
+        assert_eq!(
+            torrent.extra_trackers(),
+            ["udp://b.test:80/announce", "https://c.test/announce"]
+        );
+
+        let data = |private: &str| {
+            format!(
+                "d8:announce8:http://a4:infod6:lengthi5e4:name1:x12:piece lengthi5e\
+6:pieces20:aaaaaaaaaaaaaaaaaaaa{private}ee"
+            )
+        };
+        let read = |private: &str| {
+            let data = data(private);
+            let info = TorrentInfo::from_bytes(data.as_bytes()).ok().and_then(|t| t.private);
+            let summary = TorrentSummary::from_bytes(data.as_bytes()).ok().and_then(|t| t.private);
+            assert_eq!(info, summary);
+            info
+        };
+        assert_eq!(read("7:privatei1e"), Some(true));
+        assert_eq!(read(""), Some(false));
     }
 }

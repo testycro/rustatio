@@ -1273,4 +1273,21 @@ export default {
   'Torrent file not changed: {error}': 'Торрент-файл не изменён: {error}',
   '{count} torrent file changed.|{count} torrent files changed.':
     'Изменён {count} торрент-файл.|Изменено {count} торрент-файла.|Изменено {count} торрент-файлов.',
+  'Peer sharing': 'Обмен пирами',
+  'Exchange peers (PEX)': 'Обмениваться пирами (PEX)',
+  'Peers that connect to you receive the addresses of the other peers given by the tracker, and find more people.':
+    'Пиры, которые подключаются к вам, получают адреса других пиров от трекера и находят больше участников.',
+  'Relay the DHT': 'Ретранслировать DHT',
+  'Helps the shared directory of public torrents: answers the searches of other clients. Your own torrents are never announced there.':
+    'Помогает общему каталогу публичных торрентов: отвечает на поиски других клиентов. Ваши торренты там никогда не анонсируются.',
+  'Private torrents are not excluded from PEX.': 'Приватные торренты не исключены из PEX.',
+  'Private trackers forbid sharing their peers this way: PEX gives the addresses of their members to anyone who connects, and can get you banned.':
+    'Приватные трекеры запрещают так делиться пирами: PEX передаёт адреса их участников всем, кто подключается, и вас могут забанить.',
+  'The DHT makes your IP address public: use a VPN. It does not start when a proxy is set, because it cannot go through it.':
+    'DHT делает ваш IP-адрес публичным: используйте VPN. Он не запускается, если задан прокси, так как не может идти через него.',
+  'Works while a torrent is running, on its port: TCP must be open for PEX, UDP for the DHT.':
+    'Работает, пока запущен торрент, на его порту: для PEX должен быть открыт TCP, для DHT — UDP.',
+  'Announce to every tracker of the list': 'Анонсироваться на всех трекерах списка',
+  'Brings together by PEX the peers of all the trackers of a public torrent, not only of the first one. Private torrents are left out. udp:// trackers are not contacted when a proxy is set.':
+    'Объединяет через PEX пиров всех трекеров публичного торрента, а не только первого. Приватные торренты исключены. К трекерам udp:// нет обращений, если задан прокси.',
 };

@@ -1,9 +1,15 @@
+#[cfg(not(target_arch = "wasm32"))]
+mod all_trackers;
 pub mod config;
+#[cfg(not(target_arch = "wasm32"))]
+mod dht;
 pub mod faker;
 pub mod grid;
 pub mod logger;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod peer_listener;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod peer_sharing;
 pub mod protocol;
 pub mod proxy;
 pub mod torrent;
@@ -22,6 +28,8 @@ pub use faker::{
 pub use grid::{primary_tracker_host, GridImportSettings, GridMode, InstanceSummary};
 #[cfg(not(target_arch = "wasm32"))]
 pub use peer_listener::{PeerCatalog, PeerListenerService, PeerListenerStatus, PeerLookup};
+#[cfg(not(target_arch = "wasm32"))]
+pub use peer_sharing::PeerSharing;
 pub use proxy::ProxySettings;
 pub use torrent::{
     builtin_client_definitions, client_definition, client_definitions, default_client_definition,

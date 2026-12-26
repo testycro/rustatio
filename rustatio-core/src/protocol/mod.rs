@@ -2,6 +2,8 @@ pub mod bencode;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod peer;
 pub mod tracker;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod udp_tracker;
 
 // Re-export common types
 pub use bencode::BencodeError;

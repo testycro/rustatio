@@ -1,4 +1,4 @@
-use rustatio_core::ProxySettings;
+use rustatio_core::{PeerSharing, ProxySettings};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use tauri::{Manager, State};
@@ -140,4 +140,19 @@ pub async fn test_proxy(settings: ProxySettings) -> Result<ProxyTestResponse, St
     let proxy = settings.is_configured().then_some(&settings);
     let ip = rustatio_core::proxy::fetch_public_ip(proxy).await?;
     Ok(ProxyTestResponse { ip })
+}
+
+#[tauri::command]
+pub async fn get_peer_sharing(
+    state: State<'_, crate::state::AppState>,
+) -> Result<PeerSharing, String> {
+    Ok(state.peer_sharing().await)
+}
+
+#[tauri::command]
+pub async fn set_peer_sharing(
+    sharing: PeerSharing,
+    state: State<'_, crate::state::AppState>,
+) -> Result<(), String> {
+    state.set_peer_sharing(sharing).await
 }

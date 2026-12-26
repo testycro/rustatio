@@ -69,6 +69,8 @@
   } from '$lib/presets/presetClientCheck.js';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import ImportanceBadge from '../common/ImportanceBadge.svelte';
+  import PeerSharingSettings from './PeerSharingSettings.svelte';
+  import { quickClicks } from '$lib/core/quickClicks.js';
   import { DETECTION_TIPS } from '$lib/stats/detectionTips.js';
   import { getClientCatalog, setClientCatalog } from '$lib/clients/clientCatalog.js';
 
@@ -102,6 +104,18 @@
 
   // Tab state
   let activeTab = $state('general');
+
+  // The peer sharing options are hidden until ten quick clicks on the level of the VPN tip, and
+  // again after ten others
+  const PEER_SHARING_KEY = 'rustatio-peer-sharing-unlocked';
+  let peerSharingUnlocked = $state(localStorage.getItem(PEER_SHARING_KEY) === 'true');
+  const countSecretClick = quickClicks(10, () => {
+    if (getRunMode() === 'wasm') return;
+    peerSharingUnlocked = !peerSharingUnlocked;
+    if (peerSharingUnlocked) localStorage.setItem(PEER_SHARING_KEY, 'true');
+    else localStorage.removeItem(PEER_SHARING_KEY);
+    if (peerSharingUnlocked) activeTab = 'general';
+  });
 
   // Log level state (stored in localStorage)
   const LOG_LEVEL_KEY = 'rustatio-log-level';
@@ -945,6 +959,8 @@
               )}
             </p>
           </div>
+
+          <PeerSharingSettings unlocked={peerSharingUnlocked} />
         </div>
       {:else if activeTab === 'connection'}
         <!-- Connection Settings Tab -->
@@ -1383,7 +1399,14 @@
               <div class="flex flex-col gap-2">
                 <div class="flex items-center justify-between gap-3">
                   <h3 class="font-semibold text-foreground">{tip.title}</h3>
-                  <ImportanceBadge importance={tip.importance} class="px-2 py-1 text-xs" />
+                  {#if tip.id === 'vpn'}
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                    <span class="select-none" onclick={countSecretClick}>
+                      <ImportanceBadge importance={tip.importance} class="px-2 py-1 text-xs" />
+                    </span>
+                  {:else}
+                    <ImportanceBadge importance={tip.importance} class="px-2 py-1 text-xs" />
+                  {/if}
                 </div>
                 <p class="text-[0.6875rem] text-muted-foreground">{tip.description}</p>
               </div>

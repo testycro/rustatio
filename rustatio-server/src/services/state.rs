@@ -8,8 +8,8 @@ use super::persistence::{
 use crate::api::guard;
 use rustatio_core::{
     primary_tracker_host, FakerConfig, FakerState, FakerStats, InstanceSummary,
-    PeerListenerService, PeerListenerStatus, PostStopAction, ProxySettings, RatioFaker,
-    RatioFakerHandle, TorrentInfo, TorrentSummary,
+    PeerListenerService, PeerListenerStatus, PeerSharing, PostStopAction, ProxySettings,
+    RatioFaker, RatioFakerHandle, TorrentInfo, TorrentSummary,
 };
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -36,6 +36,7 @@ pub struct AppState {
     custom_presets: Arc<RwLock<Vec<CustomPreset>>>,
     http_client: Arc<RwLock<reqwest::Client>>,
     proxy_settings: Arc<RwLock<Option<ProxySettings>>>,
+    peer_sharing: Arc<RwLock<PeerSharing>>,
     forwarded_port: Arc<AtomicU16>,
     server_vpn_port_sync: bool,
     peer_listener: Arc<RwLock<Option<PeerListenerHandle>>>,
@@ -160,6 +161,7 @@ impl AppState {
                 rustatio_core::proxy::build_client(None).unwrap_or_default(),
             )),
             proxy_settings: Arc::new(RwLock::new(None)),
+            peer_sharing: Arc::default(),
             forwarded_port: Arc::new(AtomicU16::new(0)),
             server_vpn_port_sync: std::env::var("VPN_PORT_SYNC").is_ok_and(|v| {
                 matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
@@ -214,9 +216,29 @@ impl AppState {
             return Err(err);
         }
 
+        rustatio_core::proxy::set_in_use(&self.proxy_settings().await);
         *self.http_client.write().await = client.clone();
         self.apply_http_client(client).await;
 
+        Ok(())
+    }
+
+    pub async fn peer_sharing(&self) -> PeerSharing {
+        *self.peer_sharing.read().await
+    }
+
+    /// Save the peer sharing options (PEX, DHT) and apply them at once.
+    pub async fn set_peer_sharing(&self, sharing: PeerSharing) -> Result<(), String> {
+        let sharing = sharing.normalized();
+        let previous = std::mem::replace(&mut *self.peer_sharing.write().await, sharing);
+        if let Err(err) = self.save_state().await {
+            *self.peer_sharing.write().await = previous;
+            return Err(err);
+        }
+        let listener = self.peer_listener.read().await.clone();
+        if let Some(listener) = listener {
+            listener.lock().await.set_sharing(sharing);
+        }
         Ok(())
     }
 
@@ -309,6 +331,7 @@ impl AppState {
     }
 
     pub async fn attach_peer_listener(&self, listener: PeerListenerHandle) {
+        listener.lock().await.set_sharing(self.peer_sharing().await);
         *self.peer_listener.write().await = Some(listener);
         self.refresh_peer_listener_port().await;
     }
@@ -511,10 +534,13 @@ impl AppState {
             tracing::info!("Restored watch settings from saved state");
         }
 
+        *self.peer_sharing.write().await = saved.peer_sharing;
+
         if let Some(settings) = saved.proxy_settings.clone() {
             let proxy = settings.is_configured().then_some(&settings);
             match rustatio_core::proxy::build_client(proxy) {
                 Ok(client) => {
+                    rustatio_core::proxy::set_in_use(&settings);
                     *self.http_client.write().await = client;
                     *self.proxy_settings.write().await = Some(settings);
                     tracing::info!("Restored proxy settings from saved state");
@@ -723,6 +749,7 @@ impl AppState {
         let default_preset = self.default_preset.read().await.clone();
         let watch_settings = self.watch_settings.read().await.clone();
         let proxy_settings = self.proxy_settings.read().await.clone();
+        let peer_sharing = self.peer_sharing().await;
         let custom_presets = self.custom_presets.read().await.clone();
 
         let mut persisted = PersistedState {
@@ -732,6 +759,7 @@ impl AppState {
             default_preset,
             watch_settings,
             proxy_settings,
+            peer_sharing,
             custom_presets,
             version: 1,
         };
@@ -1603,6 +1631,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         }

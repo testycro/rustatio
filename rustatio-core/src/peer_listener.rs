@@ -1,8 +1,10 @@
+use crate::peer_sharing::{self, PeerSharing};
 use crate::protocol::PeerHandshake;
 use crate::{log_debug, log_info, log_warn, FakerState, RatioFakerHandle};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -14,6 +16,8 @@ const KEEP_OPEN_DELAY: Duration = Duration::from_secs(2);
 const BIND_RETRY_DELAY: Duration = Duration::from_millis(500);
 /// Max peer connections handled at once; extra connections are dropped.
 const MAX_CONCURRENT_PEERS: usize = 128;
+/// Of these, those kept open to exchange peers: the others are always answered as usual.
+const MAX_PEX_PEERS: usize = 64;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PeerListenerStatus {
@@ -34,15 +38,30 @@ pub type PeerCatalog = HashMap<[u8; 20], Result<Arc<RatioFakerHandle>, String>>;
 pub struct PeerListenerService {
     desired_port_tx: watch::Sender<Option<u16>>,
     status_tx: watch::Sender<PeerListenerStatus>,
+    sharing_tx: watch::Sender<PeerSharing>,
     shutdown_tx: Option<mpsc::Sender<()>>,
     task_handle: Option<tokio::task::JoinHandle<()>>,
+    dht_handle: Option<tokio::task::JoinHandle<()>>,
+    /// Announces to the other trackers, and the way to end them
+    extra_handle: Option<tokio::task::JoinHandle<()>>,
+    closing_tx: watch::Sender<bool>,
 }
 
 impl PeerListenerService {
     pub fn new() -> Self {
         let (desired_port_tx, _) = watch::channel(None);
         let (status_tx, _) = watch::channel(PeerListenerStatus::default());
-        Self { desired_port_tx, status_tx, shutdown_tx: None, task_handle: None }
+        let (sharing_tx, _) = watch::channel(PeerSharing::default());
+        Self {
+            desired_port_tx,
+            status_tx,
+            sharing_tx,
+            shutdown_tx: None,
+            task_handle: None,
+            dht_handle: None,
+            extra_handle: None,
+            closing_tx: watch::channel(false).0,
+        }
     }
 
     pub fn status(&self) -> PeerListenerStatus {
@@ -61,8 +80,16 @@ impl PeerListenerService {
         let (shutdown_tx, shutdown_rx) = mpsc::channel(1);
         let desired_port_rx = self.desired_port_tx.subscribe();
         let status_tx = self.status_tx.clone();
+        let sharing_rx = self.sharing_tx.subscribe();
+        self.dht_handle =
+            Some(tokio::spawn(run_dht_loop(sharing_rx.clone(), status_tx.subscribe())));
+        self.extra_handle = Some(tokio::spawn(crate::all_trackers::run(
+            Arc::clone(&lookup),
+            sharing_rx.clone(),
+            self.closing_tx.subscribe(),
+        )));
         let task = tokio::spawn(async move {
-            run_listener_loop(desired_port_rx, status_tx, lookup, shutdown_rx).await;
+            run_listener_loop(desired_port_rx, status_tx, sharing_rx, lookup, shutdown_rx).await;
         });
 
         self.shutdown_tx = Some(shutdown_tx);
@@ -73,7 +100,19 @@ impl PeerListenerService {
         let _ = self.desired_port_tx.send(port);
     }
 
+    /// Applied at once, also to the connections already open.
+    pub fn set_sharing(&self, sharing: PeerSharing) {
+        self.sharing_tx.send_replace(sharing.normalized());
+    }
+
     pub async fn shutdown(&mut self) {
+        if let Some(handle) = self.dht_handle.take() {
+            handle.abort();
+        }
+        if let Some(handle) = self.extra_handle.take() {
+            self.closing_tx.send_replace(true);
+            let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
+        }
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(()).await;
         }
@@ -89,15 +128,76 @@ impl Default for PeerListenerService {
     }
 }
 
+/// The DHT node, stopped with the task that owns it
+struct DhtTask(Option<tokio::task::JoinHandle<()>>);
+
+impl Drop for DhtTask {
+    fn drop(&mut self) {
+        if let Some(task) = &self.0 {
+            task.abort();
+        }
+    }
+}
+
+/// Keeps the DHT node on the port of the listener while it is enabled. Like the listener, it only
+/// runs while a torrent does.
+async fn run_dht_loop(
+    mut sharing_rx: watch::Receiver<PeerSharing>,
+    mut status_rx: watch::Receiver<PeerListenerStatus>,
+) {
+    let mut proxy_rx = crate::proxy::changes();
+    let mut node = DhtTask(None);
+    let mut refused = false;
+    let mut port = None;
+    loop {
+        let enabled = sharing_rx.borrow().dht;
+        // UDP does not go through the proxy: the node would show the real address
+        let proxy = enabled && crate::proxy::in_use();
+        if proxy && !refused {
+            log_warn!("DHT relay not started: it cannot go through the proxy");
+        }
+        refused = proxy;
+        let wanted = if enabled && !proxy { status_rx.borrow().bound_port } else { None };
+        if port != wanted {
+            if let Some(task) = node.0.take() {
+                task.abort();
+                // Ended: its port is free
+                let _ = task.await;
+                log_info!("DHT relay stopped");
+            }
+            port = wanted;
+            if let Some(port) = wanted {
+                match crate::dht::start(port).await {
+                    Ok(started) => {
+                        log_info!("DHT relay listening on UDP port {}", port);
+                        node.0 = Some(started);
+                    }
+                    Err(e) => log_warn!("DHT relay not started on UDP port {}: {}", port, e),
+                }
+            }
+        }
+        let changed = tokio::select! {
+            changed = sharing_rx.changed() => changed,
+            changed = status_rx.changed() => changed,
+            changed = proxy_rx.changed() => changed,
+        };
+        if changed.is_err() {
+            break;
+        }
+    }
+}
+
 async fn run_listener_loop(
     mut desired_port_rx: watch::Receiver<Option<u16>>,
     status_tx: watch::Sender<PeerListenerStatus>,
+    sharing_rx: watch::Receiver<PeerSharing>,
     lookup: Arc<dyn PeerLookup>,
     mut shutdown_rx: mpsc::Receiver<()>,
 ) {
     let mut bound_port: Option<u16> = None;
     let mut listener: Option<TcpListener> = None;
     let peer_slots = Arc::new(Semaphore::new(MAX_CONCURRENT_PEERS));
+    let pex_slots = Arc::new(Semaphore::new(MAX_PEX_PEERS));
 
     loop {
         let desired = *desired_port_rx.borrow();
@@ -169,9 +269,11 @@ async fn run_listener_loop(
                             Ok((stream, addr)) => {
                                 if let Ok(slot) = Arc::clone(&peer_slots).try_acquire_owned() {
                                     let task_lookup = Arc::clone(&lookup);
+                                    let sharing = sharing_rx.clone();
+                                    let pex_slots = Arc::clone(&pex_slots);
                                     tokio::spawn(async move {
                                         let _slot = slot;
-                                        if let Err(err) = handle_peer(stream, task_lookup.as_ref()).await {
+                                        if let Err(err) = handle_peer(stream, addr.ip(), task_lookup.as_ref(), sharing, &pex_slots).await {
                                             log_debug!("Peer connection from {} closed: {}", addr, err);
                                         }
                                     });
@@ -207,7 +309,13 @@ async fn run_listener_loop(
     }
 }
 
-async fn handle_peer(mut stream: TcpStream, lookup: &dyn PeerLookup) -> Result<(), String> {
+async fn handle_peer(
+    mut stream: TcpStream,
+    from: IpAddr,
+    lookup: &dyn PeerLookup,
+    sharing: watch::Receiver<PeerSharing>,
+    pex_slots: &Semaphore,
+) -> Result<(), String> {
     let mut buf = [0u8; 68];
     tokio::time::timeout(HANDSHAKE_TIMEOUT, stream.read_exact(&mut buf))
         .await
@@ -228,9 +336,15 @@ async fn handle_peer(mut stream: TcpStream, lookup: &dyn PeerLookup) -> Result<(
     }
 
     let peer_id = faker.peer_id_bytes().await.map_err(|e| e.to_string())?;
-    let reply = PeerHandshake::new([0u8; 8], hs.info_hash, peer_id).to_bytes();
+    let wanted = sharing.borrow().pex && peer_sharing::supports_extensions(&hs.reserved);
+    let pex = if wanted { pex_slots.try_acquire().ok() } else { None };
+    let reserved = if pex.is_some() { peer_sharing::extension_bits() } else { [0u8; 8] };
+    let reply = PeerHandshake::new(reserved, hs.info_hash, peer_id).to_bytes();
     stream.write_all(&reply).await.map_err(|e| e.to_string())?;
     stream.flush().await.map_err(|e| e.to_string())?;
+    if pex.is_some() {
+        return peer_sharing::exchange_peers(stream, faker, from, sharing).await;
+    }
     tokio::time::sleep(KEEP_OPEN_DELAY).await;
     let _ = stream.shutdown().await;
     Ok(())
@@ -270,6 +384,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: vec![TorrentFile { path: vec!["sample.bin".to_string()], length: 1024 }],
         })
@@ -475,6 +590,32 @@ mod tests {
         assert!(read.is_ok());
         assert_eq!(read.unwrap_or_else(|_| unreachable!()).unwrap_or(1), 0);
 
+        svc.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn dht_relay_follows_the_option_and_the_port() {
+        let mut svc = PeerListenerService::new();
+        svc.start(Arc::new(StaticLookup { catalog: HashMap::new() }));
+        let port = free_port();
+        svc.set_desired_port(Some(port));
+        let udp_is_free = || std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(udp_is_free(), "off by default");
+
+        let wait_until = |free: bool| async move {
+            for _ in 0..100 {
+                if std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok() == free {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            false
+        };
+        svc.set_sharing(PeerSharing { dht: true, ..PeerSharing::default() });
+        assert!(wait_until(false).await, "listening on the port of the listener");
+        svc.set_sharing(PeerSharing::default());
+        assert!(wait_until(true).await, "the port is free again");
         svc.shutdown().await;
     }
 }

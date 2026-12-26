@@ -1,4 +1,6 @@
-use rustatio_core::{ClientDefinition, FakerConfig, FakerState, ProxySettings, TorrentSummary};
+use rustatio_core::{
+    ClientDefinition, FakerConfig, FakerState, PeerSharing, ProxySettings, TorrentSummary,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -133,6 +135,8 @@ pub struct PersistedState {
     pub watch_settings: Option<WatchSettings>,
     #[serde(default)]
     pub proxy_settings: Option<ProxySettings>,
+    #[serde(default, skip_serializing_if = "PeerSharing::is_off")]
+    pub peer_sharing: PeerSharing,
     #[serde(default)]
     pub custom_presets: Vec<CustomPreset>,
     pub version: u32,
@@ -147,6 +151,7 @@ impl PersistedState {
             default_preset: None,
             watch_settings: None,
             proxy_settings: None,
+            peer_sharing: PeerSharing::default(),
             custom_presets: Vec::new(),
             version: 1,
         }
@@ -335,6 +340,7 @@ mod tests {
                 comment: None,
                 created_by: None,
                 is_single_file: true,
+                private: None,
                 file_count: 1,
                 files: Vec::new(),
             };
@@ -363,6 +369,7 @@ mod tests {
             default_preset: None,
             watch_settings: None,
             proxy_settings: None,
+            peer_sharing: rustatio_core::PeerSharing::default(),
             custom_presets: Vec::new(),
             version: 1,
         }
@@ -395,5 +402,16 @@ mod tests {
 
         let loaded = persistence.load().await;
         assert_eq!(loaded.instances.len(), 200, "state file must never parse as empty/partial");
+    }
+
+    #[test]
+    fn peer_sharing_is_only_saved_while_enabled() -> Result<(), serde_json::Error> {
+        let mut state = PersistedState::new();
+        assert!(!serde_json::to_string(&state)?.contains("peer_sharing"));
+        state.peer_sharing.pex = true;
+        let saved = serde_json::to_string(&state)?;
+        let read: PersistedState = serde_json::from_str(&saved)?;
+        assert_eq!(read.peer_sharing, state.peer_sharing);
+        Ok(())
     }
 }

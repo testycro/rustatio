@@ -10,6 +10,7 @@ use crate::{peer_listener::handle_is_connectable, protocol::peer_id_to_array};
 use instant::Instant;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
@@ -602,6 +603,12 @@ pub struct RatioFaker {
     /// Bumped by every start/stop/pause/resume. A tracker answer that comes back after the
     /// session changed is stale and must be ignored.
     epoch: u64,
+
+    /// Peers of the last tracker answer, for the peer exchange.
+    known_peers: Vec<SocketAddr>,
+    /// The same for the other trackers of the list, by URL (see `all_trackers`).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    extra_peers: Vec<(String, Vec<SocketAddr>)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1018,6 +1025,8 @@ impl RatioFaker {
             scrape_retry_at: None,
             stop_ratio_base,
             epoch: 0,
+            known_peers: Vec::new(),
+            extra_peers: Vec::new(),
         })
     }
 
@@ -1158,6 +1167,7 @@ impl RatioFaker {
                 self.announce_interval = announce_interval(response.interval);
                 self.tracker_id = response.tracker_id;
 
+                self.known_peers = response.peers;
                 self.stats.seeders = response.complete;
                 self.stats.leechers = response.incomplete;
                 self.stats.last_announce = Some(Instant::now());
@@ -1291,6 +1301,7 @@ impl RatioFaker {
     fn apply_completed_announce_result(&mut self, result: Result<AnnounceResponse>) {
         match result {
             Ok(response) => {
+                self.known_peers = response.peers;
                 self.stats.seeders = response.complete;
                 self.stats.leechers = response.incomplete;
                 self.stats.announce_count += 1;
@@ -1592,6 +1603,7 @@ impl RatioFaker {
             Ok(response) => {
                 self.clear_tracker_error();
                 self.announce_interval = announce_interval(response.interval);
+                self.known_peers = response.peers;
                 self.stats.seeders = response.complete;
                 self.stats.leechers = response.incomplete;
                 self.stats.last_announce = Some(Instant::now());
@@ -1750,6 +1762,8 @@ impl RatioFaker {
         if !same_tracker {
             self.tracker_id = None;
             self.stats.last_announce = None;
+            // The peers of a tracker are not shared once it is left
+            self.known_peers.clear();
         }
     }
 
@@ -2498,6 +2512,57 @@ impl RatioFakerHandle {
         guard.info_hash()
     }
 
+    /// Peers of the last answer of each tracker
+    pub async fn known_peers(&self) -> Vec<SocketAddr> {
+        let guard = self.inner.lock().await;
+        let extra = guard.extra_peers.iter().flat_map(|(_, peers)| peers);
+        guard.known_peers.iter().chain(extra).copied().collect()
+    }
+
+    pub async fn set_extra_peers(&self, tracker_url: &str, peers: Vec<SocketAddr>) {
+        let mut guard = self.inner.lock().await;
+        guard.extra_peers.retain(|(url, _)| url != tracker_url);
+        guard.extra_peers.push((tracker_url.to_string(), peers));
+    }
+
+    /// Forgets the peers of the trackers that are not in this list
+    pub async fn keep_extra_peers(&self, tracker_urls: &[String]) {
+        let mut guard = self.inner.lock().await;
+        guard.extra_peers.retain(|(url, _)| tracker_urls.contains(url));
+    }
+
+    /// Trackers to announce to in addition to the first one: none while the torrent does not run
+    pub async fn extra_trackers(&self) -> Vec<String> {
+        let guard = self.inner.lock().await;
+        if matches!(guard.stats.state, FakerState::Running | FakerState::Idle) {
+            guard.torrent.extra_trackers()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Announce to another tracker than the first one, without any effect on the session
+    pub async fn announce_to(
+        &self,
+        tracker_url: &str,
+        event: TrackerEvent,
+    ) -> std::result::Result<AnnounceResponse, crate::protocol::TrackerError> {
+        use crate::protocol::udp_tracker;
+        let (client, request) = {
+            let guard = self.inner.lock().await;
+            let request =
+                AnnounceRequest { tracker_id: None, ..guard.build_announce_request(event) };
+            (Arc::clone(&guard.tracker_client), request)
+        };
+        let _slot = crate::tracker_gate::acquire(tracker_url).await;
+        if udp_tracker::is_udp(tracker_url) {
+            udp_tracker::check_proxy()?;
+            udp_tracker::announce(tracker_url, &request).await
+        } else {
+            client.announce(tracker_url, &request).await
+        }
+    }
+
     pub async fn effective_port(&self) -> u16 {
         let guard = self.inner.lock().await;
         guard.port()
@@ -2534,6 +2599,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -2598,6 +2664,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3039,6 +3106,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3085,6 +3153,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3134,6 +3203,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3190,6 +3260,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3209,6 +3280,7 @@ mod tests {
             complete: 12,
             incomplete: 4,
             warning: None,
+            peers: Vec::new(),
         }
     }
 
@@ -3706,6 +3778,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3742,6 +3815,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3776,6 +3850,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });
@@ -3811,6 +3886,7 @@ mod tests {
             comment: None,
             created_by: None,
             is_single_file: true,
+            private: None,
             file_count: 1,
             files: Vec::new(),
         });

@@ -3,7 +3,9 @@ use crate::torrent::ClientConfig;
 use crate::{log_debug, log_error, log_info, log_trace, log_warn, proxy};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fmt::Write;
+use std::net::{IpAddr, SocketAddr};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -85,6 +87,74 @@ impl HttpClient for ReqwestHttpClient {
     }
 }
 
+/// Most peers kept from an answer: what one peer exchange message can hold
+const MAX_PEERS: usize = 50;
+
+/// An address other peers can reach
+pub(crate) const fn is_public_peer(peer: &SocketAddr) -> bool {
+    let public = match peer.ip() {
+        IpAddr::V4(ip) => {
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_broadcast())
+        }
+        IpAddr::V6(ip) => {
+            !(ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_unique_local()
+                || ip.is_unicast_link_local())
+        }
+    };
+    public && peer.port() != 0
+}
+
+/// Addresses of 6 bytes, or 18 with `v6`: the first public ones
+pub(crate) fn compact_peers(bytes: &[u8], v6: bool) -> Vec<SocketAddr> {
+    let size = if v6 { 18 } else { 6 };
+    bytes
+        .chunks(size)
+        .filter_map(|peer| {
+            let (ip, port) = peer.split_last_chunk::<2>()?;
+            let ip = if v6 {
+                IpAddr::from(<[u8; 16]>::try_from(ip).ok()?)
+            } else {
+                IpAddr::from(<[u8; 4]>::try_from(ip).ok()?)
+            };
+            Some(SocketAddr::new(ip, u16::from_be_bytes(*port)))
+        })
+        .filter(is_public_peer)
+        .take(MAX_PEERS)
+        .collect()
+}
+
+/// The peers of a tracker answer, compact (`peers`, `peers6`) or as a list of dictionaries
+fn parse_peers(dict: &HashMap<Vec<u8>, serde_bencode::value::Value>) -> Vec<SocketAddr> {
+    use serde_bencode::value::Value;
+    let mut peers: Vec<SocketAddr> = match dict.get(b"peers".as_ref()) {
+        Some(Value::Bytes(bytes)) => compact_peers(bytes, false),
+        Some(Value::List(list)) => list
+            .iter()
+            .filter_map(|peer| {
+                let Value::Dict(peer) = peer else { return None };
+                let ip = bencode::get_string(peer, "ip").ok()?.parse().ok()?;
+                let port = u16::try_from(bencode::get_int(peer, "port").ok()?).ok()?;
+                Some(SocketAddr::new(ip, port))
+            })
+            .filter(is_public_peer)
+            .collect(),
+        _ => Vec::new(),
+    };
+    if let Some(Value::Bytes(bytes)) = dict.get(b"peers6".as_ref()) {
+        peers.extend(compact_peers(bytes, true));
+    }
+    peers.truncate(MAX_PEERS);
+    peers
+}
+
 /// Max tracker response size (real answers are a few KB at most).
 const MAX_TRACKER_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 
@@ -150,6 +220,10 @@ pub struct AnnounceResponse {
     /// Warning message
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
+
+    /// Some of the peers of the torrent
+    #[serde(default, skip_serializing)]
+    pub peers: Vec<SocketAddr>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -379,7 +453,17 @@ impl<C: HttpClient> TrackerClient<C> {
             _ => None,
         });
 
-        Ok(AnnounceResponse { interval, min_interval, tracker_id, complete, incomplete, warning })
+        let peers = parse_peers(dict);
+
+        Ok(AnnounceResponse {
+            interval,
+            min_interval,
+            tracker_id,
+            complete,
+            incomplete,
+            warning,
+            peers,
+        })
     }
 
     /// Parse scrape response from bencoded data
@@ -856,5 +940,26 @@ mod tests {
 
         assert!(matches!(res, Err(TrackerError::InvalidResponse(_))));
         Ok(())
+    }
+
+    #[test]
+    fn peers_are_read_in_every_format() {
+        let read = |data: &[u8]| match bencode::parse(data) {
+            Ok(serde_bencode::value::Value::Dict(dict)) => {
+                parse_peers(&dict).iter().map(ToString::to_string).collect::<Vec<_>>()
+            }
+            _ => Vec::new(),
+        };
+        // The second address is private: other peers cannot reach it
+        assert_eq!(
+            read(b"d5:peers12:\x01\x02\x03\x04\x1a\xe1\x0a\x00\x00\x01\x1a\xe1e"),
+            ["1.2.3.4:6881"]
+        );
+        assert_eq!(read(b"d5:peersld2:ip7:1.2.3.44:porti80eeee"), ["1.2.3.4:80"]);
+        assert_eq!(
+            read(b"d6:peers618:\x20\x01\x0d\xb8\0\0\0\0\0\0\0\0\0\0\0\x01\x00\x50e"),
+            ["[2001:db8::1]:80"]
+        );
+        assert_eq!(read(b"de"), Vec::<String>::new());
     }
 }
