@@ -247,8 +247,9 @@ impl Node {
             Some(b"q") => self.handle_request(&message, from, now),
             Some(b"r") => self.handle_answer(&message, from, now),
             Some(b"e") => {
-                // The node is there, but did not like the query
-                let _ = self.take_query(&message, from);
+                if self.take_query(&message, from).is_some() {
+                    self.useless_answer(from);
+                }
                 Vec::new()
             }
             _ => Vec::new(),
@@ -396,16 +397,29 @@ impl Node {
         self.pending.remove(&tid)
     }
 
+    /// A node that only answers like this ends up forgotten, as if it did not answer
+    fn useless_answer(&mut self, from: SocketAddrV4) {
+        for contact in self.buckets.iter_mut().flatten().filter(|contact| contact.addr == from) {
+            contact.failures = contact.failures.saturating_add(1);
+        }
+    }
+
     fn handle_answer(&mut self, message: &Dict, from: SocketAddrV4, now: Instant) -> Vec<Packet> {
         if self.take_query(message, from).is_none() {
             return Vec::new();
         }
         let Some(Value::Dict(answer)) = message.get(b"r".as_ref()) else {
+            self.useless_answer(from);
             return Vec::new();
         };
         let Some(id) = id_of(answer, b"id") else {
+            self.useless_answer(from);
             return Vec::new();
         };
+        // It may have started again with another identifier
+        for bucket in &mut self.buckets {
+            bucket.retain(|contact| contact.addr != from || contact.id == id);
+        }
         self.insert(id, from, now);
         if let Some(seen_as) = bytes(message, b"ip").and_then(read_addr) {
             self.vote_address(*seen_as.ip(), *from.ip());
@@ -467,7 +481,7 @@ impl Node {
         });
         for bucket in &mut self.buckets {
             for contact in bucket.iter_mut().filter(|contact| silent.contains(&contact.addr)) {
-                contact.failures += 1;
+                contact.failures = contact.failures.saturating_add(1);
             }
             bucket.retain(|contact| contact.failures < MAX_FAILURES);
         }
@@ -677,6 +691,34 @@ mod tests {
         for step in 0..10 {
             node.tick(now + NODE_STALE + TICK * (step + 1));
         }
+        assert_eq!(node.size(), 0);
+    }
+
+    #[test]
+    fn a_node_that_changed_or_answers_errors_is_not_asked_forever() {
+        let now = Instant::now();
+        let mut node = Node::new(now, false);
+        let own = node.id;
+        let answer = |node: &mut Node, start: &[u8], end: &[u8], now| {
+            let tid = node.next_query.to_be_bytes();
+            node.handle(&[start, b"1:t2:", &tid, end].concat(), from(1), now);
+        };
+        assert!(node.find_node(from(1), &own, now).is_some());
+        answer(&mut node, b"d1:rd2:id20:abcdefghij0123456789e", b"1:y1:re", now);
+        assert_eq!(node.size(), 1);
+
+        // Restarted with another identifier: one node, not two
+        assert!(node.find_node(from(1), &own, now).is_some());
+        answer(&mut node, b"d1:rd2:id20:ABCDEFGHIJ0123456789e", b"1:y1:re", now);
+        assert_eq!(node.size(), 1);
+
+        // It only answers errors from now on
+        for step in 1..5 {
+            let later = now + NODE_STALE + TICK * step;
+            node.tick(later);
+            answer(&mut node, b"d1:eli202e5:Errore", b"1:y1:ee", later);
+        }
+        node.tick(now + NODE_STALE + TICK * 5);
         assert_eq!(node.size(), 0);
     }
 

@@ -270,8 +270,9 @@ async fn main() {
 /// stop, start and delete instances, so it must be a choice. It reaches this server
 /// through its own REST API on the loopback interface, with `AUTH_TOKEN` when one is set.
 fn build_daemon(data_dir: &str, port: u16) -> Option<Arc<DaemonService>> {
-    let enabled = std::env::var("DAEMON_ENABLED")
-        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"));
+    let enabled = std::env::var("DAEMON_ENABLED").is_ok_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+    });
     if !enabled {
         tracing::info!("Admin daemon disabled (set DAEMON_ENABLED=true to turn it on)");
         return None;

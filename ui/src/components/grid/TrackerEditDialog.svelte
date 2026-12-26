@@ -39,8 +39,10 @@
     find = '';
     replace = '';
     text = '';
+    loading = single;
     if (!single) return;
-    loading = true;
+    // The dialog may be opened on another instance before the answer
+    const opened = targets;
     try {
       // In the browser version, a torrent restored but not started yet is only in the store
       const torrent = await api.getInstanceTorrent(targets[0]).catch(e => {
@@ -48,21 +50,24 @@
         if (!kept) throw e;
         return kept;
       });
-      text = trackerUrls(torrent).join('\n');
+      if (opened === targets) text = trackerUrls(torrent).join('\n');
     } catch (e) {
-      error = e?.message || String(e);
+      if (opened === targets) error = e?.message || String(e);
     } finally {
-      loading = false;
+      if (opened === targets) loading = false;
     }
   }
 
   // The detail page and the session keep their own copy of the torrent
   async function refresh(changed, fallback) {
-    for (const id of changed) {
+    const summaries = await Promise.all(
+      changed
+        .filter(id => stored(id)?.torrent)
+        .map(async id => [id, await api.getInstanceSummary(id).catch(() => fallback)])
+    );
+    for (const [id, fresh] of summaries) {
       const instance = stored(id);
-      if (!instance?.torrent) continue;
-      const fresh = await api.getInstanceSummary(id).catch(() => fallback);
-      if (!fresh) continue;
+      if (!fresh || !instance?.torrent) continue;
       instanceActions.updateInstance(instance.id, {
         torrent: {
           ...instance.torrent,
@@ -99,11 +104,13 @@
   }
 
   async function replaceAll() {
-    if (!find) {
+    // A space pasted with the text would match nothing
+    const wanted = find.trim();
+    if (!wanted) {
       error = t('Enter the text to replace.');
       return;
     }
-    const response = await api.gridReplaceTracker(targets, find, replace.trim(), updateFiles);
+    const response = await api.gridReplaceTracker(targets, wanted, replace.trim(), updateFiles);
     await refresh(response.succeeded.map(String));
     error = response.failed[0]?.error || fileError(response);
     result = tn('{count} instance changed.|{count} instances changed.', response.succeeded.length);

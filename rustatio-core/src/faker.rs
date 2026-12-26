@@ -1603,6 +1603,9 @@ impl RatioFaker {
             Ok(response) => {
                 self.clear_tracker_error();
                 self.announce_interval = announce_interval(response.interval);
+                if response.tracker_id.is_some() {
+                    self.tracker_id = response.tracker_id;
+                }
                 self.known_peers = response.peers;
                 self.stats.seeders = response.complete;
                 self.stats.leechers = response.incomplete;
@@ -1756,10 +1759,15 @@ impl RatioFaker {
     /// from the next announce that was already planned. A tracker that never saw this session is
     /// then told "started"; one that only got another passkey keeps the session going.
     pub fn set_torrent(&mut self, torrent: Arc<TorrentInfo>) {
-        let same_tracker = crate::grid::primary_tracker_host(&torrent.announce)
-            == crate::grid::primary_tracker_host(&self.torrent.announce);
-        self.torrent = torrent;
-        if !same_tracker {
+        let previous = std::mem::replace(&mut self.torrent, torrent);
+        self.forget_left_tracker(previous.get_tracker_url());
+    }
+
+    /// Nothing known from `tracker_url` is kept once the torrent has another tracker. Also called
+    /// after its answers: the trackers may have been edited while one was on its way.
+    fn forget_left_tracker(&mut self, tracker_url: &str) {
+        let host = crate::grid::primary_tracker_host;
+        if host(tracker_url) != host(self.torrent.get_tracker_url()) {
             self.tracker_id = None;
             self.stats.last_announce = None;
             // The peers of a tracker are not shared once it is left
@@ -2214,6 +2222,7 @@ impl RatioFakerHandle {
                 return Ok(());
             }
             guard.apply_start_result(result);
+            guard.forget_left_tracker(&plan.tracker_url);
             self.publish(&guard);
         }
         Ok(())
@@ -2238,6 +2247,7 @@ impl RatioFakerHandle {
             return Ok(guard.stats_snapshot());
         }
         guard.apply_start_result(result);
+        guard.forget_left_tracker(&plan.tracker_url);
         let stats = guard.stats_snapshot();
         let _ = self.stats_tx.send(stats.clone());
         Ok(stats)
@@ -2331,6 +2341,7 @@ impl RatioFakerHandle {
             return Ok(());
         }
         guard.apply_start_result(result);
+        guard.forget_left_tracker(&plan.tracker_url);
         self.publish(&guard);
         Ok(())
     }
@@ -2412,7 +2423,9 @@ impl RatioFakerHandle {
         if outcome.completed {
             let plan = self.inner.lock().await.build_announce_plan(TrackerEvent::Completed);
             let result = plan.execute().await;
-            self.inner.lock().await.apply_completed_announce_result(result);
+            let mut guard = self.inner.lock().await;
+            guard.apply_completed_announce_result(result);
+            guard.forget_left_tracker(&plan.tracker_url);
         }
 
         if outcome.scrape_due {
@@ -2436,6 +2449,7 @@ impl RatioFakerHandle {
             let mut guard = self.inner.lock().await;
             if guard.epoch == epoch {
                 guard.apply_periodic_announce_result(result);
+                guard.forget_left_tracker(&plan.tracker_url);
             }
         }
 
@@ -2636,7 +2650,8 @@ mod tests {
                     let mut buf = [0u8; 4096];
                     let _ = socket.read(&mut buf).await;
                     tokio::time::sleep(delay).await;
-                    let body = "d8:completei1e10:incompletei1e8:intervali1800ee";
+                    let body = "d8:completei1e10:incompletei1e8:intervali1800e\
+5:peers6:\x01\x02\x03\x04\x1a\x5010:tracker id3:olde";
                     let reply = format!(
                         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
@@ -2686,6 +2701,41 @@ mod tests {
         let _ = stop.await;
         assert!(matches!(handle.stats_snapshot().state, FakerState::Stopped));
         assert!(handle.stats_snapshot().next_announce.is_none());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[tokio::test]
+    async fn late_answer_of_a_tracker_that_was_left_is_not_the_one_of_the_new_tracker() {
+        let handle = slow_tracker_handle(Duration::from_millis(300)).await;
+        let starting = handle.clone();
+        let start = tokio::spawn(async move { starting.start().await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let torrent = Arc::clone(handle.inner.lock().await.get_torrent());
+        let urls = ["https://new.test/announce".to_string()];
+        handle.set_torrent(Arc::new(torrent.with_trackers(&urls).unwrap())).await;
+        assert!(start.await.unwrap().is_ok());
+
+        assert_eq!(handle.state(), FakerState::Running);
+        assert_eq!(handle.known_peers().await, Vec::<SocketAddr>::new());
+        let plan = handle.inner.lock().await.build_periodic_announce_plan();
+        assert_eq!(plan.tracker_url, urls[0]);
+        assert!(matches!(plan.request.event, TrackerEvent::Started));
+        assert_eq!(plan.request.tracker_id, None);
+    }
+
+    #[test]
+    fn the_tracker_id_of_any_announce_is_sent_back() {
+        let mut faker = sample_faker(31, FakerConfig::default());
+        let with_id = |id: Option<&str>| AnnounceResponse {
+            tracker_id: id.map(ToString::to_string),
+            ..announce_ok()
+        };
+        faker.apply_periodic_announce_result(Ok(with_id(Some("one"))));
+        assert_eq!(faker.tracker_id.as_deref(), Some("one"));
+        // Not repeated: still the same
+        faker.apply_periodic_announce_result(Ok(with_id(None)));
+        assert_eq!(faker.tracker_id.as_deref(), Some("one"));
     }
 
     #[cfg(not(target_arch = "wasm32"))]
