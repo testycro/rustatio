@@ -18,6 +18,8 @@ pub enum InstanceSource {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedInstance {
+    // Not written by the original Rustatio since v2.18.0: optional so its state file still loads
+    #[serde(default)]
     pub id: String,
     pub torrent: TorrentSummary,
     pub config: FakerConfig,
@@ -25,6 +27,7 @@ pub struct PersistedInstance {
     pub cumulative_downloaded: u64,
     pub state: FakerState,
     pub created_at: u64,
+    #[serde(default)]
     pub updated_at: u64,
     #[serde(default)]
     pub source: InstanceSource,
@@ -285,6 +288,19 @@ mod tests {
     fn env_lock() -> &'static Mutex<()> {
         static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
         LOCK.get_or_init(|| Mutex::new(()))
+    }
+
+    #[test]
+    fn loads_state_written_without_id_and_updated_at() -> Result<(), serde_json::Error> {
+        let mut value = serde_json::to_value(sample_state(1))?;
+        if let Some(instance) = value["instances"]["inst-0"].as_object_mut() {
+            assert!(instance.remove("id").is_some());
+            assert!(instance.remove("updated_at").is_some());
+        }
+
+        let loaded: PersistedState = serde_json::from_value(value)?;
+        assert!(loaded.instances.contains_key("inst-0"));
+        Ok(())
     }
 
     #[test]

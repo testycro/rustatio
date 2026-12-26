@@ -66,8 +66,8 @@ ENV WATCH_AUTO_START=false
 # Override these to match your host user's UID/GID for mounted volumes
 ENV PUID=1000
 ENV PGID=1000
-# Daemon d'administration (intégré au serveur) : DAEMON_ENABLED=false pour le désactiver
-ENV DAEMON_ENABLED=true
+# Daemon d'administration (intégré au serveur) : DAEMON_ENABLED=true pour l'activer
+ENV DAEMON_ENABLED=false
 
 # Expose default port
 EXPOSE 8080

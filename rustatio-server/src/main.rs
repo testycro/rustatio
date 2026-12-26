@@ -266,13 +266,14 @@ async fn main() {
     tracing::info!("Server shutdown complete");
 }
 
-/// Admin daemon (rules + log watcher), unless `DAEMON_ENABLED=false`. It reaches this server
+/// Admin daemon (rules + log watcher), only with `DAEMON_ENABLED=true`: its default rules can
+/// stop, start and delete instances, so it must be a choice. It reaches this server
 /// through its own REST API on the loopback interface, with `AUTH_TOKEN` when one is set.
 fn build_daemon(data_dir: &str, port: u16) -> Option<Arc<DaemonService>> {
-    let disabled = std::env::var("DAEMON_ENABLED")
-        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"));
-    if disabled {
-        tracing::info!("Admin daemon disabled via DAEMON_ENABLED=false");
+    let enabled = std::env::var("DAEMON_ENABLED")
+        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"));
+    if !enabled {
+        tracing::info!("Admin daemon disabled (set DAEMON_ENABLED=true to turn it on)");
         return None;
     }
 

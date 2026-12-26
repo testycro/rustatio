@@ -165,7 +165,7 @@ export default {
   default_level: '(Default)',
   server_only: 'The daemon is only available when Rustatio++ runs in server mode (Docker).',
   unavailable_hint:
-    'Check that DAEMON_ENABLED is not set to false and that the daemon has finished starting.',
+    'Check that DAEMON_ENABLED is set to true and that the daemon has finished starting.',
   desk_title: 'Daemon built into the app',
   desk_running: 'Running',
   desk_starting: 'Starting...',

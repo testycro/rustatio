@@ -24,7 +24,7 @@ async fn admin(State(state): State<ServerState>, request: Request) -> Response {
     let Some(daemon) = state.daemon else {
         return ApiError::response(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Admin daemon is disabled (DAEMON_ENABLED=false).",
+            "Admin daemon is disabled (set DAEMON_ENABLED=true).",
         );
     };
 

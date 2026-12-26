@@ -221,7 +221,7 @@ services:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
       - TZ=Europe/Paris
-      - DAEMON_ENABLED=true  # Admin Daemon
+      # - DAEMON_ENABLED=true  # Admin Daemon (its rules can stop, start and delete instances)
       - WATCH_AUTO_START=true  # Set to true to auto-start faking new torrents
       # Optional: protect the web UI with a secret token
       # - AUTH_TOKEN=${AUTH_TOKEN:-CHANGE_ME}
@@ -253,7 +253,7 @@ docker compose up -d
 | `PORT` | Internal server port | `8080` |
 | `RUST_LOG` | Log level (`error`, `warn`, `info`, `debug`, `trace`) | `info` (`trace` in the example above) |
 | `VPN_PORT_SYNC` | Follow Gluetun's forwarded port automatically (requires `VPN_PORT_FORWARDING=on`) | `on` in the example above |
-| `DAEMON_ENABLED` | Set to `false` to turn the built-in admin daemon off (rules and log watcher, Daemon menu) | `true` |
+| `DAEMON_ENABLED` | Set to `true` to turn the built-in admin daemon on (rules and log watcher, Daemon menu). Its default rules can stop, start and delete instances | `false` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated origins allowed to call the API from another site (`*` for any). The web UI does not need it | none |
 | `ALLOWED_PATHS` | Comma-separated server folders the API may browse, import from (Grid → import folder) or archive torrents into. `/` allows the whole filesystem | `DATA_DIR` and `WATCH_DIR` |
 | `TRUST_PROXY_HEADERS` | Set to `true` behind a reverse proxy so the failed-login limit uses the client address from `X-Forwarded-For` / `X-Real-IP` instead of the proxy's. Leave it off if the server is also reachable without the proxy | `false` |

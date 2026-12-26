@@ -32,7 +32,7 @@ services:
       - PGID=${PGID:-1000}
       # Optional authentication for your server (Recommended if exposing on internet)
       # - AUTH_TOKEN=${AUTH_TOKEN:-CHANGE_ME}
-      - DAEMON_ENABLED=true  # Admin Daemon
+      # - DAEMON_ENABLED=true  # Admin Daemon (its rules can stop, start and delete instances)
       - WATCH_AUTO_START=true  # Set to true to auto-start faking new torrents
     volumes:
       - rustatio_data:/data

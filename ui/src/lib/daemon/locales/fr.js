@@ -165,8 +165,7 @@ export default {
   show_hide: 'Afficher / masquer',
   default_level: '(Défaut)',
   server_only: "Le daemon n'est disponible que lorsque Rustatio++ tourne en mode serveur (Docker).",
-  unavailable_hint:
-    "Vérifiez que DAEMON_ENABLED n'est pas à false et que le daemon a fini de démarrer.",
+  unavailable_hint: 'Vérifiez que DAEMON_ENABLED est à true et que le daemon a fini de démarrer.',
   desk_title: "Daemon intégré à l'application",
   desk_running: 'En marche',
   desk_starting: 'Démarrage...',

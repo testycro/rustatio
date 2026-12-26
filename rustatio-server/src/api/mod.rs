@@ -21,7 +21,7 @@ use crate::services::watch::WatchService;
 pub struct ServerState {
     pub app: AppState,
     pub watch: Arc<RwLock<WatchService>>,
-    /// Built-in admin daemon, `None` when `DAEMON_ENABLED=false`.
+    /// Built-in admin daemon, `None` unless `DAEMON_ENABLED=true`.
     pub daemon: Option<Arc<rustatio_daemon::service::DaemonService>>,
 }
 

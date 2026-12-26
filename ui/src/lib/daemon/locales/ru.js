@@ -129,7 +129,7 @@ export default {
   show_hide: 'Показать / скрыть',
   default_level: '(По умолчанию)',
   server_only: 'Демон доступен только когда Rustatio++ работает в режиме сервера (Docker).',
-  unavailable_hint: 'Убедитесь, что DAEMON_ENABLED не равно false и демон завершил запуск.',
+  unavailable_hint: 'Убедитесь, что DAEMON_ENABLED равно true и демон завершил запуск.',
   desk_title: 'Демон, встроенный в приложение',
   desk_running: 'Работает',
   desk_starting: 'Запуск...',
