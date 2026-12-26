@@ -58,6 +58,7 @@
     ZoomOut,
   } from '@lucide/svelte';
   import PresetIcon from '../config/PresetIcon.svelte';
+  import PresetSummary from '../config/PresetSummary.svelte';
   import ClientsManager from '../config/ClientsManager.svelte';
   import PresetEditorDialog from '../config/PresetEditorDialog.svelte';
   import { buildDuplicatedPreset } from '$lib/presets/presetEditor.js';
@@ -210,7 +211,11 @@
   let defaultPresetId = $state(getDefaultPresetId());
   let defaultPresetName = $state(getDefaultPreset()?.name || t('Rustatio++ defaults'));
 
+  // Client definitions shown in the preset cards (names and default ports)
+  let summaryDefinitions = $state(getClientCatalog());
+
   async function loadPresetState() {
+    summaryDefinitions = await installedClients();
     try {
       customPresets = normalizePresets((await api.listCustomPresets()) || []);
       const preset = await refreshDefaultPreset();
@@ -1181,71 +1186,7 @@
 
                   <p class="mb-2 text-[0.6875rem] text-muted-foreground">{preset.description}</p>
 
-                  <!-- Settings preview -->
-                  <div class="flex flex-wrap gap-2 text-xs mb-2">
-                    <span class="px-2 py-1 bg-muted rounded">
-                      {t('↑ {uploadRate} KB/s', { uploadRate: preset.settings.uploadRate })}
-                    </span>
-                    <span class="px-2 py-1 bg-muted rounded">
-                      {t('↓ {downloadRate} KB/s', {
-                        downloadRate: preset.settings.downloadRate,
-                      })}
-                    </span>
-                    {#if preset.settings.randomizeRates}
-                      <span class="px-2 py-1 bg-muted rounded">
-                        ±{preset.settings.randomRangePercent}%
-                      </span>
-                    {/if}
-                    {#if preset.settings.progressiveRatesEnabled}
-                      <span class="px-2 py-1 bg-stat-upload/20 text-stat-upload rounded">
-                        {t('Progressive')}
-                      </span>
-                    {/if}
-                    {#if preset.settings.selectedClient}
-                      <span class="px-2 py-1 bg-purple-500/20 text-purple-500 rounded capitalize">
-                        {preset.settings.selectedClient}
-                      </span>
-                    {/if}
-                    <!-- Stop conditions -->
-                    {#if preset.settings.stopAtRatioEnabled}
-                      <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                        {t('Stop @ {stopAtRatio}x', {
-                          stopAtRatio: preset.settings.stopAtRatio,
-                        })}
-                      </span>
-                    {/if}
-                    {#if preset.settings.stopAtUploadedEnabled}
-                      <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                        {t('Stop @ {stopAtUploadedGB} GB ↑', {
-                          stopAtUploadedGB: preset.settings.stopAtUploadedGB,
-                        })}
-                      </span>
-                    {/if}
-                    {#if preset.settings.stopAtDownloadedEnabled}
-                      <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                        {t('Stop @ {stopAtDownloadedGB} GB ↓', {
-                          stopAtDownloadedGB: preset.settings.stopAtDownloadedGB,
-                        })}
-                      </span>
-                    {/if}
-                    {#if preset.settings.stopAtSeedTimeEnabled}
-                      <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                        {t('Stop @ {stopAtSeedTimeHours}h', {
-                          stopAtSeedTimeHours: preset.settings.stopAtSeedTimeHours,
-                        })}
-                      </span>
-                    {/if}
-                    {#if preset.settings.idleWhenNoLeechers}
-                      <span class="px-2 py-1 bg-purple-500/20 text-purple-500 rounded">
-                        {t('Idle: No Leechers')}
-                      </span>
-                    {/if}
-                    {#if preset.settings.idleWhenNoSeeders}
-                      <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                        {t('Idle: No Seeders')}
-                      </span>
-                    {/if}
-                  </div>
+                  <PresetSummary settings={preset.settings} definitions={summaryDefinitions} />
 
                   <!-- Tips -->
                   <details class="text-xs">
@@ -1351,73 +1292,7 @@
 
                     <p class="mb-2 text-[0.6875rem] text-muted-foreground">{preset.description}</p>
 
-                    <!-- Settings preview -->
-                    <div class="flex flex-wrap gap-2 text-xs">
-                      <span class="px-2 py-1 bg-muted rounded">
-                        {t('↑ {uploadRate} KB/s', {
-                          uploadRate: preset.settings.uploadRate,
-                        })}
-                      </span>
-                      <span class="px-2 py-1 bg-muted rounded">
-                        {t('↓ {downloadRate} KB/s', {
-                          downloadRate: preset.settings.downloadRate,
-                        })}
-                      </span>
-                      {#if preset.settings.randomizeRates}
-                        <span class="px-2 py-1 bg-muted rounded">
-                          ±{preset.settings.randomRangePercent}%
-                        </span>
-                      {/if}
-                      {#if preset.settings.progressiveRatesEnabled}
-                        <span class="px-2 py-1 bg-stat-upload/20 text-stat-upload rounded">
-                          {t('Progressive')}
-                        </span>
-                      {/if}
-                      {#if preset.settings.selectedClient}
-                        <span class="px-2 py-1 bg-purple-500/20 text-purple-500 rounded capitalize">
-                          {preset.settings.selectedClient}
-                        </span>
-                      {/if}
-                      <!-- Stop conditions -->
-                      {#if preset.settings.stopAtRatioEnabled}
-                        <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                          {t('Stop @ {stopAtRatio}x', {
-                            stopAtRatio: preset.settings.stopAtRatio,
-                          })}
-                        </span>
-                      {/if}
-                      {#if preset.settings.stopAtUploadedEnabled}
-                        <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                          {t('Stop @ {stopAtUploadedGB} GB ↑', {
-                            stopAtUploadedGB: preset.settings.stopAtUploadedGB,
-                          })}
-                        </span>
-                      {/if}
-                      {#if preset.settings.stopAtDownloadedEnabled}
-                        <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                          {t('Stop @ {stopAtDownloadedGB} GB ↓', {
-                            stopAtDownloadedGB: preset.settings.stopAtDownloadedGB,
-                          })}
-                        </span>
-                      {/if}
-                      {#if preset.settings.stopAtSeedTimeEnabled}
-                        <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                          {t('Stop @ {stopAtSeedTimeHours}h', {
-                            stopAtSeedTimeHours: preset.settings.stopAtSeedTimeHours,
-                          })}
-                        </span>
-                      {/if}
-                      {#if preset.settings.idleWhenNoLeechers}
-                        <span class="px-2 py-1 bg-purple-500/20 text-purple-500 rounded">
-                          {t('Idle: No Leechers')}
-                        </span>
-                      {/if}
-                      {#if preset.settings.idleWhenNoSeeders}
-                        <span class="px-2 py-1 bg-orange-500/20 text-orange-500 rounded">
-                          {t('Idle: No Seeders')}
-                        </span>
-                      {/if}
-                    </div>
+                    <PresetSummary settings={preset.settings} definitions={summaryDefinitions} />
                   </div>
                 {/each}
               </div>
