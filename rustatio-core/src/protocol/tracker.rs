@@ -258,6 +258,12 @@ impl<C: HttpClient> TrackerClient<C> {
         tracker_url: &str,
         request: &AnnounceRequest,
     ) -> Result<AnnounceResponse> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if super::udp_tracker::is_udp(tracker_url) {
+            super::udp_tracker::check_proxy()?;
+            return super::udp_tracker::announce(tracker_url, request).await;
+        }
+
         let announce_url = self.build_announce_url(tracker_url, request);
 
         // For WASM, check if proxy is configured
@@ -302,6 +308,12 @@ impl<C: HttpClient> TrackerClient<C> {
 
     /// Send a scrape request to the tracker
     pub async fn scrape(&self, tracker_url: &str, info_hash: &[u8; 20]) -> Result<ScrapeResponse> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if super::udp_tracker::is_udp(tracker_url) {
+            super::udp_tracker::check_proxy()?;
+            return super::udp_tracker::scrape(tracker_url, info_hash).await;
+        }
+
         let scrape_url = self.build_scrape_url(tracker_url, info_hash);
 
         log_info!("Scraping tracker: {}", scrape_url);

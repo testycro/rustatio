@@ -2547,7 +2547,6 @@ impl RatioFakerHandle {
         tracker_url: &str,
         event: TrackerEvent,
     ) -> std::result::Result<AnnounceResponse, crate::protocol::TrackerError> {
-        use crate::protocol::udp_tracker;
         let (client, request) = {
             let guard = self.inner.lock().await;
             let request =
@@ -2555,12 +2554,7 @@ impl RatioFakerHandle {
             (Arc::clone(&guard.tracker_client), request)
         };
         let _slot = crate::tracker_gate::acquire(tracker_url).await;
-        if udp_tracker::is_udp(tracker_url) {
-            udp_tracker::check_proxy()?;
-            udp_tracker::announce(tracker_url, &request).await
-        } else {
-            client.announce(tracker_url, &request).await
-        }
+        client.announce(tracker_url, &request).await
     }
 
     pub async fn effective_port(&self) -> u16 {

@@ -1,7 +1,7 @@
-//! Announce to a `udp://` tracker (BEP 15)
+//! Announce to and scrape a `udp://` tracker (BEP 15)
 
 use super::tracker::{
-    compact_peers, AnnounceRequest, AnnounceResponse, TrackerError, TrackerEvent,
+    compact_peers, AnnounceRequest, AnnounceResponse, ScrapeResponse, TrackerError, TrackerEvent,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -11,6 +11,7 @@ use tokio::net::UdpSocket;
 const PROTOCOL_ID: u64 = 0x0417_2710_1980;
 const CONNECT: u32 = 0;
 const ANNOUNCE: u32 = 1;
+const SCRAPE: u32 = 2;
 /// For the whole request, as for the HTTP trackers
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Packets get lost: each try waits longer for its answer
@@ -186,6 +187,35 @@ pub async fn announce(
     .await
 }
 
+pub async fn scrape(
+    tracker_url: &str,
+    info_hash: &[u8; 20],
+) -> Result<ScrapeResponse, TrackerError> {
+    limited(async {
+        let connection = connect(tracker_url).await?;
+        let answer = exchange(&connection.socket, SCRAPE, |transaction| {
+            let mut out = connection.id.clone();
+            out.extend_from_slice(&SCRAPE.to_be_bytes());
+            out.extend_from_slice(&transaction.to_be_bytes());
+            out.extend_from_slice(info_hash);
+            out
+        })
+        .await?;
+        let (Some(seeders), Some(downloaded), Some(leechers)) =
+            (number(&answer, 8), number(&answer, 12), number(&answer, 16))
+        else {
+            return Err(invalid("Answer too short"));
+        };
+        Ok(ScrapeResponse {
+            complete: seeders.into(),
+            incomplete: leechers.into(),
+            downloaded: downloaded.into(),
+            name: None,
+        })
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,6 +274,26 @@ mod tests {
         );
         assert_eq!(sent[80..84], [0, 0, 0, 2]);
         assert_eq!(sent[88..], [0, 0, 0xab, 0xcd, 0, 0, 0, 50, 0x1a, 0xe1]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn scrapes() -> Result<(), Box<dyn std::error::Error>> {
+        let tracker = UdpSocket::bind("127.0.0.1:0").await?;
+        let url = format!("udp://{}/announce", tracker.local_addr()?);
+        let server = tokio::spawn(async move {
+            let mut buffer = [0; 200];
+            for counts in [&b"connect!"[..], &[0, 0, 0, 5, 0, 0, 0, 9, 0, 0, 0, 4]] {
+                let (_, client) = tracker.recv_from(&mut buffer).await?;
+                // The action and the transaction, as received
+                let out = [&buffer[8..16], counts].concat();
+                tracker.send_to(&out, client).await?;
+            }
+            Ok::<_, std::io::Error>(buffer[16..36].to_vec())
+        });
+        let found = scrape(&url, &[7; 20]).await?;
+        assert_eq!((found.complete, found.downloaded, found.incomplete), (5, 9, 4));
+        assert_eq!(server.await??, [7; 20]);
         Ok(())
     }
 }
