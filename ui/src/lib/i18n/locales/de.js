@@ -1176,8 +1176,8 @@ export default {
   Old: 'Alt',
   Automatic: 'Automatisch',
   'Follow the OS light/dark preference': 'Folgt der Hell-/Dunkel-Einstellung des Systems',
-  'Default light theme': 'Standard-Hell-Design',
-  'Default dark theme': 'Standard-Dunkel-Design',
+  'Original light theme': 'Ursprüngliches helles Design',
+  'Original dark theme': 'Ursprüngliches dunkles Design',
   'Old Dark': 'Alt Dunkel',
   'Previous UI dark theme': 'Früheres dunkles Design der Oberfläche',
   'Old Light': 'Alt Hell',
@@ -1273,4 +1273,6 @@ export default {
   Yes: 'Ja',
   No: 'Nein',
   latest: 'neueste',
+  'Slate and bright yellow': 'Schiefer und leuchtendes Gelb',
+  'Ivory, ink and yellow': 'Elfenbein, Tinte und Gelb',
 };

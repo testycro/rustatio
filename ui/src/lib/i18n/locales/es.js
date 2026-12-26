@@ -1174,8 +1174,8 @@ export default {
   Old: 'Antiguo',
   Automatic: 'Automático',
   'Follow the OS light/dark preference': 'Sigue la preferencia claro/oscuro del sistema',
-  'Default light theme': 'Tema claro predeterminado',
-  'Default dark theme': 'Tema oscuro predeterminado',
+  'Original light theme': 'Tema claro original',
+  'Original dark theme': 'Tema oscuro original',
   'Old Dark': 'Oscuro antiguo',
   'Previous UI dark theme': 'Tema oscuro anterior de la interfaz',
   'Old Light': 'Claro antiguo',
@@ -1270,4 +1270,6 @@ export default {
   Yes: 'Sí',
   No: 'No',
   latest: 'última',
+  'Slate and bright yellow': 'Pizarra y amarillo vivo',
+  'Ivory, ink and yellow': 'Marfil, tinta y amarillo',
 };

@@ -106,7 +106,7 @@
   class={cn(
     'w-full',
     !mobile &&
-      'relative lg:flex lg:w-[var(--filters-w)] lg:flex-shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card'
+      'app-rail relative lg:flex lg:w-[var(--filters-w)] lg:flex-shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card'
   )}
 >
   <div class={cn('flex min-h-0 flex-col', !mobile && 'lg:flex-1')}>

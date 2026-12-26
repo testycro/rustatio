@@ -89,6 +89,7 @@ test('pairPrefs maps a theme to its automatic light and dark counterparts', () =
   assert.deepEqual(pairPrefs('tokyo-storm'), { light: 'tokyo-light', dark: 'tokyo-storm' });
   assert.deepEqual(pairPrefs('dracula'), { light: 'alucard', dark: 'dracula' });
   assert.deepEqual(pairPrefs('gruvbox-light'), { light: 'gruvbox-light', dark: 'gruvbox-dark' });
+  assert.deepEqual(pairPrefs('plus-light'), { light: 'plus-light', dark: 'plus-dark' });
   assert.equal(pairPrefs('system'), null);
   assert.equal(pairPrefs('nope'), null);
 });
@@ -108,7 +109,7 @@ test('default automatic preferences match their tones', () => {
 });
 
 test('seedPrefs keeps valid stored values and falls back to the mirror then defaults', () => {
-  assert.deepEqual(seedPrefs('system', null, null), { light: 'light', dark: 'dark' });
+  assert.deepEqual(seedPrefs('system', null, null), { light: 'plus-light', dark: 'plus-dark' });
   assert.deepEqual(seedPrefs('mocha', null, null), { light: 'latte', dark: 'mocha' });
   assert.deepEqual(seedPrefs('latte', null, null), { light: 'latte', dark: 'mocha' });
   assert.deepEqual(seedPrefs('mocha', 'alucard', 'tokyo-night'), {
@@ -119,7 +120,7 @@ test('seedPrefs keeps valid stored values and falls back to the mirror then defa
   // wrong tone or unknown stored ids are replaced by the mirror
   assert.deepEqual(seedPrefs('mocha', 'mocha', 'latte'), { light: 'latte', dark: 'mocha' });
   assert.deepEqual(seedPrefs('dracula', 'nope', 'nope'), { light: 'alucard', dark: 'dracula' });
-  assert.deepEqual(seedPrefs('system', 'latte', 'nope'), { light: 'latte', dark: 'dark' });
+  assert.deepEqual(seedPrefs('system', 'latte', 'nope'), { light: 'latte', dark: 'plus-dark' });
 });
 
 test('groupThemes keeps category order, filters ids and drops empty groups', () => {
@@ -130,11 +131,11 @@ test('groupThemes keeps category order, filters ids and drops empty groups', () 
 
   assert.deepEqual(
     lightGroups.map(group => group.id),
-    ['default', 'old', 'catppuccin', 'tokyo-night', 'dracula', 'gruvbox']
+    ['default', 'old', 'plus-plus', 'catppuccin', 'tokyo-night', 'dracula', 'gruvbox']
   );
   assert.deepEqual(lightGroups[0].ids, ['light']);
   assert.deepEqual(lightGroups[1].ids, ['old-light']);
-  assert.deepEqual(lightGroups[2].ids, ['latte']);
+  assert.deepEqual(lightGroups[2].ids, ['plus-light']);
 
   for (const group of lightGroups) {
     for (const themeId of group.ids) {

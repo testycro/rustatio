@@ -30,7 +30,7 @@
           if (saved === 'system') {
             saved =
               pick(isDark ? 'rustatio-theme-dark' : 'rustatio-theme-light') ||
-              (isDark ? 'dark' : 'light');
+              (isDark ? 'plus-dark' : 'plus-light');
           }
           document.documentElement.classList.add(saved);
           document.documentElement.setAttribute('data-theme', saved);

@@ -1153,8 +1153,8 @@ export default {
   Old: 'Старая',
   Automatic: 'Автоматически',
   'Follow the OS light/dark preference': 'Следует системной настройке светлой/тёмной темы',
-  'Default light theme': 'Светлая тема по умолчанию',
-  'Default dark theme': 'Тёмная тема по умолчанию',
+  'Original light theme': 'Исходная светлая тема',
+  'Original dark theme': 'Исходная тёмная тема',
   'Old Dark': 'Старая тёмная',
   'Previous UI dark theme': 'Прежняя тёмная тема интерфейса',
   'Old Light': 'Старая светлая',
@@ -1249,4 +1249,6 @@ export default {
   Yes: 'Да',
   No: 'Нет',
   latest: 'последняя',
+  'Slate and bright yellow': 'Графит и ярко-жёлтый',
+  'Ivory, ink and yellow': 'Слоновая кость, чернила и жёлтый',
 };

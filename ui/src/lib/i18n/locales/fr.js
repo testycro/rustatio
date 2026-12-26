@@ -1176,8 +1176,8 @@ export default {
   Old: 'Ancien',
   Automatic: 'Automatique',
   'Follow the OS light/dark preference': 'Suit la préférence clair/sombre du système',
-  'Default light theme': 'Thème clair par défaut',
-  'Default dark theme': 'Thème sombre par défaut',
+  'Original light theme': 'Thème clair d’origine',
+  'Original dark theme': 'Thème sombre d’origine',
   'Old Dark': 'Ancien sombre',
   'Previous UI dark theme': "Ancien thème sombre de l'interface",
   'Old Light': 'Ancien clair',
@@ -1271,4 +1271,6 @@ export default {
   Yes: 'Oui',
   No: 'Non',
   latest: 'dernière',
+  'Slate and bright yellow': 'Ardoise et jaune vif',
+  'Ivory, ink and yellow': 'Ivoire, encre et jaune',
 };

@@ -52,8 +52,8 @@ export const REQUIRED_COLOR_VARS = [
 ];
 
 /** Themes used by Automatic mode until the user picks their own pair. */
-export const DEFAULT_LIGHT_THEME = 'light';
-export const DEFAULT_DARK_THEME = 'dark';
+export const DEFAULT_LIGHT_THEME = 'plus-light';
+export const DEFAULT_DARK_THEME = 'plus-dark';
 
 // Available themes organized by category
 export const THEME_CATEGORIES = {
@@ -64,6 +64,10 @@ export const THEME_CATEGORIES = {
   old: {
     name: t('Old'),
     themes: ['old-dark', 'old-light'],
+  },
+  'plus-plus': {
+    name: 'Plus Plus',
+    themes: ['plus-dark', 'plus-light'],
   },
   catppuccin: {
     name: 'Catppuccin',
@@ -97,7 +101,7 @@ export const THEMES = {
   light: {
     id: 'light',
     name: t('Light'),
-    description: t('Default light theme'),
+    description: t('Original light theme'),
     isDark: false,
     category: 'default',
     icon: 'sun',
@@ -106,7 +110,7 @@ export const THEMES = {
   dark: {
     id: 'dark',
     name: t('Dark'),
-    description: t('Default dark theme'),
+    description: t('Original dark theme'),
     isDark: true,
     category: 'default',
     icon: 'moon',
@@ -132,6 +136,27 @@ export const THEMES = {
     icon: 'sun',
     color: '#5966f3', // Primary
     pair: 'old-dark',
+  },
+  // Plus Plus themes (colors of the logo)
+  'plus-dark': {
+    id: 'plus-dark',
+    name: 'Plus Plus Dark',
+    description: t('Slate and bright yellow'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'sparkles',
+    color: '#ffd02e', // Yellow
+    pair: 'plus-light',
+  },
+  'plus-light': {
+    id: 'plus-light',
+    name: 'Plus Plus Light',
+    description: t('Ivory, ink and yellow'),
+    isDark: false,
+    category: 'plus-plus',
+    icon: 'sun',
+    color: '#ffd02e', // Yellow
+    pair: 'plus-dark',
   },
   // Catppuccin themes
   latte: {

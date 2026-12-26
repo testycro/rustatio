@@ -1,0 +1,251 @@
+/**
+ * Plus Plus Color Themes for Rustatio++
+ *
+ * Built from the logo: slate and bright yellow, with gradients and relief.
+ * - Plus Plus Dark: blue slate, yellow primary
+ * - Plus Plus Light: ivory paper, ink borders, yellow buttons
+ */
+
+/* ========================================
+   Plus Plus Dark
+   ======================================== */
+:root.plus-dark,
+.plus-dark {
+  color-scheme: dark;
+  --color-background: #171b26;
+  --color-foreground: #f4f1e6;
+  --color-card: #202636;
+  --color-card-foreground: #f4f1e6;
+  --color-popover: #202636;
+  --color-popover-foreground: #f4f1e6;
+  --color-primary: #ffd02e;
+  --color-primary-foreground: #171b26;
+  --color-secondary: #2b3347;
+  --color-secondary-foreground: #f4f1e6;
+  --color-muted: #283044;
+  --color-muted-foreground: #a5aec4;
+  --color-accent: #343e57;
+  --color-accent-foreground: #ffd02e;
+  --color-destructive: #ff6b6b;
+  --color-destructive-foreground: #171b26;
+  --color-border: #48536f;
+  --color-input: #2b3347;
+  --color-ring: #ffd02e;
+  --color-stat-upload: #5ee6a0;
+  --color-stat-download: #6cc4ff;
+  --color-stat-ratio: #ffd02e;
+  --color-stat-leecher: #ff6b6b;
+  --color-stat-danger: #ff4757;
+}
+
+/* ========================================
+   Plus Plus Light
+   ======================================== */
+:root.plus-light,
+.plus-light {
+  color-scheme: light;
+  --color-background: #fff9e8;
+  --color-foreground: #1d2333;
+  --color-card: #ffffff;
+  --color-card-foreground: #1d2333;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #1d2333;
+  --color-primary: #855a00;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #fbefc4;
+  --color-secondary-foreground: #1d2333;
+  --color-muted: #f7f0da;
+  --color-muted-foreground: #545b70;
+  --color-accent: #ffe58a;
+  --color-accent-foreground: #1d2333;
+  --color-destructive: #c01f2f;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #444a57;
+  --color-input: #fbf5e2;
+  --color-ring: #855a00;
+  --color-stat-upload: #0f7a46;
+  --color-stat-download: #1c5fb8;
+  --color-stat-ratio: #855a00;
+  --color-stat-leecher: #c01f2f;
+  --color-stat-danger: #a30f22;
+}
+
+/* Text in the primary color needs a deep amber on paper: the filled buttons keep the logo yellow */
+.plus-light .bg-primary {
+  background-color: #ffd02e;
+  color: #1d2333;
+}
+
+/* ========================================
+   Gradients and relief
+   Only background images and shadows: the background colors (hover, selection) still apply.
+   ======================================== */
+:root.plus-dark,
+.plus-dark {
+  --plus-shine: rgb(255 255 255 / 0.09);
+  --plus-shade: rgb(0 0 0 / 0.22);
+  --plus-drop: rgb(0 0 0 / 0.45);
+  --plus-glow: rgb(255 208 46 / 0.09);
+}
+
+:root.plus-light,
+.plus-light {
+  --plus-shine: rgb(255 255 255 / 0.75);
+  --plus-shade: rgb(68 74 87 / 0.09);
+  --plus-drop: rgb(68 74 87 / 0.25);
+  --plus-glow: rgb(255 208 46 / 0.28);
+}
+
+:root:is(.plus-dark, .plus-light) {
+  --shadow-sm: 0 2px 4px var(--plus-drop);
+  --shadow-md: 0 4px 10px var(--plus-drop);
+  --shadow-lg: 0 10px 22px var(--plus-drop);
+  --shadow-xl: 0 18px 36px var(--plus-drop);
+  --shadow-2xl: 0 26px 52px var(--plus-drop);
+}
+
+/* A halo of the logo yellow behind the page, fixed so it stays continuous */
+:is(.plus-dark, .plus-light) .bg-background {
+  background-image: radial-gradient(90rem 45rem at 85% -10%, var(--plus-glow), transparent 70%);
+  background-attachment: fixed;
+}
+
+/* Raised panels, buttons and dialogs: lit from above */
+:is(.plus-dark, .plus-light)
+  :is(.bg-card, .bg-popover, .bg-secondary, .bg-primary, .bg-destructive) {
+  background-image: linear-gradient(180deg, var(--plus-shine), transparent 45%, var(--plus-shade));
+}
+
+:is(.plus-dark, .plus-light) :is(.bg-card.border, .bg-popover) {
+  box-shadow:
+    inset 0 1px 0 var(--plus-shine),
+    0 4px 12px var(--plus-drop);
+}
+
+:is(.plus-dark, .plus-light) button:is(.bg-primary, .bg-secondary, .bg-destructive, .border) {
+  box-shadow:
+    inset 0 1px 0 var(--plus-shine),
+    0 2px 4px var(--plus-drop);
+}
+
+:is(.plus-dark, .plus-light)
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border):active {
+  box-shadow: inset 0 2px 4px var(--plus-drop);
+}
+
+/* Fields are sunk into the surface */
+:is(.plus-dark, .plus-light) :is(input:not([type='range'], [type='checkbox']), select, textarea) {
+  box-shadow: inset 0 2px 4px var(--plus-shade);
+}
+
+/* ========================================
+   3D style
+   Extruded blocks and text. Small text only gets a one pixel edge, so that it stays sharp.
+   ======================================== */
+:root.plus-dark,
+.plus-dark {
+  --plus-edge: #090b11;
+  --plus-text-edge: rgb(0 0 0 / 0.75);
+}
+
+:root.plus-light,
+.plus-light {
+  --plus-edge: #444a57;
+  --plus-text-edge: rgb(68 74 87 / 0.25);
+}
+
+:is(.plus-dark, .plus-light) body {
+  text-shadow: 0 1px 0 var(--plus-text-edge);
+}
+
+:is(.plus-dark, .plus-light) :is(h1, h2, h3) {
+  text-shadow:
+    1px 1px 0 var(--plus-text-edge),
+    2px 2px 0 var(--plus-text-edge),
+    3px 3px 4px var(--plus-drop);
+}
+
+/* Text being typed or selected from a list stays flat */
+:is(.plus-dark, .plus-light) :is(input, select, textarea) {
+  text-shadow: none;
+}
+
+:is(.plus-dark, .plus-light) :is(.bg-card.border, .bg-popover) {
+  box-shadow:
+    inset 0 1px 0 var(--plus-shine),
+    0 5px 0 var(--plus-edge),
+    0 10px 16px var(--plus-drop);
+}
+
+:is(.plus-dark, .plus-light) button:is(.bg-primary, .bg-secondary, .bg-destructive, .border) {
+  box-shadow:
+    inset 0 1px 0 var(--plus-shine),
+    0 4px 0 var(--plus-edge),
+    0 6px 8px var(--plus-drop);
+  transition:
+    translate 80ms,
+    box-shadow 80ms;
+}
+
+/* A pressed button goes down into its edge */
+:is(.plus-dark, .plus-light)
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border):active:not(:disabled) {
+  translate: 0 3px;
+  box-shadow:
+    inset 0 2px 4px var(--plus-drop),
+    0 1px 0 var(--plus-edge);
+}
+
+/* ========================================
+   Side columns (.app-rail: main menu and grid filters)
+   ======================================== */
+:is(.plus-dark, .plus-light) .app-rail {
+  background-image: linear-gradient(90deg, var(--plus-shine), transparent 35%, var(--plus-shade));
+  box-shadow:
+    4px 0 0 var(--plus-edge),
+    8px 0 16px var(--plus-drop);
+}
+
+/* Above the content, so that the edge is not covered. Desktop only: on a phone the menu is an
+   overlay with its own stacking order. */
+@media (min-width: 64rem) {
+  :is(.plus-dark, .plus-light) .app-rail {
+    z-index: 10;
+  }
+}
+
+/* Title bars and section headers */
+:is(.plus-dark, .plus-light) .app-rail :is(div.h-9, section > button) {
+  background-image: linear-gradient(180deg, var(--plus-shine), var(--plus-shade));
+  box-shadow:
+    inset 0 1px 0 var(--plus-shine),
+    0 2px 4px var(--plus-drop);
+}
+
+/* Menu entries, instances and filters: the selected one stands out, the others lift on hover */
+:is(.plus-dark, .plus-light)
+  .app-rail
+  :is(nav button, div[role='button'], section div button, section div label) {
+  border-radius: var(--radius-md);
+  transition:
+    translate 80ms,
+    box-shadow 80ms,
+    background-color 80ms;
+}
+
+:is(.plus-dark, .plus-light)
+  .app-rail
+  :is(nav button, div[role='button'], section div button, section div label):hover {
+  translate: 0 -1px;
+  box-shadow: 0 3px 6px var(--plus-drop);
+}
+
+:is(.plus-dark, .plus-light)
+  .app-rail
+  :is(nav button.bg-muted, div[role='button'].bg-muted, section button.bg-primary\/15) {
+  background-image: linear-gradient(180deg, var(--plus-shine), transparent 45%, var(--plus-shade));
+  box-shadow:
+    inset 0 1px 0 var(--plus-shine),
+    0 3px 0 var(--plus-edge),
+    0 5px 8px var(--plus-drop);
+}

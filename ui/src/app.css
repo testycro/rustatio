@@ -11,6 +11,7 @@
 @import './lib/themes/tokyo-night.css';
 @import './lib/themes/dracula.css';
 @import './lib/themes/gruvbox.css';
+@import './lib/themes/plus-plus.css';
 
 html,
 body {

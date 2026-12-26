@@ -309,7 +309,7 @@
 <aside
   style="--sidebar-w: {sidebarWidth}rem"
   class={cn(
-    'flex h-dvh flex-col overflow-hidden border-r border-border bg-card lg:h-screen',
+    'app-rail flex h-dvh flex-col overflow-hidden border-r border-border bg-card lg:h-screen',
     isResizing ? 'transition-none' : 'transition-[width,transform] duration-200 ease-out',
     'fixed top-0 z-50 lg:sticky lg:z-auto',
     // Mobile: slide in/out
