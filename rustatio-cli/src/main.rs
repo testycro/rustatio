@@ -461,11 +461,7 @@ async fn main() -> Result<()> {
 
                     for (i, session) in sessions.iter().enumerate() {
                         // Truncate name if too long
-                        let name = if session.torrent_name.len() > 45 {
-                            format!("{}…", &session.torrent_name[..44])
-                        } else {
-                            session.torrent_name.clone()
-                        };
+                        let name = shorten(&session.torrent_name, 45);
 
                         // Format seed time
                         let seed_time = json::format_duration(session.total_seed_time_secs);
@@ -610,5 +606,26 @@ fn format_relative_time(dt: chrono::DateTime<chrono::Utc>) -> String {
         format!("{}mo ago", duration.num_days() / 30)
     } else {
         format!("{}y ago", duration.num_days() / 365)
+    }
+}
+
+/// `text` in at most `max` characters, cut with an ellipsis.
+fn shorten(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let kept: String = text.chars().take(max - 1).collect();
+    format!("{kept}…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shorten;
+
+    #[test]
+    fn a_long_name_is_cut_between_two_characters() {
+        assert_eq!(shorten("short", 45), "short");
+        let name = "é".repeat(60);
+        assert_eq!(shorten(&name, 45), format!("{}…", "é".repeat(44)));
     }
 }

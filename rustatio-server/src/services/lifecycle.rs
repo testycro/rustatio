@@ -79,12 +79,7 @@ impl AppState {
 impl InstanceLifecycle for AppState {
     async fn start_instance(&self, id: &str) -> Result<(), String> {
         self.with_faker(id, |faker| async move {
-            let restore = faker.with_stats(|stats| {
-                matches!(stats.state, FakerState::Running | FakerState::Starting)
-                    && stats.elapsed_time.as_secs() > 0
-            });
-            if restore { faker.restore_running().await } else { faker.start().await }
-                .map_err(|e| e.to_string())?;
+            faker.start_or_restore().await.map_err(|e| e.to_string())?;
             self.after_state_change(id).await;
             Ok(())
         })

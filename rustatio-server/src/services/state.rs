@@ -1021,7 +1021,17 @@ impl AppState {
                 instance.tags = tags;
             }
             // Another torrent on an instance that runs: the tracker is told that the first one stops
-            let replaced = self.instances.write().await.insert(id.clone(), instance);
+            let replaced = {
+                let mut instances = self.instances.write().await;
+                // Added by someone else while this one was being prepared
+                let hash = instance.torrent_info_hash;
+                if let Some(existing_id) = Self::duplicate_in(&instances, &id, &hash) {
+                    return Err(format!(
+                        "Duplicate torrent skipped: already imported as instance {existing_id}"
+                    ));
+                }
+                instances.insert(id.clone(), instance)
+            };
             if let Some(replaced) = replaced {
                 Self::stop_removed(&id, replaced);
             }
@@ -1216,13 +1226,18 @@ impl AppState {
     }
 
     pub async fn duplicate_instance_id(&self, id: &str, info_hash: &[u8; 20]) -> Option<String> {
-        let instances = self.instances.read().await;
-        for (existing_id, instance) in instances.iter() {
-            if existing_id != id && &instance.torrent_info_hash == info_hash {
-                return Some(existing_id.clone());
-            }
-        }
-        None
+        Self::duplicate_in(&*self.instances.read().await, id, info_hash)
+    }
+
+    fn duplicate_in(
+        instances: &HashMap<String, FakerInstance>,
+        id: &str,
+        info_hash: &[u8; 20],
+    ) -> Option<String> {
+        instances
+            .iter()
+            .find(|(other, instance)| *other != id && &instance.torrent_info_hash == info_hash)
+            .map(|(other, _)| other.clone())
     }
 
     pub async fn update_instance_source(

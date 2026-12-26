@@ -30,6 +30,25 @@ impl From<reqwest::Error> for TrackerError {
 
 pub type Result<T> = std::result::Result<T, TrackerError>;
 
+/// Scrape URL of a tracker: "scrape" in place of "announce" in its path. `None` when the path has
+/// no "announce": the tracker cannot be scraped, and asking its announce URL instead would be an
+/// announce without a peer.
+fn scrape_url_of(tracker_url: &str) -> Option<String> {
+    const ANNOUNCE: &str = "/announce";
+    let path_end = tracker_url.find(['?', '#']).unwrap_or(tracker_url.len());
+    let at = tracker_url[..path_end].rfind(ANNOUNCE)?;
+    Some(format!("{}/scrape{}", &tracker_url[..at], &tracker_url[at + ANNOUNCE.len()..]))
+}
+
+/// Can this tracker be scraped?
+pub fn supports_scrape(tracker_url: &str) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if super::udp_tracker::is_udp(tracker_url) {
+        return true;
+    }
+    scrape_url_of(tracker_url).is_some()
+}
+
 pub type HttpResult = std::result::Result<HttpResponse, String>;
 
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
@@ -314,7 +333,9 @@ impl<C: HttpClient> TrackerClient<C> {
             return super::udp_tracker::scrape(tracker_url, info_hash).await;
         }
 
-        let scrape_url = self.build_scrape_url(tracker_url, info_hash);
+        let scrape_url = self.build_scrape_url(tracker_url, info_hash).ok_or_else(|| {
+            TrackerError::InvalidResponse("this tracker has no scrape address".to_string())
+        })?;
 
         log_info!("Scraping tracker: {}", scrape_url);
 
@@ -387,9 +408,8 @@ impl<C: HttpClient> TrackerClient<C> {
     }
 
     #[allow(clippy::unused_self)]
-    fn build_scrape_url(&self, tracker_url: &str, info_hash: &[u8; 20]) -> String {
-        // Convert announce URL to scrape URL
-        let scrape_url = tracker_url.replace("/announce", "/scrape");
+    fn build_scrape_url(&self, tracker_url: &str, info_hash: &[u8; 20]) -> Option<String> {
+        let scrape_url = scrape_url_of(tracker_url)?;
 
         // URL encode info_hash (same format as announce)
         let info_hash_encoded: String = info_hash.iter().fold(String::new(), |mut acc, b| {
@@ -399,7 +419,7 @@ impl<C: HttpClient> TrackerClient<C> {
 
         // Build URL with query parameter
         let separator = if scrape_url.contains('?') { '&' } else { '?' };
-        format!("{scrape_url}{separator}info_hash={info_hash_encoded}")
+        Some(format!("{scrape_url}{separator}info_hash={info_hash_encoded}"))
     }
 
     /// Parse announce response from bencoded data
@@ -718,10 +738,30 @@ mod tests {
     }
 
     #[test]
+    fn only_the_path_of_the_announce_becomes_the_scrape_url() {
+        for (tracker, scrape) in [
+            ("https://t.test/key/announce", Some("https://t.test/key/scrape")),
+            (
+                "https://t.test/announce.php?u=/announce",
+                Some("https://t.test/scrape.php?u=/announce"),
+            ),
+            ("https://t.test/announce/key", Some("https://t.test/scrape/key")),
+            ("https://t.test/announced/announce", Some("https://t.test/announced/scrape")),
+            ("https://t.test/tracker?next=/announce", None),
+            ("https://t.test/", None),
+        ] {
+            assert_eq!(scrape_url_of(tracker).as_deref(), scrape, "{tracker}");
+        }
+        assert!(supports_scrape("udp://t.test:80"));
+    }
+
+    #[test]
     fn test_build_scrape_url_query_separator() -> Result<()> {
         let client = client()?;
         let hash = hash();
-        let url = client.build_scrape_url("https://tracker.test/announce?pass=1", &hash);
+        let url = client
+            .build_scrape_url("https://tracker.test/announce?pass=1", &hash)
+            .unwrap_or_default();
         let expect = encode_hash(hash);
 
         assert!(url.starts_with("https://tracker.test/scrape?pass=1&info_hash="));

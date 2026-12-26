@@ -4,6 +4,7 @@ import {
   parseRules,
   serializeRules,
   createRule,
+  isFreeCondition,
   withCurrent,
   DEFAULT_CONFIG_SUGGESTIONS,
 } from './rules.js';
@@ -31,6 +32,25 @@ test('round-trips a rules file without comments', () => {
     'tags = old | addtags | done, archived',
   ].join('\n');
   assert.equal(serializeRules(parseRules(text)), text);
+});
+
+test('what the list cannot show is written back as it was', () => {
+  const lines = [
+    '(stats.ratio > 2 OR tags: X) AND stats.state: Running | stop |',
+    'NOT tags: X | start |',
+    'torrent.name ~ "this and that" OR tags = "a (b" | stop |',
+    'torrent.info_hash 0a1b | stop |',
+    '(tags = open | stop |',
+    'tags = old | addtags | done | more',
+  ];
+  for (const line of lines) assert.equal(serializeRules(parseRules(line)), line);
+
+  const [rule] = parseRules(lines[0]);
+  assert.deepEqual(rule.conditions.map(isFreeCondition), [true, false]);
+  // Another field chosen instead
+  rule.conditions[0].field = 'tags';
+  rule.conditions[0].val = 'Y';
+  assert.equal(serializeRules([rule]), 'tags: Y AND stats.state: Running | stop |');
 });
 
 test('the colon operator is written as "field: value"', () => {

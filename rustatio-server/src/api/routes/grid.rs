@@ -235,7 +235,7 @@ pub async fn grid_import(State(state): State<ServerState>, mut multipart: Multip
     save_import(&state, imported.len()).await;
 
     if config.auto_start {
-        start_imported(&state, &imported, config.stagger_start_secs, &mut errors).await;
+        start_imported(&state, &imported, config.stagger_start_secs);
     }
 
     ApiSuccess::response(GridImportResponse { imported, duplicates, errors })
@@ -252,30 +252,38 @@ async fn start_all<'a>(
     futures::future::join_all(starts).await
 }
 
-/// Auto-start of an import: one torrent every `stagger_secs`, or all at once without a delay.
-async fn start_imported(
+/// Auto-start of an import: one torrent every `stagger_secs`, or all at once without a delay. In
+/// the background: a page closed meanwhile, or a proxy that gives up on a long request, would
+/// leave the last torrents stopped.
+fn start_imported(
     state: &ServerState,
     imported: &[GridImportedInstance],
     stagger_secs: Option<u64>,
-    errors: &mut Vec<String>,
 ) {
-    let mut results = Vec::with_capacity(imported.len());
-    if let Some(stagger) = stagger_secs.filter(|secs| *secs > 0) {
-        for (idx, inst) in imported.iter().enumerate() {
-            if idx > 0 {
-                tokio::time::sleep(tokio::time::Duration::from_secs(stagger)).await;
+    let state = state.clone();
+    let ids: Vec<String> = imported.iter().map(|inst| inst.id.clone()).collect();
+    let stagger = stagger_secs.filter(|secs| *secs > 0).map(std::time::Duration::from_secs);
+    tokio::spawn(async move {
+        let mut results = Vec::new();
+        if let Some(stagger) = stagger {
+            for (index, id) in ids.iter().enumerate() {
+                if index > 0 {
+                    tokio::time::sleep(stagger).await;
+                }
+                // Deleted while waiting for its turn
+                if state.app.instance_exists(id).await {
+                    results.push((id, state.app.start_instance(id).await));
+                }
             }
-            results.push(state.app.start_instance(&inst.id).await);
+        } else {
+            results = start_all(&state, &ids).await;
         }
-    } else {
-        let ids: Vec<String> = imported.iter().map(|inst| inst.id.clone()).collect();
-        results.extend(start_all(state, &ids).await.into_iter().map(|(_, result)| result));
-    }
-    for (inst, result) in imported.iter().zip(results) {
-        if let Err(e) = result {
-            errors.push(format!("{}: failed to start: {}", inst.name, e));
+        for (id, result) in results {
+            if let Err(e) = result {
+                tracing::warn!("Failed to start imported instance {id}: {e}");
+            }
         }
-    }
+    });
 }
 
 /// Writes the state file once for the whole import (before the torrents start, which may take
@@ -402,7 +410,7 @@ pub async fn grid_import_folder(
     save_import(&state, imported.len()).await;
 
     if config.auto_start {
-        start_imported(&state, &imported, config.stagger_start_secs, &mut errors).await;
+        start_imported(&state, &imported, config.stagger_start_secs);
     }
 
     ApiSuccess::response(GridImportResponse { imported, duplicates, errors })
@@ -685,6 +693,8 @@ async fn grid_action_concurrent(
 pub fn router() -> Router<ServerState> {
     Router::new()
         .route("/grid/import", post(grid_import))
+        // One whole configuration per torrent: over the 2 MB of axum with a few thousand of them
+        .route("/grid/bulk-update-configs", post(grid_bulk_update_configs))
         .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
         .route("/grid/import-folder", post(grid_import_folder))
         .route("/grid/start", post(grid_start))
@@ -693,7 +703,6 @@ pub fn router() -> Router<ServerState> {
         .route("/grid/resume", post(grid_resume))
         .route("/grid/delete", post(grid_delete))
         .route("/grid/update-config", post(grid_update_config))
-        .route("/grid/bulk-update-configs", post(grid_bulk_update_configs))
         .route("/grid/tag", post(grid_tag))
         .route("/grid/replace-tracker", post(grid_replace_tracker))
         .route("/instances/{id}/trackers", put(set_instance_trackers))
@@ -736,6 +745,28 @@ mod tests {
         let response = grid_delete(State(state), Json(request)).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(app.instance_exists("a").await && !dir.exists());
+    }
+
+    #[tokio::test]
+    async fn thousands_of_configs_are_updated_in_one_request() {
+        use tower::ServiceExt;
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let app = AppState::new(&temp.path().to_string_lossy());
+        let (config, _) = WatchConfig::from_env();
+        let watch = Arc::new(tokio::sync::RwLock::new(WatchService::new(config, app.clone())));
+        let entries: Vec<_> = (0..5000)
+            .map(|id| serde_json::json!({ "id": id.to_string(), "config": FakerConfig::default() }))
+            .collect();
+        let body = serde_json::to_vec(&entries).expect("json");
+        assert!(body.len() > 2 * 1024 * 1024);
+        let request = axum::http::Request::post("/grid/bulk-update-configs")
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(body))
+            .expect("request");
+        let state = ServerState { app, watch, daemon: None };
+        let response = super::router().with_state(state).oneshot(request).await.expect("answer");
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[test]

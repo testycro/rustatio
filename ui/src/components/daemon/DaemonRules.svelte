@@ -14,6 +14,7 @@
     OPERATORS,
     createCondition,
     createRule,
+    isFreeCondition,
     isSimpleAction,
     parseRules,
     serializeRules,
@@ -245,22 +246,24 @@
                         <option value={name}>{name}</option>
                       {/each}
                     </select>
-                    <select
-                      bind:value={condition.op}
-                      class="{field} dm-op {rule.conditions.length > 1
-                        ? 'wf-tone-and'
-                        : 'wf-tone-cond'}"
-                    >
-                      {#each OPERATORS as op (op)}
-                        <option value={op}>{op}</option>
-                      {/each}
-                    </select>
-                    <input
-                      type="text"
-                      bind:value={condition.val}
-                      placeholder={condition.op === ':' ? t('ph_ex') : t('ph_val_only')}
-                      class="{field} w-40"
-                    />
+                    {#if !isFreeCondition(condition)}
+                      <select
+                        bind:value={condition.op}
+                        class="{field} dm-op {rule.conditions.length > 1
+                          ? 'wf-tone-and'
+                          : 'wf-tone-cond'}"
+                      >
+                        {#each OPERATORS as op (op)}
+                          <option value={op}>{op}</option>
+                        {/each}
+                      </select>
+                      <input
+                        type="text"
+                        bind:value={condition.val}
+                        placeholder={condition.op === ':' ? t('ph_ex') : t('ph_val_only')}
+                        class="{field} w-40"
+                      />
+                    {/if}
                     {#if index > 0}
                       <button
                         type="button"

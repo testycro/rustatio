@@ -90,6 +90,10 @@
   let stopAtSeedTimeHours = $state(24);
   let idleWhenNoLeechers = $state(false);
   let idleWhenNoSeeders = $state(false);
+  let postStopAction = $state('idle');
+  let archiveOnDelete = $state(false);
+  let archiveDir = $state('');
+  let trackerErrorAction = $state('retry');
   let advancedOpen = $state(false);
 
   // Import state
@@ -188,6 +192,10 @@
     if (s.stopAtSeedTimeHours != null) stopAtSeedTimeHours = s.stopAtSeedTimeHours;
     if (s.idleWhenNoLeechers != null) idleWhenNoLeechers = s.idleWhenNoLeechers;
     if (s.idleWhenNoSeeders != null) idleWhenNoSeeders = s.idleWhenNoSeeders;
+    if (s.postStopAction) postStopAction = s.postStopAction;
+    if (s.archiveOnDelete != null) archiveOnDelete = s.archiveOnDelete;
+    if (s.archiveDir != null) archiveDir = s.archiveDir;
+    if (s.trackerErrorAction) trackerErrorAction = s.trackerErrorAction;
     if (s.updateIntervalSeconds != null) updateIntervalSeconds = s.updateIntervalSeconds;
     if (s.scrapeInterval != null) scrapeInterval = s.scrapeInterval;
   }
@@ -365,6 +373,10 @@
       stopAtSeedTimeHours: stopAtSeedTimeEnabled ? parseFloat(stopAtSeedTimeHours) : undefined,
       idleWhenNoLeechers,
       idleWhenNoSeeders,
+      postStopAction,
+      archiveOnDelete,
+      archiveDir: archiveDir.trim() || undefined,
+      trackerErrorAction,
       progressiveRatesEnabled,
       targetUploadRate: progressiveRatesEnabled ? parseFloat(targetUploadRate) : undefined,
       targetDownloadRate: progressiveRatesEnabled ? parseFloat(targetDownloadRate) : undefined,
@@ -456,6 +468,10 @@
     stopAtSeedTimeHours = 24;
     idleWhenNoLeechers = false;
     idleWhenNoSeeders = false;
+    postStopAction = 'idle';
+    archiveOnDelete = false;
+    archiveDir = '';
+    trackerErrorAction = 'retry';
     updateIntervalSeconds = 5;
     scrapeInterval = 60;
     advancedOpen = false;
@@ -968,6 +984,10 @@
                 bind:stopAtSeedTimeHours
                 bind:idleWhenNoLeechers
                 bind:idleWhenNoSeeders
+                bind:postStopAction
+                bind:archiveOnDelete
+                bind:archiveDir
+                bind:trackerErrorAction
                 {completionPercent}
               />
             </div>

@@ -79,6 +79,12 @@ pub fn with_instance<F: Future>(id: &str, label: String, fut: F) -> WithInstance
     WithInstanceContext { slot: Some(context), fut: Box::pin(fut) }
 }
 
+/// Exécute `fut` avec le contexte d'instance actuel : une nouvelle tâche ne l'hérite pas.
+pub fn with_current_instance<F: Future>(fut: F) -> WithInstanceContext<F> {
+    let slot = THREAD_CONTEXT.try_with(|ctx| ctx.borrow().clone()).ok().flatten();
+    WithInstanceContext { slot, fut: Box::pin(fut) }
+}
+
 /// Identifiant de l'instance concernée par la ligne de log traitée, s'il est connu.
 pub fn current_instance_id() -> Option<String> {
     THREAD_CONTEXT.try_with(|ctx| ctx.borrow().as_ref()?.id.clone()).ok().flatten()

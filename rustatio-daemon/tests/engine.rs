@@ -20,6 +20,8 @@ struct Fake {
     calls: Mutex<Vec<Call>>,
     /// Every call but the list of instances fails.
     failing: std::sync::atomic::AtomicBool,
+    /// The app answers, but could not pause nor resume the torrent.
+    refusing: std::sync::atomic::AtomicBool,
     /// Files of the watch folder.
     files: Mutex<Value>,
 }
@@ -42,6 +44,11 @@ impl Backend for Fake {
         }
         if self.failing.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
+        }
+        let refusing = self.refusing.load(std::sync::atomic::Ordering::Relaxed);
+        if refusing && matches!(endpoint, "grid/pause" | "grid/resume") {
+            let failed = json!([{ "id": "a", "error": "the instance is not running" }]);
+            return Some(json!({ "success": true, "data": { "failed": failed } }));
         }
         if endpoint == "watch/files" {
             return Some(json!({ "success": true, "data": *self.files.lock().unwrap() }));
@@ -86,6 +93,7 @@ fn setup_with(rules: &str, instances: Value, dry_run: bool) -> Setup {
         instances,
         calls: Mutex::new(Vec::new()),
         failing: false.into(),
+        refusing: false.into(),
         files: Mutex::new(json!([])),
     });
     let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
@@ -113,6 +121,24 @@ async fn a_matching_rule_acts_only_on_valid_instances() {
     let calls = writes(&s.fake);
     assert_eq!(calls.len(), 1);
     assert_eq!((calls[0].0.as_str(), calls[0].1.as_str()), ("POST", "faker/a/stop"));
+}
+
+#[tokio::test]
+async fn a_pause_refused_by_the_app_is_not_taken_for_done() {
+    for refused in [true, false] {
+        let s = setup(
+            "stats.ratio >= 2 | pause |\nstats.state = Paused | addtags | done\n",
+            json!([
+                instance("a", "A", "Running", "http://x/1", 3.0),
+                instance("b", "B", "Running", "http://x/1", 1.0),
+            ]),
+        );
+        s.fake.refusing.store(refused, std::sync::atomic::Ordering::Relaxed);
+        s.engine.process_rules().await;
+        let calls: Vec<String> = writes(&s.fake).into_iter().map(|call| call.1).collect();
+        assert!(calls.contains(&"grid/pause".to_string()));
+        assert_eq!(calls.contains(&"grid/tag".to_string()), !refused);
+    }
 }
 
 #[tokio::test]
@@ -193,6 +219,7 @@ async fn the_admin_api_answers_like_the_panel() {
         instances: json!([]),
         calls: Mutex::new(Vec::new()),
         failing: false.into(),
+        refusing: false.into(),
         files: Mutex::new(json!([])),
     });
     let service = DaemonService::new(fake, config, Arc::new(DaemonLog::new(Level::Error)));
@@ -336,6 +363,7 @@ async fn the_rules_are_checked_without_touching_the_torrents() {
         instances,
         calls: Mutex::new(Vec::new()),
         failing: false.into(),
+        refusing: false.into(),
         files: Mutex::new(json!([])),
     });
     let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);

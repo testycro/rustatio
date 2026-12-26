@@ -160,6 +160,58 @@ export function withCurrent(list, current) {
   return current && !list.includes(current) ? [...list, current] : list;
 }
 
+/** Splits on AND / OR outside quotes and parentheses. `null` when the text is unbalanced. */
+export function splitTopLevel(text) {
+  const atoms = [];
+  const ops = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth--;
+      if (depth < 0) return null;
+    } else if (depth === 0 && /\s/.test(ch)) {
+      const match = /^\s+(AND|OR)(?=\s)\s*/i.exec(text.slice(i));
+      if (match) {
+        atoms.push(text.slice(start, i).trim());
+        ops.push(match[1].toUpperCase());
+        i += match[0].length;
+        start = i;
+        continue;
+      }
+    }
+    i++;
+  }
+  if (quote || depth !== 0) return null;
+  atoms.push(text.slice(start).trim());
+  return atoms.some(atom => !atom) ? null : { atoms, ops };
+}
+
+/**
+ * One condition of the list. What it cannot show (parentheses, NOT, no operator) is kept as it is
+ * written, in `field`: see `isFreeCondition`.
+ */
+function parseCondition(logOp, piece) {
+  const match = piece.match(CONDITION_REGEX);
+  return match
+    ? createCondition(logOp, match[1], match[2], match[3])
+    : { ...createCondition(logOp, piece, ':', ''), free: piece };
+}
+
+/** Is it a condition that the list only shows as text? */
+export function isFreeCondition(condition) {
+  return Boolean(condition.free) && condition.field === condition.free;
+}
+
 export function parseRules(text) {
   const rules = [];
 
@@ -167,29 +219,19 @@ export function parseRules(text) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
 
-    const parts = trimmed.split('|').map(part => part.trim());
-    if (parts.length < 2) continue;
+    // Like the daemon: only the first two `|` separate
+    const [first, action, ...rest] = trimmed.split('|');
+    if (action === undefined) continue;
 
     const rule = createRule();
-    rule.action = parts[1] || 'start';
-    const assign = parts.length >= 3 ? parts[2] : '';
+    rule.action = action.trim() || 'start';
+    const assign = rest.join('|').trim();
 
-    const conditions = [];
-    let logOp = 'AND';
-    for (const token of parts[0].split(/\s+(AND|OR|and|or)\s+/)) {
-      const piece = token.trim();
-      if (/^(AND|OR)$/i.test(piece)) {
-        logOp = piece.toUpperCase();
-      } else if (piece) {
-        const match = piece.match(CONDITION_REGEX);
-        conditions.push(
-          match
-            ? createCondition(logOp, match[1], match[2], match[3])
-            : createCondition(logOp, piece, ':', '')
-        );
-        logOp = 'AND';
-      }
-    }
+    const condition = first.trim();
+    const { atoms, ops } = splitTopLevel(condition) ?? { atoms: [condition], ops: [] };
+    const conditions = atoms
+      .filter(Boolean)
+      .map((piece, index) => parseCondition(index > 0 ? ops[index - 1] : 'AND', piece));
     if (conditions.length > 0) rule.conditions = conditions;
 
     if (rule.action === 'update') {
@@ -214,7 +256,8 @@ export function serializeRules(rules) {
   for (const rule of rules) {
     const condition = rule.conditions
       .map((c, index) => {
-        const expr = c.op === ':' ? `${c.field}: ${c.val}` : `${c.field} ${c.op} ${c.val}`;
+        const compared = c.op === ':' ? `${c.field}: ${c.val}` : `${c.field} ${c.op} ${c.val}`;
+        const expr = isFreeCondition(c) ? c.free : compared;
         return index > 0 ? ` ${c.logOp || 'AND'} ${expr}` : expr;
       })
       .join('');

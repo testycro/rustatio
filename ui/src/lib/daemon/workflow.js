@@ -19,7 +19,9 @@
 // rules. What differs is the rest of the line and the check of the action blocks: a dialect
 // `{ parseLine, formatLine, actionIssue }` (the daemon one is DAEMON_DIALECT, the default).
 
-import { createRule, isSimpleAction } from './rules.js';
+import { createRule, isSimpleAction, splitTopLevel } from './rules.js';
+
+export { splitTopLevel };
 
 export const START_ID = 'start';
 export const COLUMN = 310;
@@ -33,42 +35,6 @@ export const nextId = () => `n${++sequence}`;
 // ---------------------------------------------------------------------------------------------
 // Condition text
 // ---------------------------------------------------------------------------------------------
-
-/** Splits on AND / OR outside quotes and parentheses. `null` when the text is unbalanced. */
-export function splitTopLevel(text) {
-  const atoms = [];
-  const ops = [];
-  let depth = 0;
-  let quote = '';
-  let start = 0;
-  let i = 0;
-  while (i < text.length) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === quote) quote = '';
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === '(') {
-      depth++;
-    } else if (ch === ')') {
-      depth--;
-      if (depth < 0) return null;
-    } else if (depth === 0 && /\s/.test(ch)) {
-      const match = /^\s+(AND|OR)(?=\s)\s*/i.exec(text.slice(i));
-      if (match) {
-        atoms.push(text.slice(start, i).trim());
-        ops.push(match[1].toUpperCase());
-        i += match[0].length;
-        start = i;
-        continue;
-      }
-    }
-    i++;
-  }
-  if (quote || depth !== 0) return null;
-  atoms.push(text.slice(start).trim());
-  return atoms.some(atom => !atom) ? null : { atoms, ops };
-}
 
 /** Whole text wrapped in one pair of parentheses: its inside, otherwise `null`. */
 function unwrap(text) {

@@ -64,14 +64,14 @@ impl SharedFaker {
 
     async fn pause(&self) -> Result<(), FakerError> {
         let mut faker = self.faker.lock().await;
-        let result = faker.pause();
+        let result = faker.pause_active();
         self.publish(&faker);
         result
     }
 
     async fn resume(&self) -> Result<(), FakerError> {
         let mut faker = self.faker.lock().await;
-        let result = faker.resume();
+        let result = faker.resume_paused();
         self.publish(&faker);
         result
     }

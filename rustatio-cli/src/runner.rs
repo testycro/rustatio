@@ -85,7 +85,7 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
 
     // Emit started event
     OutputEvent::Started(StartedEvent {
-        peer_id: client_config.generate_peer_id(),
+        peer_id: faker.peer_id().to_string(),
         client: client_type.id().to_string(),
         client_version: client_config.version.clone(),
         port: config.port,
@@ -153,9 +153,11 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
                     break;
                 }
 
-                // Update stats
-                if let Err(e) = faker.update().await {
-                    OutputEvent::error(format!("Update error: {e}")).emit();
+                // Nothing is sent nor announced while paused
+                if faker.state() == FakerState::Running {
+                    if let Err(e) = faker.update().await {
+                        OutputEvent::error(format!("Update error: {e}")).emit();
+                    }
                 }
 
                 let stats = faker.stats();
@@ -173,14 +175,14 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
             Some(cmd) = cmd_rx.recv() => {
                 match cmd {
                     RunnerCommand::Pause => {
-                        if let Err(e) = faker.pause() {
+                        if let Err(e) = faker.pause_active() {
                             OutputEvent::error(format!("Pause error: {e}")).emit();
                         } else {
                             OutputEvent::paused().emit();
                         }
                     }
                     RunnerCommand::Resume => {
-                        if let Err(e) = faker.resume() {
+                        if let Err(e) = faker.resume_paused() {
                             OutputEvent::error(format!("Resume error: {e}")).emit();
                         } else {
                             OutputEvent::resumed().emit();

@@ -97,10 +97,10 @@ fn parse_value(raw: &Value, sample: &Value) -> Result<Value, String> {
     let text = as_text(raw);
     let lower = text.trim().to_ascii_lowercase();
     match kind_of(sample) {
-        Kind::Bool => Ok(Value::Bool(matches!(lower.as_str(), "true" | "1" | "yes"))),
+        Kind::Bool => Ok(Value::Bool(matches!(lower.as_str(), "true" | "1" | "yes" | "on"))),
         Kind::Int => match lower.as_str() {
-            "true" | "yes" => Ok(json!(1)),
-            "false" | "no" => Ok(json!(0)),
+            "true" | "yes" | "on" => Ok(json!(1)),
+            "false" | "no" | "off" => Ok(json!(0)),
             other => other.parse::<i64>().map(|number| json!(number)).map_err(|e| e.to_string()),
         },
         Kind::Text => Ok(Value::String(text)),
@@ -279,6 +279,13 @@ mod tests {
         assert!(settings.dry_run);
         assert!(!settings.logs_watcher);
         assert_eq!(settings.rules_file, PathBuf::from("/tmp/r.txt"));
+    }
+
+    #[test]
+    fn on_and_off_are_understood_like_in_the_other_variables() {
+        let on = manager(&[("DRY_RUN", json!("on")), ("LOGS_WATCHER", json!("off"))]).settings();
+        assert!(on.dry_run && !on.logs_watcher);
+        assert!(!manager(&[("TOR_KEEP_LAST", json!("Off"))]).settings().tor_keep_last);
     }
 
     #[test]

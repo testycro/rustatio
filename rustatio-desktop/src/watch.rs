@@ -94,10 +94,12 @@ impl WatchEngine for DesktopWatchEngine {
         // Started in the background: the announce waits for the request timeout when the
         // tracker is down, and the watch folder (startup, every new file) used to wait for each
         // of them in turn. The requests to one tracker are paced by the tracker gate.
+        let state = self.state.clone();
         tauri::async_runtime::spawn(async move {
             if let Err(e) = faker.start().await {
                 log::warn!("Failed to start watch folder instance {instance_id}: {e}");
             }
+            state.refresh_peer_listener_port().await;
         });
         Ok(())
     }

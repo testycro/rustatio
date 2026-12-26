@@ -779,14 +779,18 @@ impl Engine {
                     self.log.log(&format!("Would {action} ID='{id}'"), "f_recycle");
                     return;
                 }
-                let (endpoint, payload, state) = match action {
-                    "stop" => (format!("faker/{}/stop", id_text(&id)), None, "Stopped"),
-                    "pause" => ("grid/pause".to_string(), Some(json!({ "ids": [id] })), "Paused"),
-                    _ => ("grid/resume".to_string(), Some(json!({ "ids": [id] })), "Running"),
+                let done = if action == "stop" {
+                    let endpoint = format!("faker/{}/stop", id_text(&id));
+                    let done = self.backend.request(Method::Post, &endpoint, None).await.is_some();
+                    if done {
+                        Self::set_state(instance, "Stopped");
+                        self.store(instance);
+                    }
+                    done
+                } else {
+                    self.grid_action(instance, action).await
                 };
-                if self.backend.request(Method::Post, &endpoint, payload).await.is_some() {
-                    Self::set_state(instance, state);
-                    self.store(instance);
+                if done {
                     let mut label = action.to_string();
                     label[..1].make_ascii_uppercase();
                     self.log.log(&format!("{label} succeeded"), "f_success");

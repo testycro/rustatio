@@ -213,6 +213,7 @@ async fn import_torrent_files(
 
     if !auto_start_ids.is_empty() {
         let state_fakers = Arc::clone(&state.fakers);
+        let started_state = state.clone();
         let app_handle = app.clone();
         let stagger = config.stagger_start_secs.filter(|seconds| *seconds > 0);
 
@@ -258,6 +259,7 @@ async fn import_torrent_files(
                 }
             }
 
+            started_state.refresh_peer_listener_port().await;
             log_and_emit!(
                 &app_handle,
                 info,
@@ -370,6 +372,7 @@ pub async fn grid_start(
 
     // Spawn HTTP announces in background — return immediately
     let app_handle = app.clone();
+    let started_state = state.inner().clone();
     tauri::async_runtime::spawn(async move {
         let mut join_set = JoinSet::new();
         for (id, faker) in to_start {
@@ -392,6 +395,7 @@ pub async fn grid_start(
                 Err(e) => log::error!("Grid start join error: {e}"),
             }
         }
+        started_state.refresh_peer_listener_port().await;
     });
 
     Ok(GridActionResponse { succeeded, failed })
@@ -426,7 +430,7 @@ pub async fn grid_stop(
     }
 
     // Spawn HTTP stop announces + cumulative stats update in background
-    let fakers_arc = Arc::clone(&state.fakers);
+    let stopped_state = state.inner().clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut join_set = JoinSet::new();
@@ -456,8 +460,9 @@ pub async fn grid_stop(
             }
         }
 
+        stopped_state.refresh_peer_listener_port().await;
         if !stats_updates.is_empty() {
-            let mut fakers = fakers_arc.write().await;
+            let mut fakers = stopped_state.fakers.write().await;
             for (id, stats) in stats_updates {
                 if let Some(instance) = fakers.get_mut(&id) {
                     instance.cumulative_uploaded = stats.uploaded;
@@ -487,7 +492,7 @@ pub async fn grid_pause(
 
     for (id, faker_opt) in faker_arcs {
         match faker_opt {
-            Some(faker) => match faker.pause().await {
+            Some(faker) => match faker.pause_active().await {
                 Ok(()) => {
                     log_and_emit!(&app, id, info, "Paused via grid action");
                     succeeded.push(id);
@@ -502,6 +507,7 @@ pub async fn grid_pause(
         }
     }
 
+    state.refresh_peer_listener_port().await;
     Ok(GridActionResponse { succeeded, failed })
 }
 
@@ -522,7 +528,7 @@ pub async fn grid_resume(
 
     for (id, faker_opt) in faker_arcs {
         match faker_opt {
-            Some(faker) => match faker.resume().await {
+            Some(faker) => match faker.resume_paused().await {
                 Ok(()) => {
                     log_and_emit!(&app, id, info, "Resumed via grid action");
                     succeeded.push(id);
@@ -537,6 +543,7 @@ pub async fn grid_resume(
         }
     }
 
+    state.refresh_peer_listener_port().await;
     Ok(GridActionResponse { succeeded, failed })
 }
 
@@ -615,6 +622,7 @@ pub async fn grid_delete(
         }
     }
 
+    state.refresh_peer_listener_port().await;
     Ok(GridDeleteResponse { succeeded, failed, archived })
 }
 

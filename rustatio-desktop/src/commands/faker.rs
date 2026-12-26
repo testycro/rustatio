@@ -290,7 +290,7 @@ pub async fn pause_faker(
             Arc::clone(&instance.faker)
         };
 
-        faker.pause().await.map_err(|e| format!("Failed to pause faker: {e}"))?;
+        faker.pause_active().await.map_err(|e| format!("Failed to pause faker: {e}"))?;
 
         state.refresh_peer_listener_port().await;
 
@@ -317,7 +317,7 @@ pub async fn resume_faker(
             Arc::clone(&instance.faker)
         };
 
-        faker.resume().await.map_err(|e| format!("Failed to resume faker: {e}"))?;
+        faker.resume_paused().await.map_err(|e| format!("Failed to resume faker: {e}"))?;
 
         state.refresh_peer_listener_port().await;
 

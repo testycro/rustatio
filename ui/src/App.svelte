@@ -328,7 +328,11 @@
       isInitialized = true;
     }
 
-    // Initialize theme
+    await finishInitialization();
+  });
+
+  // What follows the loading of the instances, also after a login: subscriptions and shortcuts
+  async function finishInitialization() {
     initializeTheme();
 
     // Close dropdown when clicking outside
@@ -527,7 +531,7 @@
 
     // Mark initialization as complete
     isInitializing = false;
-  });
+  }
 
   function refreshVisibility() {
     checkVisibility?.().catch(error => console.warn('Failed to check window visibility:', error));
@@ -697,11 +701,12 @@
   async function handleAuthenticated() {
     showAuthDialog = false;
 
-    // Continue initialization after successful auth
-    await continueInitialization();
-
-    // Initialize theme (needs to happen after isInitialized is set)
-    initializeTheme();
+    try {
+      await continueInitialization();
+    } catch (error) {
+      console.error('Failed to initialize app:', error);
+    }
+    await finishInitialization();
   }
 
   // Config is saved via saveSession in instanceStore.js
@@ -797,16 +802,20 @@
       return;
     }
 
+    // Another instance may be shown by the time the tracker answers
+    const active = $activeInstance;
+    const id = active.id;
+
     if (!file) {
       // User cancelled - only update status if no torrent is loaded
-      if (!$activeInstance.torrent) {
-        instanceActions.updateInstance($activeInstance.id, {
+      if (!active.torrent) {
+        instanceActions.updateInstance(id, {
           statusMessage: t('Select a torrent file to begin'),
           statusType: 'warning',
         });
       } else {
         // Keep existing status (torrent still loaded)
-        instanceActions.updateInstance($activeInstance.id, {
+        instanceActions.updateInstance(id, {
           statusMessage: t('Ready to start faking'),
           statusType: 'idle',
         });
@@ -815,14 +824,14 @@
     }
 
     try {
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Loading torrent...'),
         statusType: 'running',
       });
 
       // Register the torrent with the backend instance
       // This ensures the instance appears in grid view's listSummaries
-      const torrent = await api.loadInstanceTorrent($activeInstance.id, file);
+      const torrent = await api.loadInstanceTorrent(id, file);
       devLog('log', 'Loaded torrent:', torrent);
 
       // For desktop (Tauri): save the full file path
@@ -830,21 +839,20 @@
       const torrentPath = isTauri ? file : file.name;
 
       // Update instance with torrent info
-      const summary = await api.getInstanceSummary($activeInstance.id).catch(() => null);
+      const summary = await api.getInstanceSummary(id).catch(() => null);
 
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         torrent: summary || torrent,
         torrentPath,
         statusMessage: t('Torrent loaded successfully'),
         statusType: 'success',
       });
 
-      const instanceId = $activeInstance.id;
       setTimeout(() => {
         // Only update status if the instance is not running
-        const instance = $instances.find(i => sameId(i.id, instanceId));
+        const instance = $instances.find(i => sameId(i.id, id));
         if (instance && !instance.isRunning) {
-          instanceActions.updateInstance(instanceId, {
+          instanceActions.updateInstance(id, {
             statusMessage: t('Ready to start faking'),
             statusType: 'idle',
             statusIcon: null,
@@ -853,7 +861,7 @@
       }, 2000);
     } catch (error) {
       const message = t('Failed to load torrent: ') + error;
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: message,
         statusType: 'error',
       });
@@ -1215,8 +1223,12 @@
       return;
     }
 
-    if (!$activeInstance.torrent) {
-      instanceActions.updateInstance($activeInstance.id, {
+    // Another instance may be shown by the time the tracker answers
+    const active = $activeInstance;
+    const id = active.id;
+
+    if (!active.torrent) {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Please select a torrent file first'),
         statusType: 'error',
       });
@@ -1226,18 +1238,17 @@
 
     try {
       // Calculate downloaded from completion percentage and torrent size
-      const torrentSize = $activeInstance.torrent?.total_size || 0;
-      const calculatedDownloaded = getCalculatedInitialDownloaded($activeInstance);
+      const torrentSize = active.torrent?.total_size || 0;
+      const calculatedDownloaded = getCalculatedInitialDownloaded(active);
 
       // For display purposes (placeholder stats), use cumulative values if available
       // This ensures the UI shows the correct totals immediately while starting
-      const hasCumulativeStats =
-        $activeInstance.cumulativeUploaded > 0 || $activeInstance.cumulativeDownloaded > 0;
+      const hasCumulativeStats = active.cumulativeUploaded > 0 || active.cumulativeDownloaded > 0;
       const displayUploaded = hasCumulativeStats
-        ? parseInt($activeInstance.cumulativeUploaded ?? 0) * 1024 * 1024
-        : parseInt($activeInstance.initialUploaded ?? 0) * 1024 * 1024;
+        ? parseInt(active.cumulativeUploaded ?? 0) * 1024 * 1024
+        : parseInt(active.initialUploaded ?? 0) * 1024 * 1024;
       const displayDownloaded = hasCumulativeStats
-        ? parseInt($activeInstance.cumulativeDownloaded ?? 0) * 1024 * 1024
+        ? parseInt(active.cumulativeDownloaded ?? 0) * 1024 * 1024
         : calculatedDownloaded;
 
       // Preserve cumulative stats display while starting
@@ -1265,7 +1276,7 @@
             session_downloaded: 0,
             session_ratio: 0.0,
             session_time: { secs: 0, nanos: 0 },
-            elapsed_time: $activeInstance.stats?.elapsed_time ?? { secs: 0, nanos: 0 },
+            elapsed_time: active.stats?.elapsed_time ?? { secs: 0, nanos: 0 },
 
             // Rates
             current_upload_rate: 0,
@@ -1291,21 +1302,21 @@
           }
         : null;
 
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         stats: placeholderStats,
         statusMessage: t('Starting ratio faker...'),
         statusType: 'running',
       });
 
-      const fakerConfig = buildFakerConfig($activeInstance, clientVersions, {
+      const fakerConfig = buildFakerConfig(active, clientVersions, {
         isServerMode,
         useCalculatedInitialDownloaded: true,
       });
 
-      await api.startFaker($activeInstance.id, $activeInstance.torrent, fakerConfig);
+      await api.startFaker(id, active.torrent, fakerConfig);
 
       // Update instance status
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         isRunning: true,
         isPaused: false,
         statusMessage: t('Actively faking ratio...'),
@@ -1314,19 +1325,19 @@
       });
 
       // Start polling intervals for UI updates
-      const intervalSeconds = $activeInstance.updateIntervalSeconds ?? 5;
-      startPollingForInstance($activeInstance.id, intervalSeconds);
+      const intervalSeconds = active.updateIntervalSeconds ?? 5;
+      startPollingForInstance(id, intervalSeconds);
 
       // Get initial stats
-      const initialStats = await api.getStats($activeInstance.id);
+      const initialStats = await api.getStats(id);
       const initialUpdates = { stats: initialStats };
       // Sync backend's effective ratio to frontend on start
       if (initialStats.effective_stop_at_ratio != null) {
         initialUpdates.effectiveStopAtRatio = initialStats.effective_stop_at_ratio;
       }
-      instanceActions.updateInstance($activeInstance.id, initialUpdates);
+      instanceActions.updateInstance(id, initialUpdates);
     } catch (error) {
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Failed to start: ') + error,
         statusType: 'error',
       });
@@ -1341,8 +1352,12 @@
       return;
     }
 
+    // Another instance may be shown by the time the tracker answers
+    const active = $activeInstance;
+    const id = active.id;
+
     try {
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Stopping faker...'),
         statusType: 'running',
       });
@@ -1350,22 +1365,16 @@
       // Get final stats from backend before stopping to save cumulative totals
       let finalStats = null;
       try {
-        finalStats = await api.getStats($activeInstance.id);
+        finalStats = await api.getStats(id);
       } catch (error) {
         console.warn('Failed to get final stats before stopping:', error);
-        finalStats = $activeInstance.stats; // Fallback to current stats
+        finalStats = getInstance(id)?.stats; // Fallback to current stats
       }
 
-      await api.stopFaker($activeInstance.id);
+      await api.stopFaker(id);
 
       // Clear intervals
-      if ($activeInstance.updateInterval) {
-        clearInterval($activeInstance.updateInterval);
-      }
-      // Clear live stats if this instance owns it
-      if (sameId(activeLiveStatsInstanceId, $activeInstance.id)) {
-        stopLiveStats();
-      }
+      clearInstanceIntervals(id);
 
       // Save cumulative stats for next session
       const updates = {
@@ -1384,20 +1393,19 @@
         if (finalSeedSecs !== null) {
           updates.cumulativeSeedTime = Math.max(
             finalSeedSecs,
-            $activeInstance.cumulativeSeedTime || 0
+            getInstance(id)?.cumulativeSeedTime || 0
           );
         }
       }
 
       // Update instance - keep stats visible for review
-      instanceActions.updateInstance($activeInstance.id, updates);
+      instanceActions.updateInstance(id, updates);
 
-      const instanceId = $activeInstance.id;
       setTimeout(() => {
         // Only update status if the instance is not running
-        const instance = $instances.find(i => sameId(i.id, instanceId));
+        const instance = $instances.find(i => sameId(i.id, id));
         if (instance && !instance.isRunning) {
-          instanceActions.updateInstance(instanceId, {
+          instanceActions.updateInstance(id, {
             statusMessage: t('Ready to start a new session'),
             statusType: 'idle',
             statusIcon: null,
@@ -1405,7 +1413,7 @@
         }
       }, 2000);
     } catch (error) {
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Failed to stop: ') + error,
         statusType: 'error',
         statusIcon: null,
@@ -1421,15 +1429,19 @@
       return;
     }
 
+    // Another instance may be shown by the time the tracker answers
+    const active = $activeInstance;
+    const id = active.id;
+
     try {
-      await api.pauseFaker($activeInstance.id);
-      instanceActions.updateInstance($activeInstance.id, {
+      await api.pauseFaker(id);
+      instanceActions.updateInstance(id, {
         isPaused: true,
         ...getPausedStatus(),
       });
     } catch (error) {
       devLog('error', 'Pause error:', error);
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Failed to pause: ') + error,
         statusType: 'error',
       });
@@ -1589,16 +1601,20 @@
       return;
     }
 
-    try {
-      const isPausedBeforeUpdate = $activeInstance.isPaused;
+    // Another instance may be shown by the time the tracker answers
+    const active = $activeInstance;
+    const id = active.id;
 
-      instanceActions.updateInstance($activeInstance.id, {
+    try {
+      const isPausedBeforeUpdate = active.isPaused;
+
+      instanceActions.updateInstance(id, {
         statusMessage: t('Manually updating stats...'),
         statusType: 'running',
       });
 
-      await api.updateFaker($activeInstance.id);
-      const stats = await api.getStats($activeInstance.id);
+      await api.updateFaker(id);
+      const stats = await api.getStats(id);
 
       // Restore the correct status message based on paused state or idling
       let statusMessage, statusType, statusIcon;
@@ -1611,7 +1627,7 @@
         statusIcon = statusFromStats.statusIcon;
       }
 
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         stats,
         statusMessage,
         statusType,
@@ -1619,15 +1635,14 @@
       });
     } catch (error) {
       devLog('error', 'Manual update error:', error);
-      instanceActions.updateInstance($activeInstance.id, {
+      instanceActions.updateInstance(id, {
         statusMessage: t('Update failed: ') + error,
         statusType: 'error',
       });
 
-      const instanceId = $activeInstance.id;
       setTimeout(() => {
         // Only update status if the instance is still running
-        const instance = $instances.find(i => sameId(i.id, instanceId));
+        const instance = $instances.find(i => sameId(i.id, id));
         if (instance && instance.isRunning) {
           let statusMessage, statusType, statusIcon;
           if (instance.isPaused) {
@@ -1640,7 +1655,7 @@
           } else {
             ({ statusMessage, statusType, statusIcon } = getRunningStatus());
           }
-          instanceActions.updateInstance(instanceId, {
+          instanceActions.updateInstance(id, {
             statusMessage,
             statusType,
             statusIcon,
