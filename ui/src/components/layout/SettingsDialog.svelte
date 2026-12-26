@@ -208,14 +208,14 @@
 
   // Default preset state
   let defaultPresetId = $state(getDefaultPresetId());
-  let defaultPresetName = $state(getDefaultPreset()?.name || t('Rustatio defaults'));
+  let defaultPresetName = $state(getDefaultPreset()?.name || t('Rustatio++ defaults'));
 
   async function loadPresetState() {
     try {
       customPresets = normalizePresets((await api.listCustomPresets()) || []);
       const preset = await refreshDefaultPreset();
       defaultPresetId = preset?.id || null;
-      defaultPresetName = preset?.name || t('Rustatio defaults');
+      defaultPresetName = preset?.name || t('Rustatio++ defaults');
     } catch (e) {
       console.warn('Failed to load preset state:', e);
     }
@@ -230,7 +230,7 @@
   async function clearDefault() {
     await clearDefaultPreset();
     defaultPresetId = null;
-    defaultPresetName = t('Rustatio defaults');
+    defaultPresetName = t('Rustatio++ defaults');
   }
 
   $effect(() => {

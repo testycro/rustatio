@@ -1,6 +1,6 @@
 // Russian labels of the daemon view.
 export default {
-  title: 'Демон Rustatio',
+  title: 'Демон Rustatio++',
   ctrl_title: 'Управление',
   btn_daemon_start: 'Запустить демон',
   btn_daemon_stop: 'Остановить демон',
@@ -128,7 +128,7 @@ export default {
   confirm: 'Подтвердить',
   show_hide: 'Показать / скрыть',
   default_level: '(По умолчанию)',
-  server_only: 'Демон доступен только когда Rustatio работает в режиме сервера (Docker).',
+  server_only: 'Демон доступен только когда Rustatio++ работает в режиме сервера (Docker).',
   unavailable_hint: 'Убедитесь, что DAEMON_ENABLED не равно false и демон завершил запуск.',
   desk_title: 'Демон, встроенный в приложение',
   desk_running: 'Работает',
@@ -136,12 +136,12 @@ export default {
   desk_stopped: 'Остановлен',
   desk_start: 'Запустить',
   desk_stop: 'Остановить',
-  desk_autostart: 'Запускать демон вместе с Rustatio',
+  desk_autostart: 'Запускать демон вместе с Rustatio++',
   desk_autostart_hint:
-    'Демон всегда останавливается вместе с Rustatio, даже если приложение аварийно завершилось или было закрыто принудительно.',
+    'Демон всегда останавливается вместе с Rustatio++, даже если приложение аварийно завершилось или было закрыто принудительно.',
   desk_stopped_hint:
     'Демон остановлен. Запустите его, чтобы увидеть элементы управления, наблюдатель, правила и журналы.',
-  desk_unavailable: 'Демон не входит в эту версию Rustatio.',
+  desk_unavailable: 'Демон не входит в эту версию Rustatio++.',
   env_title_saved: 'Конфигурация окружения (сохранена)',
   btn_save_env: 'Сохранить',
   env_saved: 'Конфигурация сохранена: она будет применяться и при следующих запусках.',

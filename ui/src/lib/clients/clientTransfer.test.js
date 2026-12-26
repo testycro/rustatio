@@ -130,7 +130,7 @@ test('files that are not clients files are refused', () => {
   assert.match(parseClientsImport('{nope', []).error, /JSON/);
   assert.match(
     parseClientsImport('{"type":"rustatio-preset"}', []).error,
-    /not a Rustatio clients/
+    /not a Rustatio\+\+ clients/
   );
   assert.match(parseClientsImport(file([]), []).error, /any client/);
 });

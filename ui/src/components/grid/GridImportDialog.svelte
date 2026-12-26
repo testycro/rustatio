@@ -854,13 +854,13 @@
               <p class="mt-1 text-[0.6875rem] text-amber-400">
                 {t('VPN sync is disabled on the server. Uncheck it or enable')}
                 <span class="font-mono">{t('VPN_PORT_SYNC=on')}</span>
-                {t('and restart Rustatio.')}
+                {t('and restart Rustatio++.')}
               </p>
             {:else if vpnPortSyncVisible && !vpnPortSyncEnabled}
               <p class="mt-1 text-[0.6875rem] text-amber-400">
                 {t('VPN sync is disabled on the server. Set')}
                 <span class="font-mono">{t('VPN_PORT_SYNC=on')}</span>
-                {t('and restart Rustatio.')}
+                {t('and restart Rustatio++.')}
               </p>
             {:else if vpnPortSyncVisible && networkStatusUnavailable}
               <div class="mt-1 flex items-center gap-2 text-[0.6875rem] text-amber-400">

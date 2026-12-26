@@ -1,6 +1,6 @@
 import { getAuthToken, getRunMode } from '$lib/api.js';
 
-// The Python admin daemon is reached through the authenticated proxy of the Rustatio
+// The Python admin daemon is reached through the authenticated proxy of the Rustatio++
 // server: /api/daemon-admin/<daemon path>. The daemon routes all live under /api/.
 // Relative, so the UI also works under a reverse proxy sub-path
 const BASE = './api/daemon-admin/api';

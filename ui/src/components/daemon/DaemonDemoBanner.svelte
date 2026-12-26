@@ -9,27 +9,27 @@
     fr: {
       badge: 'DÉMO',
       title: 'Démonstration : aucun daemon connecté',
-      body: "Ce panneau est une simulation qui tourne dans votre navigateur. Les logs, les règles, le watcher et la configuration sont fictifs : rien n'est enregistré (tout est perdu au rechargement de la page) et rien n'est appliqué à vos torrents. Pour utiliser le vrai daemon, lancez Rustatio avec Docker (mode serveur) ou avec l'application desktop.",
+      body: "Ce panneau est une simulation qui tourne dans votre navigateur. Les logs, les règles, le watcher et la configuration sont fictifs : rien n'est enregistré (tout est perdu au rechargement de la page) et rien n'est appliqué à vos torrents. Pour utiliser le vrai daemon, lancez Rustatio++ avec Docker (mode serveur) ou avec l'application desktop.",
     },
     es: {
       badge: 'DEMO',
       title: 'Demostración: ningún daemon conectado',
-      body: 'Este panel es una simulación que se ejecuta en tu navegador. Los registros, las reglas, el watcher y los ajustes son ficticios: no se guarda nada (todo se pierde al recargar la página) y no se aplica nada a tus torrents. Para usar el daemon real, ejecuta Rustatio con Docker (modo servidor) o con la aplicación de escritorio.',
+      body: 'Este panel es una simulación que se ejecuta en tu navegador. Los registros, las reglas, el watcher y los ajustes son ficticios: no se guarda nada (todo se pierde al recargar la página) y no se aplica nada a tus torrents. Para usar el daemon real, ejecuta Rustatio++ con Docker (modo servidor) o con la aplicación de escritorio.',
     },
     de: {
       badge: 'DEMO',
       title: 'Demonstration: kein Daemon verbunden',
-      body: 'Dieses Panel ist eine Simulation, die in Ihrem Browser läuft. Protokolle, Regeln, Watcher und Einstellungen sind fiktiv: Es wird nichts gespeichert (beim Neuladen der Seite geht alles verloren) und nichts auf Ihre Torrents angewendet. Um den echten Daemon zu nutzen, starten Sie Rustatio mit Docker (Servermodus) oder mit der Desktop-App.',
+      body: 'Dieses Panel ist eine Simulation, die in Ihrem Browser läuft. Protokolle, Regeln, Watcher und Einstellungen sind fiktiv: Es wird nichts gespeichert (beim Neuladen der Seite geht alles verloren) und nichts auf Ihre Torrents angewendet. Um den echten Daemon zu nutzen, starten Sie Rustatio++ mit Docker (Servermodus) oder mit der Desktop-App.',
     },
     ru: {
       badge: 'ДЕМО',
       title: 'Демонстрация: демон не подключён',
-      body: 'Эта панель — симуляция, работающая в вашем браузере. Журналы, правила, наблюдатель и настройки вымышлены: ничего не сохраняется (всё теряется при перезагрузке страницы) и ничего не применяется к вашим torrent. Чтобы использовать настоящий демон, запустите Rustatio через Docker (режим сервера) или в приложении для ПК.',
+      body: 'Эта панель — симуляция, работающая в вашем браузере. Журналы, правила, наблюдатель и настройки вымышлены: ничего не сохраняется (всё теряется при перезагрузке страницы) и ничего не применяется к вашим torrent. Чтобы использовать настоящий демон, запустите Rustatio++ через Docker (режим сервера) или в приложении для ПК.',
     },
     en: {
       badge: 'DEMO',
       title: 'Demonstration: no daemon connected',
-      body: 'This panel is a simulation running in your browser. Logs, rules, watcher and settings are fictional: nothing is saved (everything is lost when the page is reloaded) and nothing is applied to your torrents. To use the real daemon, run Rustatio with Docker (server mode) or with the desktop app.',
+      body: 'This panel is a simulation running in your browser. Logs, rules, watcher and settings are fictional: nothing is saved (everything is lost when the page is reloaded) and nothing is applied to your torrents. To use the real daemon, run Rustatio++ with Docker (server mode) or with the desktop app.',
     },
   };
 

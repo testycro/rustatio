@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
 
   rustatio:
-    image: ghcr.io/testycro/rustatio:latest
+    image: ghcr.io/testycro/rustatio-plus-plus:latest
     container_name: rustatio
     environment:
       - PORT=8080

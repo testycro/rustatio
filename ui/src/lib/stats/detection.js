@@ -77,7 +77,9 @@ function checkVpn(instances) {
             '{synced}/{total} torrent(s) follow the VPN forwarded port. Whether the traffic really goes through a VPN cannot be checked from here.',
             { synced, total: instances.length }
           )
-        : t('Cannot be checked from here: make sure Rustatio runs behind a VPN (see the README).'),
+        : t(
+            'Cannot be checked from here: make sure Rustatio++ runs behind a VPN (see the README).'
+          ),
   };
 }
 

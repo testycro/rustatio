@@ -26,14 +26,14 @@ export default {
   'Stopped successfully': 'Успешно остановлено',
   'Manually updating stats...': 'Ручное обновление статистики...',
   'Update failed: ': 'Не удалось обновить: ',
-  'Loading Rustatio...': 'Загрузка Rustatio...',
+  'Loading Rustatio++...': 'Загрузка Rustatio++...',
   'This instance is managed by watch folder': 'Этот экземпляр управляется папкой наблюдения',
   'Watch folder instance': 'Экземпляр папки наблюдения',
   'Open this torrent in watch explorer': 'Открыть этот torrent в обозревателе наблюдения',
   'Open in Watch': 'Открыть в Наблюдении',
-  'Close Rustatio?': 'Закрыть Rustatio?',
-  'Do you want to quit Rustatio or close it to the tray?':
-    'Выйти из Rustatio или свернуть его в трей?',
+  'Close Rustatio++?': 'Закрыть Rustatio++?',
+  'Do you want to quit Rustatio++ or close it to the tray?':
+    'Выйти из Rustatio++ или свернуть его в трей?',
   Cancel: 'Отмена',
   'Close to Tray': 'Свернуть в трей',
   Quit: 'Выйти',
@@ -155,8 +155,8 @@ export default {
   'Failed to update client: {errorText}': 'Не удалось обновить клиент: {errorText}',
   'Client "{name}" deleted': 'Клиент «{name}» удалён',
   'Failed to delete client: {errorText}': 'Не удалось удалить клиент: {errorText}',
-  'Choose which BitTorrent clients Rustatio can emulate. Add your own, edit versions, or remove clients you never use. Running instances keep their current peer ID until they are updated; an instance whose client was deleted falls back to the default client.':
-    'Выберите BitTorrent-клиенты, которые может эмулировать Rustatio. Добавляйте свои, редактируйте версии или удаляйте ненужные клиенты. Запущенные экземпляры сохраняют текущий peer ID до обновления; экземпляр, чей клиент удалён, переходит на клиент по умолчанию.',
+  'Choose which BitTorrent clients Rustatio++ can emulate. Add your own, edit versions, or remove clients you never use. Running instances keep their current peer ID until they are updated; an instance whose client was deleted falls back to the default client.':
+    'Выберите BitTorrent-клиенты, которые может эмулировать Rustatio++. Добавляйте свои, редактируйте версии или удаляйте ненужные клиенты. Запущенные экземпляры сохраняют текущий peer ID до обновления; экземпляр, чей клиент удалён, переходит на клиент по умолчанию.',
   'Browser version: your clients are saved in this browser only (local storage). Clearing the site data brings back the built-in list.':
     'Браузерная версия: ваши клиенты хранятся только в этом браузере (локальное хранилище). Очистка данных сайта вернёт встроенный список.',
   'New client': 'Новый клиент',
@@ -215,9 +215,9 @@ export default {
   'Current forwarded port:': 'Текущий проброшенный порт:',
   'VPN sync is disabled on the server. Uncheck it for this instance or set':
     'Синхронизация VPN отключена на сервере. Отключите её для этого экземпляра или задайте',
-  'and restart Rustatio.': 'и перезапустите Rustatio.',
+  'and restart Rustatio++.': 'и перезапустите Rustatio++.',
   'VPN sync is disabled on the server. Set': 'Синхронизация VPN отключена на сервере. Задайте',
-  'and restart Rustatio to enable it.': 'и перезапустите Rustatio, чтобы включить её.',
+  'and restart Rustatio++ to enable it.': 'и перезапустите Rustatio++, чтобы включить её.',
   'Gluetun status is unavailable. Check that Gluetun is running with port forwarding enabled.':
     'Статус Gluetun недоступен. Убедитесь, что Gluetun запущен с включённым пробросом портов.',
   'Waiting for a forwarded port from Gluetun. Make sure':
@@ -454,7 +454,7 @@ export default {
   'Stop faking': 'Остановить имитацию',
   'Toggle menu': 'Показать/скрыть меню',
   'BitTorrent ratio faker': 'BitTorrent ratio faker',
-  'View Rustatio on GitHub': 'Rustatio на GitHub',
+  'View Rustatio++ on GitHub': 'Rustatio++ на GitHub',
   'GitHub repository': 'Репозиторий GitHub',
   Settings: 'Настройки',
   'Open settings': 'Открыть настройки',
@@ -467,7 +467,7 @@ export default {
   'Proxy connected - egress IP: {ip}': 'Прокси подключён — исходящий IP: {ip}',
   'Proxy connection succeeded': 'Подключение к прокси успешно',
   'Proxy test failed: {errorText}': 'Проверка прокси не удалась: {errorText}',
-  'Rustatio defaults': 'Значения Rustatio по умолчанию',
+  'Rustatio++ defaults': 'Значения Rustatio++ по умолчанию',
   'Unnamed preset': 'Пресет без названия',
   'No active instance. Select an instance first.':
     'Нет активного экземпляра. Сначала выберите экземпляр.',
@@ -640,7 +640,7 @@ export default {
   'Pause all running instances': 'Приостановить все запущенные экземпляры',
   'Resume all paused instances': 'Возобновить все приостановленные экземпляры',
   'Stop all instances': 'Остановить все экземпляры',
-  'View Rustatio on GitHub · v{appVersion}': 'Rustatio на GitHub · v{appVersion}',
+  'View Rustatio++ on GitHub · v{appVersion}': 'Rustatio++ на GitHub · v{appVersion}',
   'Resize sidebar': 'Изменить размер боковой панели',
   'Force Delete Instance': 'Принудительное удаление экземпляра',
   'Force delete "{value}"? This instance was created from the watch folder but the torrent file may no longer exist.':
@@ -743,8 +743,8 @@ export default {
   off: 'выкл.',
   '{synced}/{total} torrent(s) follow the VPN forwarded port. Whether the traffic really goes through a VPN cannot be checked from here.':
     '{synced}/{total} torrent используют порт, перенаправленный VPN. Проверить отсюда, идёт ли трафик через VPN, невозможно.',
-  'Cannot be checked from here: make sure Rustatio runs behind a VPN (see the README).':
-    'Отсюда проверить невозможно: убедитесь, что Rustatio работает через VPN (см. README).',
+  'Cannot be checked from here: make sure Rustatio++ runs behind a VPN (see the README).':
+    'Отсюда проверить невозможно: убедитесь, что Rustatio++ работает через VPN (см. README).',
   'client and port differ from {key}': 'клиент и порт отличаются от {key}',
   'port differs from {key}': 'порт отличается от {key}',
   'client differs from {key}': 'клиент отличается от {key}',
@@ -1003,8 +1003,8 @@ export default {
   'for unlimited depth.': 'для неограниченной глубины.',
   'Auto start on application startup and torrent load':
     'Автозапуск при старте приложения и загрузке torrent',
-  'Watch-folder torrents will automatically start when Rustatio starts.':
-    'Torrent из папки наблюдения будут запускаться автоматически при старте Rustatio.',
+  'Watch-folder torrents will automatically start when Rustatio++ starts.':
+    'Torrent из папки наблюдения будут запускаться автоматически при старте Rustatio++.',
   'Active path:': 'Активный путь:',
   'Preset selected:': 'Выбранный пресет:',
   Filter: 'Фильтр',
@@ -1049,7 +1049,7 @@ export default {
   'Unknown version code "{version_scheme}"': 'Неизвестный код версии «{version_scheme}»',
   'Unknown HTTP version "{http_version}"': 'Неизвестная версия HTTP «{http_version}»',
   'The file is not valid JSON.': 'Файл не является корректным JSON.',
-  'This is not a Rustatio clients file.': 'Это не файл клиентов Rustatio.',
+  'This is not a Rustatio++ clients file.': 'Это не файл клиентов Rustatio++.',
   'The file does not contain any client.': 'Файл не содержит ни одного клиента.',
   'The file contains too many clients (maximum {MAX_IMPORTED_CLIENTS}).':
     'В файле слишком много клиентов (максимум {MAX_IMPORTED_CLIENTS}).',

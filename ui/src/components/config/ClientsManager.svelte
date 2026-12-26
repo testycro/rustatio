@@ -249,7 +249,7 @@
 <div class="space-y-3">
   <p class="text-[0.6875rem] text-muted-foreground">
     {t(
-      'Choose which BitTorrent clients Rustatio can emulate. Add your own, edit versions, or remove clients you never use. Running instances keep their current peer ID until they are updated; an instance whose client was deleted falls back to the default client.'
+      'Choose which BitTorrent clients Rustatio++ can emulate. Add your own, edit versions, or remove clients you never use. Running instances keep their current peer ID until they are updated; an instance whose client was deleted falls back to the default client.'
     )}
   </p>
 

@@ -1,6 +1,6 @@
 // English labels of the daemon view, and the fallback of the other languages.
 export default {
-  title: 'Rustatio Daemon',
+  title: 'Rustatio++ Daemon',
   ctrl_title: 'Control',
   btn_daemon_start: 'Start daemon',
   btn_daemon_stop: 'Stop daemon',
@@ -163,7 +163,7 @@ export default {
   confirm: 'Confirm',
   show_hide: 'Show / hide',
   default_level: '(Default)',
-  server_only: 'The daemon is only available when Rustatio runs in server mode (Docker).',
+  server_only: 'The daemon is only available when Rustatio++ runs in server mode (Docker).',
   unavailable_hint:
     'Check that DAEMON_ENABLED is not set to false and that the daemon has finished starting.',
   desk_title: 'Daemon built into the app',
@@ -172,12 +172,12 @@ export default {
   desk_stopped: 'Stopped',
   desk_start: 'Start',
   desk_stop: 'Stop',
-  desk_autostart: 'Start the daemon together with Rustatio',
+  desk_autostart: 'Start the daemon together with Rustatio++',
   desk_autostart_hint:
-    'The daemon always stops with Rustatio, even if the app crashes or is force-quit.',
+    'The daemon always stops with Rustatio++, even if the app crashes or is force-quit.',
   desk_stopped_hint:
     'The daemon is stopped. Start it to show its controls, the watcher, the rules and the logs.',
-  desk_unavailable: 'The daemon is not included in this version of Rustatio.',
+  desk_unavailable: 'The daemon is not included in this version of Rustatio++.',
   env_title_saved: 'Environment configuration (saved)',
   btn_save_env: 'Save',
   env_saved: 'Configuration saved: it will also be applied at the next starts.',

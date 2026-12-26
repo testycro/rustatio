@@ -1,6 +1,6 @@
 // French labels of the daemon view.
 export default {
-  title: 'Daemon Rustatio',
+  title: 'Daemon Rustatio++',
   ctrl_title: 'Contrôle',
   btn_daemon_start: 'Démarrer le daemon',
   btn_daemon_stop: 'Arrêter le daemon',
@@ -164,7 +164,7 @@ export default {
   confirm: 'Confirmer',
   show_hide: 'Afficher / masquer',
   default_level: '(Défaut)',
-  server_only: "Le daemon n'est disponible que lorsque Rustatio tourne en mode serveur (Docker).",
+  server_only: "Le daemon n'est disponible que lorsque Rustatio++ tourne en mode serveur (Docker).",
   unavailable_hint:
     "Vérifiez que DAEMON_ENABLED n'est pas à false et que le daemon a fini de démarrer.",
   desk_title: "Daemon intégré à l'application",
@@ -173,12 +173,12 @@ export default {
   desk_stopped: 'Arrêté',
   desk_start: 'Lancer',
   desk_stop: 'Arrêter',
-  desk_autostart: 'Lancer le daemon en même temps que Rustatio',
+  desk_autostart: 'Lancer le daemon en même temps que Rustatio++',
   desk_autostart_hint:
-    "Le daemon s'arrête toujours avec Rustatio, même si l'application plante ou est fermée de force.",
+    "Le daemon s'arrête toujours avec Rustatio++, même si l'application plante ou est fermée de force.",
   desk_stopped_hint:
     'Le daemon est arrêté. Lancez-le pour afficher son contrôle, le watcher, les règles et les logs.',
-  desk_unavailable: "Le daemon n'est pas inclus dans cette version de Rustatio.",
+  desk_unavailable: "Le daemon n'est pas inclus dans cette version de Rustatio++.",
   env_title_saved: "Configuration de l'environnement (enregistrée)",
   btn_save_env: 'Enregistrer',
   env_saved: 'Configuration enregistrée : elle sera aussi appliquée aux prochains démarrages.',

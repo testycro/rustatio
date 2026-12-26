@@ -36,7 +36,7 @@
 
   /* global __APP_VERSION__ */
   let appVersion = $state(__APP_VERSION__);
-  const repository = 'https://github.com/testycro/rustatio';
+  const repository = 'https://github.com/testycro/rustatio-plus-plus';
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   let {
@@ -326,7 +326,7 @@
         isCompact && 'lg:hidden'
       )}
     >
-      Rustatio
+      Rustatio++
     </span>
     <button
       class="hidden h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:inline-flex cursor-pointer"
@@ -717,7 +717,7 @@
         'flex items-center gap-2 px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
         isCompact && 'lg:justify-center lg:px-0'
       )}
-      title={t('View Rustatio on GitHub · v{appVersion}', { appVersion })}
+      title={t('View Rustatio++ on GitHub · v{appVersion}', { appVersion })}
     >
       <Github size={13} class="flex-shrink-0" />
       <span class={cn('text-[0.625rem]', isCompact && 'lg:hidden')}>

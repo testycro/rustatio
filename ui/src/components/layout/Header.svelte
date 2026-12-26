@@ -17,7 +17,7 @@
 
   let { onToggleSidebar = () => {}, onOpenSettings = () => {} } = $props();
 
-  const repository = 'https://github.com/testycro/rustatio';
+  const repository = 'https://github.com/testycro/rustatio-plus-plus';
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 </script>
 
@@ -33,8 +33,8 @@
 
   <!-- Identity -->
   <div class="flex min-w-0 items-center gap-2">
-    <img src="favicon-32x32.png" alt="Rustatio" width="16" height="16" class="flex-shrink-0" />
-    <span class="truncate text-xs font-semibold text-foreground">Rustatio</span>
+    <img src="favicon-32x32.png" alt="Rustatio++" width="16" height="16" class="flex-shrink-0" />
+    <span class="truncate text-xs font-semibold text-foreground">Rustatio++</span>
     <span class="hidden truncate text-[0.625rem] text-muted-foreground md:inline">
       {t('BitTorrent ratio faker')}
     </span>
@@ -54,7 +54,7 @@
       target="_blank"
       rel="noopener noreferrer"
       class="inline-flex h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      title={t('View Rustatio on GitHub')}
+      title={t('View Rustatio++ on GitHub')}
       aria-label={t('GitHub repository')}
     >
       <Github size={14} />

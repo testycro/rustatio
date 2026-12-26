@@ -39,7 +39,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/testycro/rustatio/releases/latest/download/latest.json"
+        "https://github.com/testycro/rustatio-plus-plus/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDExQzQxRTM3NjlEMDkxMTYKUldRV2tkQnBOeDdFRWNrKzVPVVJ6a3pBSjZmdVVsQTVMQ21SOTY2aW0rTU9GcmpjNDdnMnMwMmEK"
     }
@@ -48,7 +48,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Rustatio - Modern BitTorrent Ratio Faker",
+        "title": "Rustatio++ - Modern BitTorrent Ratio Faker",
         "width": 1200,
         "height": 800,
         "minWidth": 800,

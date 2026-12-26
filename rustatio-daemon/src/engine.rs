@@ -1275,7 +1275,7 @@ impl Engine {
     }
 
     pub async fn run(self: Arc<Self>) {
-        self.log.log("Starting Rustatio daemon", "start");
+        self.log.log("Starting Rustatio++ daemon", "start");
         self.load_configs();
 
         let settings = self.config.settings();
@@ -1298,7 +1298,7 @@ impl Engine {
             if self.backend.health().await {
                 break;
             }
-            self.log.log(&format!("Rustatio not ready. Retry in {INITIAL_INTERVAL}s"), "warning");
+            self.log.log(&format!("Rustatio++ not ready. Retry in {INITIAL_INTERVAL}s"), "warning");
             if self.wait(INITIAL_INTERVAL).await {
                 return;
             }
@@ -1327,7 +1327,7 @@ impl Engine {
                 break;
             }
         }
-        self.log.log("Rustatio daemon stopped", "finish");
+        self.log.log("Rustatio++ daemon stopped", "finish");
     }
 }
 

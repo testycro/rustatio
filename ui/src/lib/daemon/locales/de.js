@@ -131,7 +131,7 @@ export default {
   confirm: 'Bestätigen',
   show_hide: 'Ein-/ausblenden',
   default_level: '(Standard)',
-  server_only: 'Der Daemon ist nur verfügbar, wenn Rustatio im Servermodus (Docker) läuft.',
+  server_only: 'Der Daemon ist nur verfügbar, wenn Rustatio++ im Servermodus (Docker) läuft.',
   unavailable_hint:
     'Prüfen Sie, dass DAEMON_ENABLED nicht auf false gesetzt ist und der Daemon fertig gestartet ist.',
   desk_title: 'In die Anwendung integrierter Daemon',
@@ -140,12 +140,12 @@ export default {
   desk_stopped: 'Gestoppt',
   desk_start: 'Starten',
   desk_stop: 'Stoppen',
-  desk_autostart: 'Daemon zusammen mit Rustatio starten',
+  desk_autostart: 'Daemon zusammen mit Rustatio++ starten',
   desk_autostart_hint:
-    'Der Daemon wird immer zusammen mit Rustatio beendet, auch wenn die Anwendung abstürzt oder zwangsweise beendet wird.',
+    'Der Daemon wird immer zusammen mit Rustatio++ beendet, auch wenn die Anwendung abstürzt oder zwangsweise beendet wird.',
   desk_stopped_hint:
     'Der Daemon ist gestoppt. Starten Sie ihn, um Steuerung, Watcher, Regeln und Protokolle anzuzeigen.',
-  desk_unavailable: 'Der Daemon ist in dieser Version von Rustatio nicht enthalten.',
+  desk_unavailable: 'Der Daemon ist in dieser Version von Rustatio++ nicht enthalten.',
   env_title_saved: 'Umgebungskonfiguration (gespeichert)',
   btn_save_env: 'Speichern',
   env_saved: 'Konfiguration gespeichert: Sie wird auch bei den nächsten Starts angewendet.',

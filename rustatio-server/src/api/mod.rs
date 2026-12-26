@@ -50,9 +50,9 @@ impl Modify for SecurityAddon {
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "Rustatio API",
+        title = "Rustatio++ API",
         version = env!("CARGO_PKG_VERSION"),
-        description = "HTTP API for Rustatio - ratio faking server for BitTorrent trackers",
+        description = "HTTP API for Rustatio++ - ratio faking server for BitTorrent trackers",
         license(name = "MIT")
     ),
     tags(

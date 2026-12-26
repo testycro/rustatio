@@ -137,14 +137,14 @@
       <div class="mb-3 inline-flex items-center justify-center">
         <img
           src="android-chrome-512x512.png"
-          alt="Rustatio"
+          alt="Rustatio++"
           width="56"
           height="56"
           class="object-contain"
         />
       </div>
 
-      <h1 class="text-lg font-bold uppercase tracking-[0.18em] text-foreground">Rustatio</h1>
+      <h1 class="text-lg font-bold uppercase tracking-[0.18em] text-foreground">Rustatio++</h1>
       <p class="mt-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
         {t('BitTorrent ratio faker · self-hosted')}
       </p>

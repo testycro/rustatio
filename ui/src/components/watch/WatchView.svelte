@@ -47,7 +47,7 @@
 
   let watchStatus = $state(null);
   let watchConfig = $state({ max_depth: 1, auto_start: false, watch_dir: '' });
-  let watchDefaultPresetName = $state(t('Rustatio defaults'));
+  let watchDefaultPresetName = $state(t('Rustatio++ defaults'));
   let watchFiles = $state([]);
   let isLoading = $state(false);
   let isReloading = $state(false);
@@ -230,7 +230,7 @@
       };
 
       await refreshDefaultPreset();
-      watchDefaultPresetName = getDefaultPreset()?.name || t('Rustatio defaults');
+      watchDefaultPresetName = getDefaultPreset()?.name || t('Rustatio++ defaults');
 
       const nextKey = buildWatchKey(watchFiles);
       const needsReset = nextKey !== lastWatchKey;
@@ -771,7 +771,7 @@
   onMount(() => {
     const syncDefaultPresetName = async () => {
       await refreshDefaultPreset();
-      watchDefaultPresetName = getDefaultPreset()?.name || t('Rustatio defaults');
+      watchDefaultPresetName = getDefaultPreset()?.name || t('Rustatio++ defaults');
     };
 
     syncDefaultPresetName();
@@ -1046,7 +1046,7 @@
               <span>
                 {t('Auto start on application startup and torrent load')}
                 <span class="block text-[0.6875rem] text-muted-foreground/80">
-                  {t('Watch-folder torrents will automatically start when Rustatio starts.')}
+                  {t('Watch-folder torrents will automatically start when Rustatio++ starts.')}
                 </span>
               </span>
             </label>

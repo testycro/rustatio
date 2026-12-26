@@ -137,7 +137,7 @@ export function parseClientsImport(content, existingDefinitions = []) {
   }
 
   if (data?.type !== CLIENTS_EXPORT_TYPE) {
-    return { error: t('This is not a Rustatio clients file.') };
+    return { error: t('This is not a Rustatio++ clients file.') };
   }
 
   const list = Array.isArray(data.clients) ? data.clients : data.client ? [data.client] : [];

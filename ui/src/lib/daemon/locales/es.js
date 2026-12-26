@@ -1,6 +1,6 @@
 // Spanish labels of the daemon view.
 export default {
-  title: 'Daemon Rustatio',
+  title: 'Daemon Rustatio++',
   ctrl_title: 'Control',
   btn_daemon_start: 'Iniciar daemon',
   btn_daemon_stop: 'Detener daemon',
@@ -130,7 +130,7 @@ export default {
   show_hide: 'Mostrar / ocultar',
   default_level: '(Predeterminado)',
   server_only:
-    'El daemon solo está disponible cuando Rustatio se ejecuta en modo servidor (Docker).',
+    'El daemon solo está disponible cuando Rustatio++ se ejecuta en modo servidor (Docker).',
   unavailable_hint:
     'Comprueba que DAEMON_ENABLED no esté en false y que el daemon haya terminado de iniciarse.',
   desk_title: 'Daemon integrado en la aplicación',
@@ -139,12 +139,12 @@ export default {
   desk_stopped: 'Detenido',
   desk_start: 'Iniciar',
   desk_stop: 'Detener',
-  desk_autostart: 'Iniciar el daemon junto con Rustatio',
+  desk_autostart: 'Iniciar el daemon junto con Rustatio++',
   desk_autostart_hint:
-    'El daemon siempre se detiene con Rustatio, incluso si la aplicación falla o se cierra a la fuerza.',
+    'El daemon siempre se detiene con Rustatio++, incluso si la aplicación falla o se cierra a la fuerza.',
   desk_stopped_hint:
     'El daemon está detenido. Inícialo para mostrar sus controles, el watcher, las reglas y los registros.',
-  desk_unavailable: 'El daemon no está incluido en esta versión de Rustatio.',
+  desk_unavailable: 'El daemon no está incluido en esta versión de Rustatio++.',
   env_title_saved: 'Configuración del entorno (guardada)',
   btn_save_env: 'Guardar',
   env_saved: 'Configuración guardada: también se aplicará en los próximos inicios.',

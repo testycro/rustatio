@@ -7,7 +7,7 @@
   import Github from './Github.svelte';
   import OSIcon from './OSIcon.svelte';
 
-  const GITHUB_REPO = 'https://github.com/testycro/rustatio';
+  const GITHUB_REPO = 'https://github.com/testycro/rustatio-plus-plus';
 
   let os = $state('unknown');
   let downloadType = $state('');
@@ -31,7 +31,7 @@
   async function fetchLatestVersion() {
     try {
       const response = await fetch(
-        'https://api.github.com/repos/testycro/rustatio/releases/latest'
+        'https://api.github.com/repos/testycro/rustatio-plus-plus/releases/latest'
       );
       const data = await response.json();
       return data.tag_name; // Returns version like "v0.4.0"

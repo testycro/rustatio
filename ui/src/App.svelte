@@ -1729,7 +1729,7 @@
 {#if !isInitialized}
   <div class="flex flex-col items-center justify-center min-h-screen gap-6 bg-background">
     <div class="w-15 h-15 border-4 border-muted border-t-primary rounded-full animate-spin"></div>
-    <p class="text-xl text-muted-foreground">{t('Loading Rustatio...')}</p>
+    <p class="text-xl text-muted-foreground">{t('Loading Rustatio++...')}</p>
   </div>
 {:else if showAuthDialog}
   <!-- Authentication Page (shown when auth is required but not authenticated) -->
@@ -2014,8 +2014,8 @@
 
 <ConfirmDialog
   bind:open={closePromptVisible}
-  title={t('Close Rustatio?')}
-  message={t('Do you want to quit Rustatio or close it to the tray?')}
+  title={t('Close Rustatio++?')}
+  message={t('Do you want to quit Rustatio++ or close it to the tray?')}
   cancelLabel={t('Cancel')}
   secondaryLabel={t('Close to Tray')}
   confirmLabel={t('Quit')}

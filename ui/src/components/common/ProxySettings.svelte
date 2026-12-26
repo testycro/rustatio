@@ -55,7 +55,7 @@
             <strong>{t('Solution 1 (recommended):')}</strong>
             {t('Use the')}
             <a
-              href="https://github.com/testycro/rustatio/releases/latest"
+              href="https://github.com/testycro/rustatio-plus-plus/releases/latest"
               target="_blank"
               class="font-semibold text-primary hover:underline"
             >

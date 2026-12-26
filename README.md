@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> This fork includes:
+> Added since the original project:
 > - Admin daemon built into the app (written in Rust, no extra process), with menu integration (demo available on WASM), with default rules and a new preset.
 > - Configurable BitTorrent client definitions.
 > - Interface available in English, French, Spanish, German and Russian (automatic or chosen in Settings > General).
@@ -14,10 +14,10 @@
 > **To do:** test on macOS.
 
 <div align="center">
-  <img src="rustatio-desktop/icons/icon.png" alt="Rustatio Logo" width="128" height="128">
+  <img src="rustatio-desktop/icons/icon.png" alt="Rustatio++ Logo" width="128" height="128">
 </div>
 
-# 🚀 Rustatio
+# 🚀 Rustatio++
 
 A modern, cross-platform BitTorrent ratio management tool that emulates popular torrent clients. Built with Rust and Tauri for a fast, native desktop experience.
 
@@ -146,20 +146,20 @@ The images follow the light or dark theme of your browser.
 
 ## Getting Started
 
-Rustatio runs as a native desktop app or as a self-hosted Docker server with a web UI.
+Rustatio++ runs as a native desktop app or as a self-hosted Docker server with a web UI.
 
 ### Desktop
 
-Download the latest release for your platform from [Releases](https://github.com/testycro/rustatio/releases).
+Download the latest release for your platform from [Releases](https://github.com/testycro/rustatio-plus-plus/releases).
 
 **Windows**
 
 1. Run the setup installer
-2. Launch Rustatio from the Start Menu
+2. Launch Rustatio++ from the Start Menu
 
 **macOS**
 
-1. Open the `.dmg` file and drag Rustatio to your Applications folder
+1. Open the `.dmg` file and drag Rustatio++ to your Applications folder
 2. Launch it from Applications (you may need to allow it in System Settings → Privacy & Security)
 
 **Linux**
@@ -192,9 +192,9 @@ chmod +x Rustatio_*.AppImage && ./Rustatio_*.AppImage
 
 ### Docker (Self-Hosted)
 
-Run Rustatio on a server, NAS, or any Docker-enabled system and access the web UI from any device on your network.
+Run Rustatio++ on a server, NAS, or any Docker-enabled system and access the web UI from any device on your network.
 
-The recommended setup routes all tracker requests through a VPN using [gluetun](https://github.com/qdm12/gluetun). The VPN is optional, but running Rustatio without one is at your own risk.
+The recommended setup routes all tracker requests through a VPN using [gluetun](https://github.com/qdm12/gluetun). The VPN is optional, but running Rustatio++ without one is at your own risk.
 
 Create a `docker-compose.yml`:
 
@@ -218,11 +218,11 @@ services:
       # Generate a key with: docker run --rm qmcgaw/gluetun genkey
       - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"apikey","apikey":"${GLUETUN_API_KEY:-CHANGE_ME}"}
     ports:
-      - "${WEBUI_PORT:-8080}:8080" # Rustatio Web UI
+      - "${WEBUI_PORT:-8080}:8080" # Rustatio++ Web UI
     restart: unless-stopped
 
   rustatio:
-    image: ghcr.io/testycro/rustatio:latest
+    image: ghcr.io/testycro/rustatio-plus-plus:latest
     container_name: rustatio
     environment:
       - PORT=8080
@@ -270,7 +270,7 @@ docker compose up -d
 | `TRUST_PROXY_HEADERS` | Set to `true` behind a reverse proxy so the failed-login limit uses the client address from `X-Forwarded-For` / `X-Real-IP` instead of the proxy's. Leave it off if the server is also reachable without the proxy | `false` |
 | `ALLOW_QUERY_TOKEN` | Set to `true` to still accept `?token=<AUTH_TOKEN>` on the SSE endpoints (old scripts). Prefer the `Authorization` header or a stream ticket | `false` |
 
-**Security**: `AUTH_TOKEN` is only sent in the `Authorization` header. Server-Sent Events (`/api/stream`, `/api/events`, `/api/logs`) cannot carry that header in a browser: the web UI first calls `POST /api/auth/stream-ticket` and opens the stream with `?ticket=...`, a single-use value valid 30 seconds, so the token itself never appears in a URL. Scripts can keep using the header on those endpoints. After 3 wrong tokens within a minute, an address gets `429 Too Many Requests` (with `Retry-After`) until the oldest failure is a minute old, even with the right token. Over plain HTTP the header still travels unencrypted: expose Rustatio outside your LAN only behind an HTTPS reverse proxy (Caddy, Traefik, nginx...).
+**Security**: `AUTH_TOKEN` is only sent in the `Authorization` header. Server-Sent Events (`/api/stream`, `/api/events`, `/api/logs`) cannot carry that header in a browser: the web UI first calls `POST /api/auth/stream-ticket` and opens the stream with `?ticket=...`, a single-use value valid 30 seconds, so the token itself never appears in a URL. Scripts can keep using the header on those endpoints. After 3 wrong tokens within a minute, an address gets `429 Too Many Requests` (with `Retry-After`) until the oldest failure is a minute old, even with the right token. Over plain HTTP the header still travels unencrypted: expose Rustatio++ outside your LAN only behind an HTTPS reverse proxy (Caddy, Traefik, nginx...).
 
 **Watch folder**: create the host directory before starting the container (otherwise Docker creates it as root and the container can't read it), then uncomment the volume mount. New `.torrent` files are picked up automatically.
 
@@ -366,5 +366,6 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 ## Credits
 
+- Based on [rustatio](https://github.com/takitsu21/rustatio) by takitsu21
 - Inspired by [RatioMaster.NET](https://github.com/NikolayIT/RatioMaster.NET), reimagined in Rust with a simpler cross-platform UI
 - Built with [Tauri](https://tauri.app/), [Svelte 5](https://svelte.dev/), [Tailwind CSS](https://tailwindcss.com/), and [shadcn-svelte](https://www.shadcn-svelte.com/)

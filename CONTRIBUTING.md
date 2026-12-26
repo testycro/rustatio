@@ -1,12 +1,12 @@
 # Contributing
 
-Thanks for helping improve Rustatio.
+Thanks for helping improve Rustatio++.
 
 This guide explains how to set up the project, run it locally, and submit changes with the same workflow used in the repo.
 
 ## Project Layout
 
-Rustatio is a multi-crate workspace with a shared UI:
+Rustatio++ is a multi-crate workspace with a shared UI:
 
 - `rustatio-desktop/` - Tauri desktop app
 - `rustatio-core/` - shared core logic
