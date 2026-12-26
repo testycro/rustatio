@@ -85,6 +85,8 @@ export function startCrazyPlusEffects() {
       // In a dialog, the whole window moves, not the blocks inside it
       const nextPanel =
         under('#app [role="dialog"] > div') ??
+        // In full screen, the workflow editor itself: a panel tilted around it would hold it
+        under('#app .dm-wf-full') ??
         under('#app .app-rail') ??
         under('#app .bg-card:not(th):not(td):not(tr):not(button)') ??
         null;

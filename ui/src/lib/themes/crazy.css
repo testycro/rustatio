@@ -333,6 +333,19 @@ html.crazy-plus :not(tr).crazy-tilt {
     0 0 22px -6px var(--fx-y);
 }
 
+/* A transformed panel holds the fixed elements inside it: the workflow editor would fill the panel
+   instead of the screen */
+html.crazy-plus .crazy-tilt:has(.dm-wf-full) {
+  transform: none !important;
+  transition: none;
+  will-change: auto;
+}
+
+/* The rest of the page must not show through it */
+html.crazy-plus #app .dm-wf-full {
+  background: var(--color-background) !important;
+}
+
 html.crazy-plus tr.crazy-tilt {
   position: relative;
   z-index: 5;
