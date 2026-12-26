@@ -12,6 +12,7 @@
     Sparkles,
     Sun,
     Sunrise,
+    Zap,
   } from '@lucide/svelte';
   import { THEMES } from '$lib/themes/themeStore.svelte.js';
 
@@ -31,6 +32,7 @@
     flame: Flame,
     sunrise: Sunrise,
     palette: Palette,
+    zap: Zap,
   };
 
   let info = $derived(THEMES[theme]);

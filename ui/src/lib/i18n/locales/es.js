@@ -1271,5 +1271,6 @@ export default {
   No: 'No',
   latest: 'última',
   'Slate and bright yellow': 'Pizarra y amarillo vivo',
+  'Everything turned up to the max, in 3D': 'Todos los efectos al máximo, en 3D',
   'Ivory, ink and yellow': 'Marfil, tinta y amarillo',
 };

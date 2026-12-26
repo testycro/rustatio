@@ -1,0 +1,454 @@
+/* Crazy Plus theme: the Plus Plus Dark look with every effect turned up, in 3D
+   (see crazyEffects.js and crazyPlusEffects.js) */
+html.crazy-plus {
+  --crazy-y: #ffd02e;
+  --crazy-b: #6cc4ff;
+  --crazy-g: #5ee6a0;
+}
+html.crazy-plus body {
+  background: var(--color-background);
+  isolation: isolate;
+}
+html.crazy-plus #app .bg-background {
+  background: transparent !important;
+}
+#crazy-back,
+#crazy-front {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+#crazy-back {
+  z-index: -1;
+}
+#crazy-front {
+  z-index: 9999;
+}
+
+/* Glass panels */
+html.crazy-plus #app :is(.bg-card:not(th):not(td), .app-rail) {
+  background-color: color-mix(in srgb, var(--color-card) 68%, transparent);
+}
+html.crazy-plus #app tbody tr.bg-card {
+  background-color: color-mix(in srgb, var(--color-card) 70%, transparent);
+}
+html.crazy-plus #app tbody tr:hover {
+  background-color: color-mix(in srgb, var(--crazy-y) 13%, var(--color-card));
+}
+html.crazy-plus #app thead th {
+  background-color: color-mix(in srgb, var(--color-card) 94%, transparent);
+}
+html.crazy-plus #app tbody td.sticky {
+  background-color: inherit;
+}
+
+/* Rows: entrance, hover, holographic selection */
+html.crazy-plus tbody tr {
+  animation: crazy-in 0.25s ease-out;
+}
+@keyframes crazy-in {
+  from {
+    opacity: 0;
+    translate: -18px 0;
+  }
+}
+html.crazy-plus tbody tr:hover td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--crazy-y),
+    inset 14px 0 18px -12px var(--crazy-y);
+}
+html.crazy-plus #app tbody tr.bg-selected td {
+  background-image: linear-gradient(
+    110deg,
+    transparent,
+    color-mix(in srgb, var(--crazy-b) 20%, transparent),
+    color-mix(in srgb, var(--crazy-y) 26%, transparent),
+    color-mix(in srgb, var(--crazy-g) 18%, transparent),
+    transparent
+  );
+  background-size: 900px 100%;
+  background-attachment: fixed;
+  animation: crazy-slide 3s linear infinite;
+}
+@keyframes crazy-slide {
+  to {
+    background-position: 900px 0;
+  }
+}
+
+/* Progress bars: glowing liquid */
+html.crazy-plus td div.h-full {
+  position: relative;
+  border-radius: 9px;
+  background-image: repeating-linear-gradient(
+    115deg,
+    rgb(255 255 255/0.55) 0 3px,
+    transparent 3px 9px
+  );
+  background-size: 200% 100%;
+  animation: crazy-flow 1.4s linear infinite;
+  box-shadow: 0 0 8px currentColor;
+}
+html.crazy-plus td div.h-full.bg-stat-upload {
+  box-shadow: 0 0 10px var(--color-stat-upload);
+}
+html.crazy-plus td div.h-full.bg-stat-leecher {
+  box-shadow: 0 0 10px var(--color-stat-leecher);
+}
+@keyframes crazy-flow {
+  to {
+    background-position: 28px 0;
+  }
+}
+
+/* Live figures */
+html.crazy-plus td:is(.text-stat-upload, .text-stat-download) {
+  text-shadow: 0 0 9px color-mix(in srgb, currentColor 60%, transparent);
+}
+html.crazy-plus .crazy-flash {
+  animation: crazy-flash 0.8s ease-out;
+}
+@keyframes crazy-flash {
+  0% {
+    filter: brightness(2.2);
+    text-shadow: 0 0 14px currentColor;
+  }
+  100% {
+    filter: none;
+  }
+}
+
+/* State dots: radar ping */
+html.crazy-plus span.h-1\.5.w-1\.5.rounded-full {
+  animation: crazy-ping 1.6s ease-out infinite;
+}
+html.crazy-plus .bg-stat-upload.rounded-full {
+  --c: var(--color-stat-upload);
+}
+@keyframes crazy-ping {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-stat-upload) 80%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+/* A line of light running under the header */
+html.crazy-plus header {
+  position: relative;
+}
+html.crazy-plus header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 20%,
+    var(--crazy-b),
+    var(--crazy-y),
+    var(--crazy-g),
+    transparent 80%
+  );
+  background-size: 50% 100%;
+  animation: crazy-run 3.5s linear infinite;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--crazy-y) 50%, transparent);
+}
+@keyframes crazy-run {
+  from {
+    background-position: -100% 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+html.crazy-plus header img {
+  animation: crazy-logo 3s ease-in-out infinite;
+  filter: drop-shadow(0 0 6px var(--crazy-y));
+}
+@keyframes crazy-logo {
+  50% {
+    translate: 0 -2px;
+    scale: 1.18;
+    rotate: 8deg;
+  }
+}
+html.crazy-plus header img + span {
+  background: linear-gradient(
+    90deg,
+    var(--color-foreground) 30%,
+    var(--crazy-y),
+    #fff6c8,
+    var(--crazy-y),
+    var(--color-foreground) 70%
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  animation: crazy-title 4s linear infinite;
+}
+@keyframes crazy-title {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Active menu entry: breathing neon */
+html.crazy-plus .app-rail nav button.bg-muted {
+  animation: crazy-neon 2s ease-in-out infinite alternate;
+}
+@keyframes crazy-neon {
+  from {
+    box-shadow:
+      0 3px 0 var(--plus-edge),
+      0 0 4px color-mix(in srgb, var(--crazy-y) 25%, transparent);
+  }
+  to {
+    box-shadow:
+      0 3px 0 var(--plus-edge),
+      0 0 18px color-mix(in srgb, var(--crazy-y) 65%, transparent);
+  }
+}
+
+/* Buttons: shine on hover, halo */
+html.crazy-plus button:is(.bg-primary, .border):not(:disabled) {
+  position: relative;
+  overflow: hidden;
+}
+html.crazy-plus button:is(.bg-primary, .border):not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255/0.55), transparent 70%);
+  translate: -120% 0;
+  pointer-events: none;
+}
+html.crazy-plus button:is(.bg-primary, .border):not(:disabled):hover::after {
+  translate: 120% 0;
+  transition: translate 0.55s;
+}
+html.crazy-plus button.bg-primary:not(:disabled) {
+  animation: crazy-halo 2.4s ease-in-out infinite;
+}
+@keyframes crazy-halo {
+  50% {
+    box-shadow:
+      0 4px 0 var(--plus-edge),
+      0 0 20px var(--crazy-y);
+  }
+}
+
+/* Dialogs and menus: elastic pop-in */
+html.crazy-plus :is(.bg-popover, [role='dialog'] > .bg-card) {
+  animation: crazy-pop 0.38s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes crazy-pop {
+  from {
+    opacity: 0;
+    scale: 0.86;
+    filter: blur(8px);
+  }
+}
+
+/* Spotlight under the pointer */
+html.crazy-plus::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  background: radial-gradient(
+    260px at var(--mx, -999px) var(--my, -999px),
+    color-mix(in srgb, var(--crazy-y) 11%, transparent),
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+}
+
+/* Dialogs stay opaque, to remain readable */
+html.crazy-plus #app [role='dialog'] .bg-card {
+  background-color: var(--color-card);
+}
+
+/* 3D layer */
+#crazy-3d {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9990;
+  pointer-events: none;
+  opacity: 0.3;
+}
+
+html.crazy-plus tbody tr {
+  animation: crazy-flip 0.5s ease-out;
+}
+
+@keyframes crazy-flip {
+  from {
+    opacity: 0;
+    transform: perspective(700px) translateZ(-220px) rotateX(-90deg);
+  }
+}
+
+html.crazy-plus header img,
+html.crazy-plus .app-rail img {
+  animation: crazy-spin 3.2s linear infinite;
+}
+
+@keyframes crazy-spin {
+  to {
+    rotate: y 360deg;
+  }
+}
+
+html.crazy-plus .crazy-tilt {
+  transition:
+    transform 0.12s ease-out,
+    box-shadow 0.12s;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+html.crazy-plus :not(tr).crazy-tilt {
+  box-shadow:
+    0 18px 34px -12px #0009,
+    0 0 22px -6px var(--fx-y);
+}
+
+html.crazy-plus tr.crazy-tilt {
+  position: relative;
+  z-index: 5;
+  filter: drop-shadow(0 10px 9px #0008);
+}
+
+html.crazy-plus :is(.bg-popover, [role='dialog'] > .bg-card) {
+  animation: crazy-door 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes crazy-door {
+  from {
+    opacity: 0;
+    transform: perspective(800px) rotateX(-70deg) translateZ(-200px);
+  }
+}
+
+/* Fields and drop-down lists */
+html.crazy-plus
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select) {
+  transition:
+    scale 0.2s cubic-bezier(0.2, 1.8, 0.4, 1),
+    rotate 0.2s;
+}
+
+html.crazy-plus
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):hover {
+  scale: 1.04;
+  rotate: x 18deg;
+}
+
+html.crazy-plus
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):focus {
+  scale: 1.08;
+  animation:
+    crazy-field-glow 1.5s linear infinite,
+    crazy-field-sway 1.8s ease-in-out infinite;
+}
+
+@keyframes crazy-field-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--fx-y),
+      0 0 18px var(--fx-y);
+  }
+  33% {
+    box-shadow:
+      0 0 0 2px var(--fx-b),
+      0 0 18px var(--fx-b);
+  }
+  66% {
+    box-shadow:
+      0 0 0 2px var(--fx-g),
+      0 0 18px var(--fx-g);
+  }
+}
+
+@keyframes crazy-field-sway {
+  0%,
+  100% {
+    transform: perspective(600px) rotateY(-5deg);
+  }
+  50% {
+    transform: perspective(600px) rotateY(5deg);
+  }
+}
+
+html.crazy-plus
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select).crazy-jolt {
+  animation: crazy-jolt 0.25s ease-out;
+}
+
+@keyframes crazy-jolt {
+  30% {
+    translate: -4px 0;
+    filter: brightness(1.8);
+  }
+  60% {
+    translate: 4px 0;
+  }
+}
+
+html.crazy-plus input:is([type='checkbox'], [type='radio']):checked {
+  animation: crazy-check 0.6s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+@keyframes crazy-check {
+  from {
+    rotate: y 720deg;
+    scale: 2.2;
+  }
+}
+
+/* Drop-down lists: the choices fly in one after the other */
+html.crazy-plus .bg-popover button {
+  animation: crazy-option 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+  transition:
+    translate 0.15s,
+    scale 0.15s;
+}
+
+html.crazy-plus .bg-popover button:nth-of-type(2n) {
+  animation-delay: 0.07s;
+}
+
+html.crazy-plus .bg-popover button:nth-of-type(3n) {
+  animation-delay: 0.14s;
+}
+
+html.crazy-plus .bg-popover button:hover {
+  translate: 10px 0;
+  scale: 1.04;
+}
+
+@keyframes crazy-option {
+  from {
+    opacity: 0;
+    transform: perspective(500px) rotateY(90deg) translateX(-60px);
+  }
+}

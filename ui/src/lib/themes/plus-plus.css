@@ -10,7 +10,9 @@
    Plus Plus Dark
    ======================================== */
 :root.plus-dark,
-.plus-dark {
+.plus-dark,
+:root.crazy-plus,
+.crazy-plus {
   color-scheme: dark;
   --color-background: #171b26;
   --color-foreground: #f4f1e6;
@@ -81,7 +83,9 @@
    Only background images and shadows: the background colors (hover, selection) still apply.
    ======================================== */
 :root.plus-dark,
-.plus-dark {
+.plus-dark,
+:root.crazy-plus,
+.crazy-plus {
   --plus-shine: rgb(255 255 255 / 0.09);
   --plus-shade: rgb(0 0 0 / 0.22);
   --plus-drop: rgb(0 0 0 / 0.45);
@@ -96,7 +100,7 @@
   --plus-glow: rgb(255 208 46 / 0.28);
 }
 
-:root:is(.plus-dark, .plus-light) {
+:root:is(.plus-dark, .plus-light, .crazy-plus) {
   --shadow-sm: 0 2px 4px var(--plus-drop);
   --shadow-md: 0 4px 10px var(--plus-drop);
   --shadow-lg: 0 10px 22px var(--plus-drop);
@@ -105,36 +109,38 @@
 }
 
 /* A halo of the logo yellow behind the page, fixed so it stays continuous */
-:is(.plus-dark, .plus-light) .bg-background {
+:is(.plus-dark, .plus-light, .crazy-plus) .bg-background {
   background-image: radial-gradient(90rem 45rem at 85% -10%, var(--plus-glow), transparent 70%);
   background-attachment: fixed;
 }
 
 /* Raised panels, buttons and dialogs: lit from above */
-:is(.plus-dark, .plus-light)
+:is(.plus-dark, .plus-light, .crazy-plus)
   :is(.bg-card, .bg-popover, .bg-secondary, .bg-primary, .bg-destructive) {
   background-image: linear-gradient(180deg, var(--plus-shine), transparent 45%, var(--plus-shade));
 }
 
-:is(.plus-dark, .plus-light) :is(.bg-card.border, .bg-popover) {
+:is(.plus-dark, .plus-light, .crazy-plus) :is(.bg-card.border, .bg-popover) {
   box-shadow:
     inset 0 1px 0 var(--plus-shine),
     0 4px 12px var(--plus-drop);
 }
 
-:is(.plus-dark, .plus-light) button:is(.bg-primary, .bg-secondary, .bg-destructive, .border) {
+:is(.plus-dark, .plus-light, .crazy-plus)
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border) {
   box-shadow:
     inset 0 1px 0 var(--plus-shine),
     0 2px 4px var(--plus-drop);
 }
 
-:is(.plus-dark, .plus-light)
+:is(.plus-dark, .plus-light, .crazy-plus)
   button:is(.bg-primary, .bg-secondary, .bg-destructive, .border):active {
   box-shadow: inset 0 2px 4px var(--plus-drop);
 }
 
 /* Fields are sunk into the surface */
-:is(.plus-dark, .plus-light) :is(input:not([type='range'], [type='checkbox']), select, textarea) {
+:is(.plus-dark, .plus-light, .crazy-plus)
+  :is(input:not([type='range'], [type='checkbox']), select, textarea) {
   box-shadow: inset 0 2px 4px var(--plus-shade);
 }
 
@@ -143,7 +149,9 @@
    Extruded blocks and text. Small text only gets a one pixel edge, so that it stays sharp.
    ======================================== */
 :root.plus-dark,
-.plus-dark {
+.plus-dark,
+:root.crazy-plus,
+.crazy-plus {
   --plus-edge: #090b11;
   --plus-text-edge: rgb(0 0 0 / 0.75);
 }
@@ -154,11 +162,11 @@
   --plus-text-edge: rgb(68 74 87 / 0.25);
 }
 
-:is(.plus-dark, .plus-light) body {
+:is(.plus-dark, .plus-light, .crazy-plus) body {
   text-shadow: 0 1px 0 var(--plus-text-edge);
 }
 
-:is(.plus-dark, .plus-light) :is(h1, h2, h3) {
+:is(.plus-dark, .plus-light, .crazy-plus) :is(h1, h2, h3) {
   text-shadow:
     1px 1px 0 var(--plus-text-edge),
     2px 2px 0 var(--plus-text-edge),
@@ -166,18 +174,19 @@
 }
 
 /* Text being typed or selected from a list stays flat */
-:is(.plus-dark, .plus-light) :is(input, select, textarea) {
+:is(.plus-dark, .plus-light, .crazy-plus) :is(input, select, textarea) {
   text-shadow: none;
 }
 
-:is(.plus-dark, .plus-light) :is(.bg-card.border, .bg-popover) {
+:is(.plus-dark, .plus-light, .crazy-plus) :is(.bg-card.border, .bg-popover) {
   box-shadow:
     inset 0 1px 0 var(--plus-shine),
     0 5px 0 var(--plus-edge),
     0 10px 16px var(--plus-drop);
 }
 
-:is(.plus-dark, .plus-light) button:is(.bg-primary, .bg-secondary, .bg-destructive, .border) {
+:is(.plus-dark, .plus-light, .crazy-plus)
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border) {
   box-shadow:
     inset 0 1px 0 var(--plus-shine),
     0 4px 0 var(--plus-edge),
@@ -188,7 +197,7 @@
 }
 
 /* A pressed button goes down into its edge */
-:is(.plus-dark, .plus-light)
+:is(.plus-dark, .plus-light, .crazy-plus)
   button:is(.bg-primary, .bg-secondary, .bg-destructive, .border):active:not(:disabled) {
   translate: 0 3px;
   box-shadow:
@@ -199,7 +208,7 @@
 /* ========================================
    Side columns (.app-rail: main menu and grid filters)
    ======================================== */
-:is(.plus-dark, .plus-light) .app-rail {
+:is(.plus-dark, .plus-light, .crazy-plus) .app-rail {
   background-image: linear-gradient(90deg, var(--plus-shine), transparent 35%, var(--plus-shade));
   box-shadow:
     4px 0 0 var(--plus-edge),
@@ -209,13 +218,13 @@
 /* Above the content, so that the edge is not covered. Desktop only: on a phone the menu is an
    overlay with its own stacking order. */
 @media (min-width: 64rem) {
-  :is(.plus-dark, .plus-light) .app-rail {
+  :is(.plus-dark, .plus-light, .crazy-plus) .app-rail {
     z-index: 10;
   }
 }
 
 /* Title bars and section headers */
-:is(.plus-dark, .plus-light) .app-rail :is(div.h-9, section > button) {
+:is(.plus-dark, .plus-light, .crazy-plus) .app-rail :is(div.h-9, section > button) {
   background-image: linear-gradient(180deg, var(--plus-shine), var(--plus-shade));
   box-shadow:
     inset 0 1px 0 var(--plus-shine),
@@ -223,7 +232,7 @@
 }
 
 /* Menu entries, instances and filters: the selected one stands out, the others lift on hover */
-:is(.plus-dark, .plus-light)
+:is(.plus-dark, .plus-light, .crazy-plus)
   .app-rail
   :is(nav button, div[role='button'], section div button, section div label) {
   border-radius: var(--radius-md);
@@ -233,14 +242,14 @@
     background-color 80ms;
 }
 
-:is(.plus-dark, .plus-light)
+:is(.plus-dark, .plus-light, .crazy-plus)
   .app-rail
   :is(nav button, div[role='button'], section div button, section div label):hover {
   translate: 0 -1px;
   box-shadow: 0 3px 6px var(--plus-drop);
 }
 
-:is(.plus-dark, .plus-light)
+:is(.plus-dark, .plus-light, .crazy-plus)
   .app-rail
   :is(nav button.bg-muted, div[role='button'].bg-muted, section button.bg-primary\/15) {
   background-image: linear-gradient(180deg, var(--plus-shine), transparent 45%, var(--plus-shade));

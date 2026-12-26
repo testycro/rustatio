@@ -165,6 +165,31 @@ function applyThemeClasses(themeName) {
   // before hydration (see the pre-paint script in ui/index.html)
   // Keep data-theme for backwards compatibility
   root.setAttribute('data-theme', themeName);
+  syncCrazyEffects(themeName === 'crazy-plus');
+}
+
+// The effects of the Crazy Plus theme are only downloaded and run while it is selected
+let stopCrazy = [];
+let crazyWanted = false;
+
+async function syncCrazyEffects(wanted) {
+  if (wanted === crazyWanted) return;
+  crazyWanted = wanted;
+  stopCrazy.forEach(stop => stop());
+  stopCrazy = [];
+  if (!wanted) return;
+
+  try {
+    const [{ startCrazyEffects }, { startCrazyPlusEffects }] = await Promise.all([
+      import('./crazyEffects.js'),
+      import('./crazyPlusEffects.js'),
+    ]);
+    // The theme may have changed while the modules were loading
+    if (!crazyWanted || stopCrazy.length) return;
+    stopCrazy = [startCrazyEffects(), startCrazyPlusEffects()];
+  } catch (error) {
+    console.warn('Failed to start the Crazy Plus theme effects:', error);
+  }
 }
 
 /**

@@ -1250,5 +1250,6 @@ export default {
   No: 'Нет',
   latest: 'последняя',
   'Slate and bright yellow': 'Графит и ярко-жёлтый',
+  'Everything turned up to the max, in 3D': 'Все эффекты на максимум, в 3D',
   'Ivory, ink and yellow': 'Слоновая кость, чернила и жёлтый',
 };

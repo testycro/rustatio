@@ -1274,5 +1274,6 @@ export default {
   No: 'Nein',
   latest: 'neueste',
   'Slate and bright yellow': 'Schiefer und leuchtendes Gelb',
+  'Everything turned up to the max, in 3D': 'Alle Effekte voll aufgedreht, in 3D',
   'Ivory, ink and yellow': 'Elfenbein, Tinte und Gelb',
 };

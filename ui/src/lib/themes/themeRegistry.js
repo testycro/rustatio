@@ -67,7 +67,7 @@ export const THEME_CATEGORIES = {
   },
   'plus-plus': {
     name: 'Plus Plus',
-    themes: ['plus-dark', 'plus-light'],
+    themes: ['plus-dark', 'plus-light', 'crazy-plus'],
   },
   catppuccin: {
     name: 'Catppuccin',
@@ -157,6 +157,16 @@ export const THEMES = {
     icon: 'sun',
     color: '#ffd02e', // Yellow
     pair: 'plus-dark',
+  },
+  'crazy-plus': {
+    id: 'crazy-plus',
+    name: 'Crazy Plus',
+    description: t('Everything turned up to the max, in 3D'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'zap',
+    color: '#ff5fd2', // Pink, to stand out in the list
+    pair: 'plus-light',
   },
   // Catppuccin themes
   latte: {

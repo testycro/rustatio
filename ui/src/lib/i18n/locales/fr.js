@@ -1272,5 +1272,6 @@ export default {
   No: 'Non',
   latest: 'dernière',
   'Slate and bright yellow': 'Ardoise et jaune vif',
+  'Everything turned up to the max, in 3D': 'Tous les effets à fond, en 3D',
   'Ivory, ink and yellow': 'Ivoire, encre et jaune',
 };
