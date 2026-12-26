@@ -44,6 +44,11 @@ html.crazy-plus #app tbody td.sticky {
   background-color: inherit;
 }
 
+/* No shadow beside the side columns, at rest or tilted: it spills over the content */
+html.crazy-plus #app .app-rail {
+  box-shadow: none;
+}
+
 /* Rows: entrance, hover, holographic selection */
 html.crazy-plus tbody tr {
   animation: crazy-in 0.25s ease-out;
@@ -313,11 +318,12 @@ html.crazy-plus .app-rail img {
   }
 }
 
+/* Tilted as one flat picture. With preserve-3d, Firefox sorts every button and icon by depth, and
+   hides those that are at the same depth as the panel behind them. */
 html.crazy-plus .crazy-tilt {
   transition:
     transform 0.12s ease-out,
     box-shadow 0.12s;
-  transform-style: preserve-3d;
   will-change: transform;
 }
 

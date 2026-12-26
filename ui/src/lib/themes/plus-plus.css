@@ -210,13 +210,13 @@
    ======================================== */
 :is(.plus-dark, .plus-light, .crazy-plus) .app-rail {
   background-image: linear-gradient(90deg, var(--plus-shine), transparent 35%, var(--plus-shade));
-  box-shadow:
-    4px 0 0 var(--plus-edge),
-    8px 0 16px var(--plus-drop);
+  /* No shadow beside the columns: it spills over the content. This also removes their raised
+     panel shadow */
+  box-shadow: none;
 }
 
-/* Above the content, so that the edge is not covered. Desktop only: on a phone the menu is an
-   overlay with its own stacking order. */
+/* Above the content, so that a tilted column (Crazy Plus) is not covered. Desktop only: on a phone
+   the menu is an overlay with its own stacking order. */
 @media (min-width: 64rem) {
   :is(.plus-dark, .plus-light, .crazy-plus) .app-rail {
     z-index: 10;
