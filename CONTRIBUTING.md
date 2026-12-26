@@ -11,6 +11,8 @@ Rustatio++ is a multi-crate workspace with a shared UI:
 - `rustatio-desktop/` - Tauri desktop app
 - `rustatio-core/` - shared core logic
 - `rustatio-server/` - self-hosted server
+- `rustatio-daemon/` - admin daemon (rules and log watcher)
+- `rustatio-watch/` - watch folder engine
 - `rustatio-cli/` - CLI app
 - `rustatio-wasm/` - WASM bindings
 - `ui/` - shared web UI for desktop/server/web
@@ -125,6 +127,12 @@ Run the full CI workflow locally:
 ```bash
 mise ci
 ```
+
+## Interface
+
+- Texts are written in English in the code with `t('...')`. Add the French, Spanish, German and Russian translations in `ui/src/lib/i18n/locales/`: the UI tests fail if one is missing or unused.
+- A theme defines every color listed in `ui/src/lib/themes/themeRegistry.js`. Check a UI change in both Plus Plus themes and at a narrow width.
+- The screenshots of the README are in `screenshots/`, in a light and a dark version. Take them with sample torrents only, never with real tracker URLs or passkeys.
 
 ## Docker Development
 

@@ -1,18 +1,3 @@
-> [!IMPORTANT]
-> Added since the original project:
-> - Admin daemon built into the app (written in Rust, no extra process), with menu integration (demo available on WASM), with default rules and a new preset.
-> - Configurable BitTorrent client definitions.
-> - Interface available in English, French, Spanish, German and Russian (automatic or chosen in Settings > General).
-> - Statistics page: global figures, consistency check, bandwidth caps and detection tips check, with one-click fixes.
-> - Tracker errors no longer stop the torrent: it switches to a degraded mode and retries automatically.
-> - Overall progress shown in the grid view instead of download progress.
-> - Old dark and old light theme families.
-> - Built for 1000+ torrents: bulk actions show at once, a tracker that is down no longer delays the others, and the state survives restarts and crashes.
-> - Multiple security fixes and bug fixes (presets, seed time, torrent names in logs, trackers down...).
-> - Micromanagement, updates and restarts are no longer a problem :)
->
-> **To do:** test on macOS.
-
 <div align="center">
   <img src="rustatio-desktop/icons/icon.png" alt="Rustatio++ Logo" width="128" height="128">
 </div>
@@ -26,6 +11,17 @@ Accurately simulate seeding behavior by emulating **uTorrent**, **qBittorrent**,
 > [!IMPORTANT]
 > This tool is for **educational purposes only**. Manipulating upload/download statistics on BitTorrent trackers may violate the terms of service of private trackers and could result in account suspension or ban. Use at your own risk.
 
+Rustatio++ started from [rustatio](https://github.com/takitsu21/rustatio) by takitsu21 and is now developed on its own. Compared with the original, it adds:
+
+- an admin daemon built into the app, with rules editable as a list, a workflow of blocks or text
+- configurable BitTorrent client definitions
+- a Statistics page that checks every torrent against detection tips, with one-click fixes
+- an interface in English, French, Spanish, German and Russian
+- the Plus Plus themes, light and dark, used by default
+- support for more than a thousand torrents, with tracker errors retried instead of stopping them
+
+It has not been tested on macOS yet.
+
 ## 📸 Screenshots
 
 The images follow the light or dark theme of your browser.
@@ -35,19 +31,19 @@ The images follow the light or dark theme of your browser.
 <table>
   <tr>
     <td width="50%">
-      <a href="screenshots/fork/instances-light.webp">
+      <a href="screenshots/instances-light.webp">
         <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/instances-dark.webp">
-        <img src="screenshots/fork/instances-light.webp" alt="Instances grid with filters">
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/instances-dark.webp">
+        <img src="screenshots/instances-light.webp" alt="Instances grid with filters">
         </picture>
       </a>
       <p align="center"><em>Instances grid with filters</em></p>
     </td>
     <td width="50%">
-      <a href="screenshots/fork/watch-light.webp">
+      <a href="screenshots/watch-light.webp">
         <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/watch-dark.webp">
-        <img src="screenshots/fork/watch-light.webp" alt="Watch folder explorer">
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/watch-dark.webp">
+        <img src="screenshots/watch-light.webp" alt="Watch folder explorer">
         </picture>
       </a>
       <p align="center"><em>Watch folder explorer</em></p>
@@ -58,10 +54,10 @@ The images follow the light or dark theme of your browser.
 ### Admin daemon
 
 <p align="center">
-<a href="screenshots/fork/daemon-rules-light.webp">
+<a href="screenshots/daemon-rules-light.webp">
   <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/daemon-rules-dark.webp">
-  <img src="screenshots/fork/daemon-rules-light.webp" alt="Daemon rules editor, workflow view" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/daemon-rules-dark.webp">
+  <img src="screenshots/daemon-rules-light.webp" alt="Daemon rules editor, workflow view" width="100%">
   </picture>
 </a>
 <br><em>Daemon rules editor, workflow view</em>
@@ -70,10 +66,10 @@ The images follow the light or dark theme of your browser.
 ### Statistics
 
 <p align="center">
-<a href="screenshots/fork/statistics-light.webp">
+<a href="screenshots/statistics-light.webp">
   <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/statistics-dark.webp">
-  <img src="screenshots/fork/statistics-light.webp" alt="Statistics: detection tips, consistency and bandwidth checks" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/statistics-dark.webp">
+  <img src="screenshots/statistics-light.webp" alt="Statistics: detection tips, consistency and bandwidth checks" width="100%">
   </picture>
 </a>
 <br><em>Statistics: detection tips, consistency and bandwidth checks</em>
@@ -84,19 +80,19 @@ The images follow the light or dark theme of your browser.
 <table>
   <tr>
     <td width="50%">
-      <a href="screenshots/fork/clients-light.webp">
+      <a href="screenshots/clients-light.webp">
         <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/clients-dark.webp">
-        <img src="screenshots/fork/clients-light.webp" alt="Client management">
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/clients-dark.webp">
+        <img src="screenshots/clients-light.webp" alt="Client management">
         </picture>
       </a>
       <p align="center"><em>Client management</em></p>
     </td>
     <td width="50%">
-      <a href="screenshots/fork/client-editor-light.webp">
+      <a href="screenshots/client-editor-light.webp">
         <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/client-editor-dark.webp">
-        <img src="screenshots/fork/client-editor-light.webp" alt="Client editor">
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/client-editor-dark.webp">
+        <img src="screenshots/client-editor-light.webp" alt="Client editor">
         </picture>
       </a>
       <p align="center"><em>Client editor</em></p>
@@ -104,19 +100,19 @@ The images follow the light or dark theme of your browser.
   </tr>
   <tr>
     <td width="50%">
-      <a href="screenshots/fork/detection-tips-light.webp">
+      <a href="screenshots/detection-tips-light.webp">
         <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/detection-tips-dark.webp">
-        <img src="screenshots/fork/detection-tips-light.webp" alt="Detection tips">
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/detection-tips-dark.webp">
+        <img src="screenshots/detection-tips-light.webp" alt="Detection tips">
         </picture>
       </a>
       <p align="center"><em>Detection tips</em></p>
     </td>
     <td width="50%">
-      <a href="screenshots/fork/authentication-light.webp">
+      <a href="screenshots/authentication-light.webp">
         <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="screenshots/fork/authentication-dark.webp">
-        <img src="screenshots/fork/authentication-light.webp" alt="Authentication for the self-hosted version">
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/authentication-dark.webp">
+        <img src="screenshots/authentication-light.webp" alt="Authentication for the self-hosted version">
         </picture>
       </a>
       <p align="center"><em>Authentication for the self-hosted version</em></p>
@@ -127,12 +123,13 @@ The images follow the light or dark theme of your browser.
 ## Features
 
 - **Modern GUI**: Built with Tauri and Svelte 5
+- **Themes**: Plus Plus (default, follows the light or dark mode of your system), plus the original, Old, Catppuccin, Tokyo Night, Dracula and Gruvbox families
 - **Multilingual**: English, French, Spanish, German and Russian, picked from the browser or system language and changeable in Settings > General (see [Languages](#languages))
 - **Cross-platform**: Linux, Windows, and macOS
 - **Client emulation**: uTorrent, qBittorrent, Transmission, Deluge, BitTorrent, and rTorrent, plus your own client definitions (add, edit, duplicate, import/export)
 - **Multi-instance support**: Run and manage more than a thousand torrents at the same time
 - **Realistic statistics**: Randomize rates and ratio, or ramp them up progressively
-- **Presets**: Built-in and custom presets, editable, duplicable and importable/exportable (the client is checked on import)
+- **Presets**: Built-in and custom presets, with every setting shown, editable, duplicable and importable/exportable (the client is checked on import)
 - **Stop conditions**: Stop automatically at a target ratio, upload/download amount, or seed time
 - **Idle handling**: Pause announces when there are no leechers or seeders
 - **Performance analytics**: Live upload/download stats and interactive charts
@@ -174,14 +171,6 @@ Fedora/RHEL/CentOS:
 
 ```bash
 sudo dnf install Rustatio-*.rpm
-```
-
-Arch Linux ([AUR](https://aur.archlinux.org/packages/rustatio-bin)):
-
-```bash
-yay -S rustatio-bin
-# or
-paru -S rustatio-bin
 ```
 
 AppImage (universal):
@@ -278,11 +267,11 @@ docker compose up -d
 
 **No VPN?** Remove the `gluetun` service and the `network_mode` line, then publish the port on `rustatio` directly. This is optional and done at your own risk.
 
-**Sub-path behind a reverse proxy**: the web UI uses relative URLs, so it can be served under a path such as `https://example.com/rustatio/`. The proxy must strip the prefix and redirect `/rustatio` to `/rustatio/`. With Caddy:
+**Sub-path behind a reverse proxy**: the web UI uses relative URLs, so it can be served under a path such as `https://example.com/rustatio-plus-plus/`. The proxy must strip the prefix and redirect `/rustatio-plus-plus` to `/rustatio-plus-plus/`. With Caddy:
 
 ```caddy
-redir /rustatio /rustatio/
-handle_path /rustatio/* {
+redir /rustatio-plus-plus /rustatio-plus-plus/
+handle_path /rustatio-plus-plus/* {
     reverse_proxy rustatio:8080
 }
 ```
